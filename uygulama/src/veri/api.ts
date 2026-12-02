@@ -237,6 +237,9 @@ export interface KitapSonuAciklar {
 export type { MetinBulgusu, MetinDenetimiSonucu } from '../alan/metin-denetimi';
 export type { BenzerAd } from '../alan/ad-benzerligi';
 import type { MetinDenetimiSonucu } from '../alan/metin-denetimi';
+import type { YazimKararlari } from '../alan/yazim-kararlari';
+export type { YazimKarari, YazimKararlari } from '../alan/yazim-kararlari';
+export type { MetinOlcumu } from '../alan/metin-olcumu';
 import type { BenzerAd } from '../alan/ad-benzerligi';
 export interface OkumaParcasi { sahne: KisaKayit; bolum: { kod: string; ad: string; sira: number; bolumTuru?: 'onsoz' | 'sonsoz' | null } | null; spans: Spans }
 /** Kitap sonunda durum (K39): eserin son sahnesinin tarihinde kayıtlı olanlar. */
@@ -1361,6 +1364,9 @@ export interface Istekler {
   okumaMetni(a: { evren: string; kapsam: string }): OkumaParcasi[];
   /** Metin denetimi (K45): eserin ya da bölümün metninde ek uyumu, dizgi ve yakın tekrar; anlam çıkarılmaz (K1). */
   metinDenetimi(a: { evren: string; kapsam: string; pencere?: number }): MetinDenetimiSonucu;
+  yazimKararlari(a: { evren: string }): YazimKararlari;
+  yazimKararlariYaz(a: { evren: string; liste: YazimKararlari }): void;
+  metinBulguKarari(a: { evren: string; anahtar: string; durum: 'kabul' | 'ertelendi' | null; not?: string; baslik?: string }): void;
   /** Ada çok yakın ya da aynı adlı kayıtlar (K45); `haric` adı değişen kaydın kendisi. */
   benzerAdlar(a: { evren: string; ad: string; haric?: string | null }): BenzerAd[];
   kesilenParcaEkle(a: { evren: string; sahne: string; metin: string; kod?: string | null }): { kod: string };

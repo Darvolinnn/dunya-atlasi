@@ -229,3 +229,44 @@ test('başlık ve alıntı sayfa yeniden açılınca korunur', async ({ page: p 
   await expect(editor(p).locator('h2')).toHaveText('Liman');
   await expect(editor(p).locator('blockquote')).toContainText('Rüzgâr döndü.');
 });
+
+test('metin ölçümleri, bulgu inceleme ve yazım kararları', async ({ page: p }) => {
+  test.setTimeout(120_000);
+  await p.setViewportSize({ width: 1400, height: 900 });
+  const ev = await ornekEvren(p);
+  await p.goto(`/#/e/${ev}/araclar`);
+  await p.getByRole('link', { name: 'Metin denetimi' }).click();
+  await p.getByRole('button', { name: 'Denetle', exact: true }).click();
+  const olcum = p.locator('details.olcumler');
+  await expect(olcum.locator('.olcum-kutusu', { hasText: 'Okunabilirlik' })).toBeVisible();
+  await expect(olcum.locator('.olcum-tablosu tbody tr')).toHaveCount(4);
+  await resim(p, '17-olcumler');
+
+  // Yazım kararı: kaçınılan yazılış bulgu olur.
+  await p.locator('summary', { hasText: 'Yazım kararlarınız' }).click();
+  await p.getByLabel('Doğru yazılış').fill('şişelik');
+  await p.getByLabel('Kaçınılan yazılışlar').fill('şişe odası');
+  await p.getByLabel('Kararın notu').fill('Arşivde böyle anılır.');
+  await p.getByRole('button', { name: 'Ekle', exact: true }).first().click();
+  await expect(p.locator('.karar-listesi')).toContainText('şişelik');
+  await p.getByRole('button', { name: 'Denetle', exact: true }).click();
+  await p.locator('summary', { hasText: /^Yazım kararları ·/ }).click();
+  await expect(p.locator('.denetim-bulgusu', { hasText: 'Yazım kararınız: “şişelik”' })).toHaveCount(1);
+
+  // İnceleme: böyle kalsın, sonra bak, not.
+  await p.locator('summary', { hasText: 'Yakın tekrar' }).click();
+  await p.locator('summary', { hasText: 'Tekdüze ritim' }).click();
+  const ilk = p.locator('.denetim-bulgusu:visible').first();
+  const metin = await ilk.locator('mark').textContent();
+  await ilk.getByRole('button', { name: 'Böyle kalsın' }).click();
+  await expect(p.locator('.denetim-bulgusu mark', { hasText: metin! })).toHaveCount(0);
+  await expect(p.locator('.inceleme-ilerleme')).toContainText(/1 \/ \d+ bulguya/);
+  const ikinci = p.locator('.denetim-bulgusu:visible').first();
+  await ikinci.getByRole('button', { name: 'Not ekle' }).click();
+  await ikinci.getByLabel('Bulguya not').fill('İkinci taslakta bakılacak.');
+  await ikinci.getByRole('button', { name: 'Kaydet' }).click();
+  await p.getByRole('button', { name: /^Sonra bakılacaklar/ }).click();
+  await expect(p.locator('.denetim-bulgusu:visible').first()).toContainText('Not: İkinci taslakta bakılacak.');
+  await p.getByRole('button', { name: /^Hepsi/ }).click();
+  await resim(p, '18-inceleme');
+});

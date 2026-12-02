@@ -7,6 +7,7 @@ import type { IslemGirdisi } from '../alan/islem';
 import { A } from '../alan/automerge';
 import { baglantilar, bloklariOnar, duzMetin, duzMetindenSpans, spanAyari, spanlardanBelge } from '../alan/metin-sema';
 import { metniDenetle } from '../alan/metin-denetimi';
+import { kararlarDuzelt, type YazimKararlari } from '../alan/yazim-kararlari';
 import { benzerAdlar } from '../alan/ad-benzerligi';
 import { akisGecerli, eksenAraligi, farkCoz, farkGecerli, farkYazisi, goreliTarih, karsilastir, paralelGecerli, siraAnahtari, tarihAciklamasi, tarihCoz, takvimGecerli, VARSAYILAN_TAKVIM, yilGunu, type Akis, type EvrenTarihi, type Kisit, type ParalelTakvim, type Takvim, type ZamanSeti } from '../alan/tarih';
 import { iliskiTuruBul, iliskiTuruGecerli, rolAdi } from '../alan/iliski-turleri';
@@ -2257,7 +2258,31 @@ export class Hizmet implements Omit<Istekler, 'jetonVer' | 'baglantiyiKes' | 'ye
     });
     const adlar = e.db.selectObjects(`SELECT kod, ad, okunus FROM kayitlar WHERE silindi IS NULL AND tur NOT IN (${ANLATI_DISI_ADLAR})`)
       .map((r) => ({ kod: r.kod as string, ad: r.ad as string, okunus: (r.okunus as string) ?? '' }));
-    return metniDenetle(sahneler, adlar, p);
+    const sonuc = metniDenetle(sahneler, adlar, p, this.yazimKararlariOku(e));
+    const kararlar = new Map(e.db.selectObjects("SELECT anahtar, durum, gerekce FROM inceleme_kararlari WHERE anahtar LIKE 'metin:%'")
+      .map((r) => [r.anahtar as string, { durum: r.durum as 'kabul' | 'ertelendi', not: (r.gerekce as string) ?? '' }]));
+    for (const b of sonuc.bulgular) b.karar = (b.anahtar && kararlar.get(b.anahtar)) || null;
+    return sonuc;
+  }
+  private yazimKararlariOku(e: EvrenVt): YazimKararlari {
+    const v = e.db.selectValue("SELECT v FROM evren WHERE k='yazim_kararlari'") as string | undefined;
+    try { return kararlarDuzelt(v ? JSON.parse(v) : null); } catch { return kararlarDuzelt(null); }
+  }
+  /** Yazım kararları ve "tekrarı sorun değil" listesi (K46). */
+  yazimKararlari({ evren }: { evren: string }): YazimKararlari { return this.yazimKararlariOku(this.evren(evren)); }
+  yazimKararlariYaz({ evren, liste }: { evren: string; liste: YazimKararlari }) {
+    const e = this.evren(evren);
+    const yeni = kararlarDuzelt(liste);
+    if (JSON.stringify(yeni) === JSON.stringify(this.yazimKararlariOku(e))) return;
+    this.yaz(evren, [{ tur: 'yazim_kararlari_yaz', veri: { liste: yeni } }], []);
+  }
+  /** Metin denetimi bulgusuna yazarın kararı (K46): böyle kalsın (kabul), sonra bak (ertelendi) ya da kaldır; not isteğe bağlı. */
+  metinBulguKarari({ evren, anahtar, durum, not = '', baslik = '' }: { evren: string; anahtar: string; durum: 'kabul' | 'ertelendi' | null; not?: string; baslik?: string }) {
+    if (!/^metin:[a-z]+:[0-9a-z]+:[0-9a-z]+$/.test(String(anahtar))) throw new Error('Geçersiz bulgu.');
+    if (durum !== null && durum !== 'kabul' && durum !== 'ertelendi') throw new Error('Geçersiz karar.');
+    const g = String(not ?? '').replace(/\s+/g, ' ').trim();
+    if (g.length > 500) throw new Error('Not en çok 500 karakter olabilir (boşluklar dahil).');
+    this.yaz(evren, [{ tur: 'inceleme_karari', veri: { anahtar, durum, gerekce: g, dayanak: '', baslik: String(baslik).slice(0, 120) || 'Metin denetimi bulgusu' } }], []);
   }
   /** Ada çok yakın ya da aynı adlı kayıtlar (K45). Anlatı parçaları ve not gibi açıklayıcı adlı türler karşılaştırılmaz. */
   benzerAdlar({ evren, ad, haric = null }: { evren: string; ad: string; haric?: string | null }): BenzerAd[] {
