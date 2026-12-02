@@ -207,6 +207,8 @@ export const ESER_CALISMA: Secenek[] = [
   { kod: 'fikir', ad: 'Fikir' }, { kod: 'plan', ad: 'Plan' }, { kod: 'ilk_taslak', ad: 'İlk taslak' },
   { kod: 'duzeltme', ad: 'Düzeltme' }, { kod: 'bitti', ad: 'Bitti' }, { kod: 'yayimlandi', ad: 'Yayımlandı' },
 ];
+/** Bölümün türü (K46): önsöz ve sonsöz numarasız çıkar; boş değer olağan bölümdür. */
+export const BOLUM_TURLERI: Secenek[] = [{ kod: 'onsoz', ad: 'Önsöz' }, { kod: 'sonsoz', ad: 'Sonsöz' }];
 export const SAHNE_CALISMA: Secenek[] = [
   { kod: 'planlandi', ad: 'Planlandı' }, { kod: 'ilk_taslak', ad: 'İlk taslak' }, { kod: 'duzenleniyor', ad: 'Düzenleniyor' }, { kod: 'gozden_gecirildi', ad: 'Gözden geçirildi' },
 ];
@@ -253,6 +255,7 @@ const VARSAYILANLAR: Record<string, Sablon> = {
   dil: { alanlar: [], sorular: sorular('dil') },
   // Çalışma durumu (K27) karar durumundan ayrıdır: kesinleşmiş bir eser hâlâ ilk taslak olabilir. Evren tarihini etkilemez.
   eser: { alanlar: [{ kod: 'calisma', ad: 'Çalışma durumu', tur: 'secim', secenekler: ESER_CALISMA, ipucu: 'Yazım aşaması; karar durumundan ayrıdır' }], sorular: sorular('cekirdek', 'eser') },
+  bolum: { alanlar: [{ kod: 'bolum_turu', ad: 'Bölümün türü', tur: 'secim', secenekler: BOLUM_TURLERI, ipucu: 'Önsöz ve sonsöz kitapta numarasız çıkar' }], sorular: [] },
   sahne: { alanlar: [{ kod: 'calisma', ad: 'Çalışma durumu', tur: 'secim', secenekler: SAHNE_CALISMA, ipucu: 'Aynı eserde sahnelerin farklı durumda olması olağandır' }], sorular: sorular('sahne_plani') },
   kurgu_hatti: { alanlar: [], sorular: sorular('hat') },
   seri: { alanlar: [], sorular: sorular('seri') },

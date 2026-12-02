@@ -238,7 +238,7 @@ export type { MetinBulgusu, MetinDenetimiSonucu } from '../alan/metin-denetimi';
 export type { BenzerAd } from '../alan/ad-benzerligi';
 import type { MetinDenetimiSonucu } from '../alan/metin-denetimi';
 import type { BenzerAd } from '../alan/ad-benzerligi';
-export interface OkumaParcasi { sahne: KisaKayit; bolum: { kod: string; ad: string; sira: number } | null; spans: Spans }
+export interface OkumaParcasi { sahne: KisaKayit; bolum: { kod: string; ad: string; sira: number; bolumTuru?: 'onsoz' | 'sonsoz' | null } | null; spans: Spans }
 /** Kitap sonunda durum (K39): eserin son sahnesinin tarihinde kayıtlı olanlar. */
 export interface KitapSonuDurumu {
   sonSahne: KisaKayit | null; tarih: EvrenTarihi | null;
@@ -335,7 +335,7 @@ export type OkurKayitDurumu = 'acik' | 'inanc' | 'gecmiyor' | 'sonra' | 'gizli';
 export interface OkurYayiniKaydi { kod: string; ad: string; tur: string; durum: OkurKayitDurumu; ilk: number | null; ilkBolum: string | null; bolumler: { anahtar: string; ad: string; secili: boolean; not: string | null }[] }
 export interface OkurKimlikEsi { kisi: KisaKayit; kimlik: KisaKayit; acik: boolean; aciklanma: { sira: number; bolum: string | null } | null }
 export interface OkurYayini {
-  eser: KisaKayit; ayar: OkurYayiniAyari; bolumler: { kod: string; ad: string; sira: number; sonSahne: number }[]; sinirSira: number;
+  eser: KisaKayit; ayar: OkurYayiniAyari; bolumler: { kod: string; ad: string; sira: number; kisa: string; etiket: string; sonSahne: number }[]; sinirSira: number;
   kayitlar: OkurYayiniKaydi[]; kimlikler: OkurKimlikEsi[]; gorseller: { ad: string; kayit: KisaKayit; izin: boolean; en: number | null; boy: number | null }[]; baskilar: OkurYayiniBaskisi[];
 }
 export interface SizintiBulgusu {
@@ -957,16 +957,19 @@ export interface AdDuzeltmesi { kaynak: string; kaynakAd: string; sira: number; 
 /** Eser metninde bulunan bir yer (K39). */
 export interface MetinEslesmesi { sahne: KisaKayit; anahtar: string; once: string; eslesen: string; sonra: string; /** Bağlantılı ifadenin içinde (varsayılan seçilmez). */ bagli: boolean }
 export interface YapiSahnesi { kod: string; ad: string; tur: string; karar: string; tarih: EvrenTarihi | null; sira: number; calisma?: string | null; kelime?: number }
-export interface YapiBolumu { kod: string; ad: string; karar: string; sira: number; sahneler: YapiSahnesi[] }
+export interface YapiBolumu { kod: string; ad: string; karar: string; sira: number; sahneler: YapiSahnesi[]; /** Önsöz ya da sonsöz (K46); olağan bölümde null. */ bolumTuru?: 'onsoz' | 'sonsoz' | null }
 /** Çıktıda seçilebilecek sahne (§10.11): çalışma durumu ve metni olup olmadığı. */
 export interface CiktiSahnesi { kod: string; ad: string; calisma: string | null; metinli: boolean }
 export interface CiktiAgaci { dogrudan: CiktiSahnesi[]; bolumler: { kod: string; ad: string; sahneler: CiktiSahnesi[] }[] }
+/** Bölümün ağaçtaki etiketi: "3. bölüm", "Önsöz" ya da "Sonsöz" (K46). */
+export const bolumEtiketi = (b: { sira: number; bolumTuru?: 'onsoz' | 'sonsoz' | null }) =>
+  b.bolumTuru === 'onsoz' ? 'Önsöz' : b.bolumTuru === 'sonsoz' ? 'Sonsöz' : `${b.sira}. bölüm`;
 export interface EserYapisi { eser: { kod: string; ad: string }; bolumler: YapiBolumu[]; dogrudan: YapiSahnesi[] }
 export interface AnlatiYeri {
   /** Eserin serisi (K28 yol satırı). */
   seri: { kod: string; ad: string } | null;
   eser: { kod: string; ad: string } | null;
-  bolum: { kod: string; ad: string; sira: number } | null;
+  bolum: { kod: string; ad: string; sira: number; bolumTuru?: 'onsoz' | 'sonsoz' | null } | null;
   /** Sahnenin eserin okuma sırasındaki yeri (1'den). */
   sira: number | null;
   onceki: { kod: string; ad: string } | null;
@@ -1461,6 +1464,12 @@ export interface Istekler {
   eserler(a: { evren: string }): KisaKayit[];
   anlatiYerlestir(a: { evren: string; kod: string; ust: string | null; sira?: number | null }): { etki: AnlatiEtkisi[] };
   anlatiOlustur(a: { evren: string; ust: string; ad: string; tur: 'bolum' | 'sahne' }): { kod: string };
+  /** Sahneden başlayarak bölümün geri kalanını hemen ardından gelen yeni bölüme taşır (K46). */
+  bolumBol(a: { evren: string; sahne: string; ad: string }): { kod: string };
+  /** Bölümü önsöz (başa) ya da sonsöz (sona) yapar; null olağan bölüme döndürür (K46). */
+  /** Bölmeyi geri alır: yeni bölümün sahneleri eski bölümün sonuna döner, yeni bölüm çöp kutusuna gider. */
+  bolumBolGeriAl(a: { evren: string; yeni: string; eski: string }): void;
+  bolumTuruYap(a: { evren: string; bolum: string; tur: 'onsoz' | 'sonsoz' | null }): void;
   durumlar(a: { evren: string; kod: string; an?: string | null }): { durumlar: DurumSatiri[]; an: EvrenTarihi | null };
   durumEkle(a: { evren: string; kod: string; durum: DurumGirdisi }): { kod: string };
   durumDegistir(a: { evren: string; kod: string; alan: DurumAlani; deger: unknown }): void;

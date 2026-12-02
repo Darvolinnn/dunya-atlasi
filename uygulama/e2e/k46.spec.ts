@@ -42,3 +42,48 @@ test('kıvrık tırnak, yapıştırma temizliği, süreli yazma ve ortam sesi', 
   await p.keyboard.type(' "y"');
   await expect(editor(p)).toContainText('"y"');
 });
+
+test('bölümü buradan böl, önsöz yap', async ({ page: p }) => {
+  await p.setViewportSize({ width: 1280, height: 800 });
+  await sahneAc(p, 'Liman');
+  await p.locator('.yaz-ust').getByRole('link', { name: 'Kuzey Yolu' }).click();
+  await p.getByLabel('Yeni bölümün adı').fill('Kuzeye');
+  await p.getByRole('button', { name: 'Bölüm ekle' }).click();
+  const bolum = p.locator('.yapi-bolum', { hasText: 'Kuzeye' });
+  for (const ad of ['Kapı', 'Avlu', 'Kule']) {
+    await bolum.getByPlaceholder('Yeni sahnenin adı').fill(ad);
+    await bolum.getByRole('button', { name: 'Sahne ekle' }).click();
+    await expect(bolum.getByRole('link', { name: ad })).toBeVisible();
+  }
+  await bolum.getByRole('link', { name: 'Avlu' }).click();
+  await p.getByRole('link', { name: 'Yazma ekranında aç' }).click();
+  await expect(editor(p)).toBeVisible();
+  await p.locator('summary[aria-label="Sahne işlemleri"]').click();
+  await p.getByRole('button', { name: 'Bölümü buradan böl…' }).click();
+  await p.getByLabel('Yeni bölümün adı').fill('Kalede');
+  await p.waitForTimeout(400);
+  await resim(p, '3-bolum-bol');
+  await p.getByRole('button', { name: 'Bölümü böl' }).click();
+  await expect(p.locator('.yaz-ust')).toContainText('2. bölüm: Kalede');
+  await p.waitForTimeout(400);
+  await resim(p, '4-bolum-bolundu');
+
+  await p.locator('.yaz-ust').getByRole('link', { name: 'Kuzey Yolu' }).click();
+  const bolumler = p.locator('.yapi-bolum > div.satir');
+  await expect(bolumler.nth(1)).toContainText('2. bölüm: Kalede');
+  await expect(p.locator('.yapi-bolum').nth(1).getByRole('link', { name: 'Avlu' })).toBeVisible();
+  await expect(p.locator('.yapi-bolum').nth(0).getByRole('link', { name: 'Avlu' })).toHaveCount(0);
+  await bolumler.nth(1).getByRole('link', { name: 'Kalede' }).click();
+  await p.getByRole('link', { name: 'Yazma ekranında aç' }).click();
+  await p.locator('summary[aria-label="Bölüm işlemleri"]').click();
+  await p.getByRole('button', { name: 'Önsöz yap' }).click();
+  await expect(p.locator('.yaz-ust')).toContainText('Önsöz');
+  await p.locator('.yaz-ust').getByRole('link', { name: 'Kuzey Yolu' }).click();
+  await expect(bolumler.nth(0)).toContainText('Önsöz: Kalede');
+  await expect(bolumler.nth(1)).toContainText('1. bölüm: Kuzeye');
+  await p.locator('.toast, [role="status"]').getByRole('button', { name: /Kapat|×/ }).first().click().catch(() => {});
+  await bolumler.nth(1).scrollIntoViewIfNeeded();
+  await p.mouse.wheel(0, 200);
+  await p.waitForTimeout(400);
+  await resim(p, '5-onsoz');
+});

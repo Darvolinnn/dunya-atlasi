@@ -27,8 +27,11 @@ export function eserYapisi(e: EvrenVt, eser: string): EserYapisi {
   const ust = cocuklar(e, eser);
   let n = 0;
   const dogrudan = ust.filter((r) => r.tur !== 'bolum').map((r) => sahne(r, ++n));
-  const bolumler = ust.filter((r) => r.tur === 'bolum').map((b, i) => ({
-    kod: b.kod, ad: b.ad, karar: b.karar, sira: i + 1, sahneler: cocuklar(e, b.kod).filter((r) => r.tur !== 'bolum').map((r) => sahne(r, ++n)),
+  const turler = bolumTurleri(e, ust.filter((r) => r.tur === 'bolum').map((r) => r.kod));
+  // Bölüm numarası olağan bölümleri sayar; önsöz ve sonsözün numarası 0'dır (K46).
+  let no = 0;
+  const bolumler = ust.filter((r) => r.tur === 'bolum').map((b) => ({
+    kod: b.kod, ad: b.ad, karar: b.karar, sira: turler.has(b.kod) ? 0 : ++no, bolumTuru: turler.get(b.kod) ?? null, sahneler: cocuklar(e, b.kod).filter((r) => r.tur !== 'bolum').map((r) => sahne(r, ++n)),
   }));
   // Ağaçtaki durum noktası (K39): çalışma durumu ve metnin kelime sayısı (boşluklarla yaklaşık).
   const hepsi = [...dogrudan, ...bolumler.flatMap((b) => b.sahneler)];
@@ -77,13 +80,13 @@ export function anlatiYeri(e: EvrenVt, kod: string): AnlatiYeri {
     ? { kod: seriKod, ad: e.db.selectValue('SELECT ad FROM kayitlar WHERE kod=?', [seriKod]) as string } : null;
   if (turu(e, kod) === 'bolum') {
     const b = y.bolumler.find((x) => x.kod === kod);
-    return { ...bos, seri, eser, bolum: b ? { kod: b.kod, ad: b.ad, sira: b.sira } : null };
+    return { ...bos, seri, eser, bolum: b ? { kod: b.kod, ad: b.ad, sira: b.sira, bolumTuru: b.bolumTuru } : null };
   }
   const sira = okumaSirasi(y);
   const i = sira.findIndex((s) => s.kod === kod);
   const b = y.bolumler.find((x) => x.sahneler.some((s) => s.kod === kod));
   return {
-    seri, eser, bolum: b ? { kod: b.kod, ad: b.ad, sira: b.sira } : null, sira: i >= 0 ? i + 1 : null,
+    seri, eser, bolum: b ? { kod: b.kod, ad: b.ad, sira: b.sira, bolumTuru: b.bolumTuru } : null, sira: i >= 0 ? i + 1 : null,
     onceki: i > 0 ? { kod: sira[i - 1].kod, ad: sira[i - 1].ad } : null,
     sonraki: i >= 0 && i < sira.length - 1 ? { kod: sira[i + 1].kod, ad: sira[i + 1].ad } : null,
   };
@@ -171,4 +174,73 @@ export function olusturVeYerlestir(b: AnlatiBaglami, ust: string, ad: string, tu
   const konum = araKonum(kardes.length ? kardes[kardes.length - 1].konum : null, null);
   b.yaz([...b.kayitGirdileri(kod, { ad, tur, karar: 'kesin', ozet: '' }), { tur: 'anlati_yerlestir', veri: { kod, ust, konum, onceki: null } }], [kod, ust]);
   return { kod };
+}
+
+/** Bölümlerin türü (K46): önsöz ya da sonsöz; olağan bölüm listede yoktur. */
+function bolumTurleri(e: EvrenVt, kodlar: string[]): Map<string, 'onsoz' | 'sonsoz'> {
+  if (!kodlar.length) return new Map();
+  return new Map(e.db.selectObjects(`SELECT kayit, deger FROM alan_degerleri WHERE alan='bolum_turu' AND kayit IN (${kodlar.map(() => '?').join(',')})`, kodlar)
+    .map((r): [string, 'onsoz' | 'sonsoz'] => [r.kayit as string, JSON.parse(r.deger as string)]).filter(([, t]) => t === 'onsoz' || t === 'sonsoz'));
+}
+
+/** Bölümü buradan böl (K46): sahne ve bölümde ondan sonra gelen sahneler, hemen ardından gelen yeni bölüme taşınır.
+ *  Yeni bölüm ve taşımalar tek işlem grubudur; geri alma hepsini birden geri alır. */
+export function bolumBol(b: AnlatiBaglami, sahneKod: string, ad: string) {
+  const { e } = b;
+  if (turu(e, sahneKod) !== 'sahne') throw new Error('Yalnızca bir sahneden bölünebilir.');
+  const bolum = ustBul(e, sahneKod);
+  if (!bolum || turu(e, bolum) !== 'bolum') throw new Error('Sahne bir bölümün içinde değil.');
+  const eser = ustBul(e, bolum);
+  if (!eser) throw new Error('Bölüm bir eserin içinde değil.');
+  const sahneler = cocuklar(e, bolum).filter((r) => r.tur !== 'bolum');
+  const i = sahneler.findIndex((r) => r.kod === sahneKod);
+  if (i <= 0) throw new Error('Bu sahne bölümün ilk sahnesi; bölmeye gerek yok.');
+  const kardes = cocuklar(e, eser).filter((r) => r.tur === 'bolum');
+  const j = kardes.findIndex((r) => r.kod === bolum);
+  const sol = kardes[j].konum, sag = j + 1 < kardes.length ? kardes[j + 1].konum : null;
+  const kod = yeniKod();
+  const girdiler: IslemGirdisi[] = [...b.kayitGirdileri(kod, { ad: ad || 'Yeni bölüm', tur: 'bolum', karar: 'kesin', ozet: '' }),
+    { tur: 'anlati_yerlestir', veri: { kod, ust: eser, konum: sag !== null && sol >= sag ? araKonum(sol, null) : araKonum(sol, sag), onceki: null } }];
+  let onceki: string | null = null;
+  for (const s of sahneler.slice(i)) {
+    const konum = araKonum(onceki, null); onceki = konum;
+    girdiler.push({ tur: 'anlati_yerlestir', veri: { kod: s.kod, ust: kod, konum, onceki: { ust: bolum, konum: s.konum } } });
+  }
+  b.yaz(girdiler, [kod, bolum, ...sahneler.slice(i).map((s) => s.kod)]);
+  return { kod };
+}
+
+/** Bölmeyi geri alır: yeni bölümün sahneleri, sırası korunarak eski bölümün sonuna döner; yeni bölüm çöp kutusuna gider.
+ *  Hepsi tek işlem grubudur. */
+export function bolumBolGeriAl(b: AnlatiBaglami, yeni: string, eski: string) {
+  const { e } = b;
+  if (turu(e, yeni) !== 'bolum' || turu(e, eski) !== 'bolum') throw new Error('Bölüm bulunamadı.');
+  const eskiSahneler = cocuklar(e, eski).filter((r) => r.tur !== 'bolum');
+  let onceki = eskiSahneler.length ? eskiSahneler[eskiSahneler.length - 1].konum : null;
+  const tasinan = cocuklar(e, yeni).filter((r) => r.tur !== 'bolum');
+  const girdiler: IslemGirdisi[] = tasinan.map((s) => {
+    const konum = araKonum(onceki, null); onceki = konum;
+    return { tur: 'anlati_yerlestir', veri: { kod: s.kod, ust: eski, konum, onceki: { ust: yeni, konum: s.konum } } };
+  });
+  girdiler.push({ tur: 'kayit_sil', veri: { kod: yeni } });
+  b.yaz(girdiler, [yeni, eski, ...tasinan.map((s) => s.kod)]);
+}
+
+/** Bölümü önsöz ya da sonsöz yapar (K46): tür yazılır, bölüm eserin başına ya da sonuna taşınır. null olağan bölüme
+ *  döndürür ve yerine dokunmaz. */
+export function bolumTuruYap(b: AnlatiBaglami, bolum: string, tur: 'onsoz' | 'sonsoz' | null) {
+  const { e } = b;
+  if (turu(e, bolum) !== 'bolum') throw new Error('Yalnızca bir bölüm önsöz ya da sonsöz olabilir.');
+  const eser = ustBul(e, bolum);
+  const ham = e.db.selectValue("SELECT deger FROM alan_degerleri WHERE kayit=? AND alan='bolum_turu'", [bolum]);
+  const eski = typeof ham === 'string' ? JSON.parse(ham) as string : null;
+  const girdiler: IslemGirdisi[] = [];
+  if (eski !== tur) girdiler.push({ tur: 'kayit_alan', veri: { kod: bolum, alan: 'bolum_turu', ad: 'Bölümün türü', deger: tur, onceki: eski } });
+  if (tur && eser) {
+    const kardes = cocuklar(e, eser).filter((r) => r.tur === 'bolum' && r.kod !== bolum);
+    const yer = e.db.selectObject('SELECT ust, konum FROM anlati WHERE kod=?', [bolum]);
+    const konum = !kardes.length ? (yer?.konum as string) : tur === 'onsoz' ? araKonum(null, kardes[0].konum) : araKonum(kardes[kardes.length - 1].konum, null);
+    if (konum !== yer?.konum) girdiler.push({ tur: 'anlati_yerlestir', veri: { kod: bolum, ust: eser, konum, onceki: yer ? { ust: yer.ust, konum: yer.konum } : null } });
+  }
+  if (girdiler.length) b.yaz(girdiler, [bolum, ...(eser ? [eser] : [])]);
 }

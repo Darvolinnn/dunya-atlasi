@@ -2236,9 +2236,9 @@ export class Hizmet implements Omit<Istekler, 'jetonVer' | 'baglantiyiKes' | 'ye
     const eser = tur === 'eser' ? kapsam : tur === 'bolum' ? anlati.anlatiYeri(e, kapsam).eser?.kod : null;
     if (!eser) throw new Error('Bir eser ya da bölüm seçin.');
     const y = anlati.eserYapisi(e, eser);
-    const l: { s: YapiSahnesi; bolum: { kod: string; ad: string; sira: number } | null }[] = [
+    const l: { s: YapiSahnesi; bolum: { kod: string; ad: string; sira: number; bolumTuru?: 'onsoz' | 'sonsoz' | null } | null }[] = [
       ...(tur === 'eser' ? y.dogrudan.map((s) => ({ s, bolum: null })) : []),
-      ...y.bolumler.filter((b) => tur === 'eser' || b.kod === kapsam).flatMap((b) => b.sahneler.map((s) => ({ s, bolum: { kod: b.kod, ad: b.ad, sira: b.sira } }))),
+      ...y.bolumler.filter((b) => tur === 'eser' || b.kod === kapsam).flatMap((b) => b.sahneler.map((s) => ({ s, bolum: { kod: b.kod, ad: b.ad, sira: b.sira, bolumTuru: b.bolumTuru } }))),
     ];
     return l.map(({ s, bolum }) => ({ sahne: { kod: s.kod, ad: s.ad, tur: 'sahne' }, bolum, spans: A.spans(this.belge(e, s.kod, 'govde'), ['t']) as Spans }));
   }
@@ -2546,6 +2546,18 @@ export class Hizmet implements Omit<Istekler, 'jetonVer' | 'baglantiyiKes' | 'ye
   anlatiOlustur({ evren, ust, ad, tur }: { evren: string; ust: string; ad: string; tur: 'bolum' | 'sahne' }) {
     if (tur !== 'bolum' && tur !== 'sahne') throw new Error('Geçersiz tür.');
     return anlati.olusturVeYerlestir(this.anlatiBaglami(evren), ust, temizle(ad), tur);
+  }
+  bolumBol({ evren, sahne, ad }: { evren: string; sahne: string; ad: string }) {
+    this.kayitVarMi(this.evren(evren), sahne);
+    return anlati.bolumBol(this.anlatiBaglami(evren), sahne, temizle(ad));
+  }
+  bolumBolGeriAl({ evren, yeni, eski }: { evren: string; yeni: string; eski: string }) {
+    anlati.bolumBolGeriAl(this.anlatiBaglami(evren), yeni, eski);
+  }
+  bolumTuruYap({ evren, bolum, tur }: { evren: string; bolum: string; tur: 'onsoz' | 'sonsoz' | null }) {
+    if (tur !== null && tur !== 'onsoz' && tur !== 'sonsoz') throw new Error('Geçersiz tür.');
+    this.kayitVarMi(this.evren(evren), bolum);
+    anlati.bolumTuruYap(this.anlatiBaglami(evren), bolum, tur);
   }
 
   // ---------- Durum geçmişi (§3.5) ----------

@@ -1,6 +1,7 @@
 // Eserin ya da bölümün kesintisiz okunuşu (K39, öneri 1): sahneler okuma sırasıyla art arda, salt okunur. Bir
 // paragrafa çift tıklamak (ya da sahne başlığına tıklamak) o sahneyi yazma ekranında açar. Windows'ta metin
 // bilgisayarın Türkçe sesiyle dinlenebilir (K45, SesliOkuma).
+import { bolumEtiketi } from '../veri/api';
 import type { Istemci } from '../veri/istemci';
 import type { OkumaParcasi } from '../veri/api';
 import { MetinGorunumu } from './MetinEditoru';
@@ -23,7 +24,7 @@ export function KesintisizOkuma({ istemci, evren, kapsam }: { istemci: Istemci; 
       {sesliOkumaVarMi() && <SesliOkuma kap={kap} />}
       {l.map((x, i) => (
         <section key={x.sahne.kod} class="okuma-sahnesi" onDblClick={() => ac(x.sahne.kod)}>
-          {x.bolum && x.bolum.kod !== l[i - 1]?.bolum?.kod && <h3 class="okuma-bolumu">{x.bolum.sira}. bölüm: {x.bolum.ad}</h3>}
+          {x.bolum && x.bolum.kod !== l[i - 1]?.bolum?.kod && <h3 class="okuma-bolumu">{bolumEtiketi(x.bolum)}: {x.bolum.ad}</h3>}
           <div class="okuma-sahne-basi"><a href={`#/e/${evren}/yaz/${x.sahne.kod}`}>{x.sahne.ad}</a></div>
           {x.spans.length ? <MetinGorunumu spans={x.spans} /> : <p class="soluk kucuk">Bu sahne henüz yazılmadı.</p>}
         </section>

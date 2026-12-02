@@ -4,6 +4,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { gitVeYap, YENI_SAHNE_OLAYI } from './yonlendirme';
 import { AracTanitimi } from './AracTanitimi';
+import { bolumEtiketi } from '../veri/api';
 import type { Istemci } from '../veri/istemci';
 import type { EserYapisi, EvrenBilgisi, KisaKayit, YapiSahnesi } from '../veri/api';
 import { git } from './Uygulama';
@@ -319,7 +320,7 @@ function EserAgaci({ istemci, evren, acik, surum, saltOkunur }: { istemci: Istem
                 {sahneler(y.dogrudan)}
                 {y.bolumler.map((b) => (
                   <li key={b.kod}>
-                    <div class="agac-satir">{ok(b.kod, b.ad)}{dal({ kod: b.kod, ad: `${b.sira}. ${b.ad}` }, 'agac-bolum')}</div>
+                    <div class="agac-satir">{ok(b.kod, b.ad)}{dal({ kod: b.kod, ad: b.bolumTuru ? `${bolumEtiketi(b)}: ${b.ad}` : `${b.sira}. ${b.ad}` }, 'agac-bolum')}</div>
                     <Katlanir acik={acikMi(b.kod)}>{(ref) => <ul class="agac-liste" ref={ref}>
                       {sahneler(b.sahneler)}
                       <li>{yeniSatir(b.kod, 'sahne', '+ Sahne')}</li>
