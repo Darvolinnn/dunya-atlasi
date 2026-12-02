@@ -154,3 +154,78 @@ test('bölüm başlığının yeri ve bölümden önce görsel', async ({ page: 
   await p.waitForTimeout(400);
   await resim(p, '10-bolum-acilisi');
 });
+
+async function ornekEvren(p: Page): Promise<string> {
+  await p.goto('/');
+  await p.getByRole('button', { name: 'Örnek evreni aç' }).click();
+  await expect(p.getByRole('heading', { name: 'Unutulanlar' })).toBeVisible({ timeout: 40_000 });
+  for (const ad of ['Bir daha gösterme', 'Gizle']) { const d = p.getByRole('button', { name: ad }); if (await d.count()) await d.first().click(); }
+  return /#\/e\/([^/]+)/.exec(p.url())![1];
+}
+
+test('gerilim, sahne amacı, mantar pano ve bölüm nabzı', async ({ page: p }) => {
+  test.setTimeout(120_000);
+  await p.setViewportSize({ width: 1400, height: 900 });
+  const ev = await ornekEvren(p);
+  await p.goto(`/#/e/${ev}/orgu`);
+  await p.getByLabel('Eser ya da seri').selectOption({ label: 'Unutulanlar' });
+  const tablo = p.locator('.orgu-tablosu');
+  await expect(tablo.locator('tr.gerilim-satiri .gerilim-sayi')).toHaveText(['4', '5', '6', '9']);
+  await expect(tablo.locator('tr', { hasText: 'Amaç' })).toContainText('Lale ilk kez yasayı çiğner.');
+  await tablo.getByRole('button', { name: 'Kaçakçılar' }).click();
+  const secili = p.locator('.orgu-secili');
+  await expect(secili.getByRole('button', { name: '6', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await secili.getByRole('button', { name: '8', exact: true }).click();
+  await expect(tablo.locator('tr.gerilim-satiri .gerilim-sayi')).toHaveText(['4', '5', '8', '9']);
+  await resim(p, '12-gerilim-masa');
+
+  await p.getByRole('button', { name: 'Sahne amaçları' }).click();
+  const satir = p.locator('.amac-satiri', { hasText: 'Başkâtip' });
+  await satir.getByRole('textbox').fill('Orhun\'u ve Divan\'ın sınırını tanıtır.');
+  await satir.getByRole('textbox').press('Enter');
+  await expect(p.locator('.amac-satiri', { hasText: 'Başkâtip' }).getByRole('textbox')).toHaveValue('Orhun\'u ve Divan\'ın sınırını tanıtır.');
+  await resim(p, '13-sahne-amaclari');
+
+  await p.getByRole('button', { name: 'Mantar pano' }).click();
+  const kartlar = p.locator('.pano-karti');
+  await expect(kartlar).toHaveCount(2);
+  await expect(kartlar.first()).toContainText('Vergi Günü');
+  await expect(kartlar.first().getByRole('textbox')).toHaveValue('Kayıp kaydı ve Divan\'ın sınırını ortaya koyar.');
+  await expect(p.locator('.nabiz-cubuk')).toHaveCount(2);
+  await kartlar.nth(1).getByLabel(/çalışma durumu/).selectOption({ label: 'Düzenleniyor' });
+  await resim(p, '14-mantar-pano');
+  await kartlar.nth(1).getByRole('button', { name: /öne al/ }).click();
+  await expect(kartlar.first()).toContainText('Şişe');
+  await expect(kartlar.first().getByLabel(/çalışma durumu/)).toHaveValue('duzenleniyor');
+  await kartlar.nth(1).getByRole('button', { name: /öne al/ }).click();
+  await expect(kartlar.first()).toContainText('Vergi Günü');
+});
+
+test('plan belgesi şablondan açılır', async ({ page: p }) => {
+  test.setTimeout(120_000);
+  await p.setViewportSize({ width: 1280, height: 800 });
+  const ev = await ornekEvren(p);
+  await p.goto(`/#/e/${ev}/kayitlar`);
+  await p.getByLabel('Türe göre süz').selectOption({ label: 'Not' });
+  await expect(p.getByRole('group', { name: 'Plan belgesi aç' })).toBeVisible();
+  await resim(p, '15-plan-belgeleri');
+  await p.getByRole('button', { name: '+ Karakter profili' }).click();
+  await expect(p).toHaveURL(/\/k\/./);
+  await expect(p.getByRole('heading', { name: 'Görünüşü' })).toBeVisible();
+  await expect(p.getByRole('heading', { name: 'Hikâye boyunca değişimi' })).toBeVisible();
+  await resim(p, '16-plan-belgesi');
+});
+
+test('başlık ve alıntı sayfa yeniden açılınca korunur', async ({ page: p }) => {
+  await sahneAc(p);
+  await editor(p).click();
+  await p.keyboard.type('Liman');
+  await p.getByRole('button', { name: 'Başlık', exact: true }).click();
+  await p.keyboard.press('End'); await p.keyboard.press('Enter'); await p.keyboard.type('Rüzgâr döndü.');
+  await p.getByRole('button', { name: 'Alıntı', exact: true }).click();
+  await expect(p.locator('.kayit-durumu-yazi.kayitli')).toBeVisible({ timeout: 15_000 });
+  await p.waitForTimeout(1500);
+  await p.reload();
+  await expect(editor(p).locator('h2')).toHaveText('Liman');
+  await expect(editor(p).locator('blockquote')).toContainText('Rüzgâr döndü.');
+});

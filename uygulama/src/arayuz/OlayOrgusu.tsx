@@ -9,13 +9,17 @@ import { useYukle, ZamanEtiketi, type SeriListesi } from './Anlati';
 import { useTakvim } from './Takvim';
 import { zamanFarki } from '../alan/okuma-zamani';
 import { git } from './Uygulama';
+import { AmacGirdisi, GerilimHucresi, GerilimSecici, MantarPano, SahneAmaclari } from './PlanPanosu';
 
 const hataYaz = (e: unknown) => (e as Error).message;
 const okuYerel = (a: string) => { try { return localStorage.getItem(a); } catch { return null; } };
 const yazYerel = (a: string, v: string) => { try { localStorage.setItem(a, v); } catch { /* yok */ } };
 const IZ_ANAHTARI = 'dunya-atlasi:olay-orgusu-izleri';
 
-const IZLER = [['donum', 'Dönüm noktaları'], ['hat', 'Kurgu hatları'], ['soru', 'Okur soruları'], ['karakter', 'Karakterler'], ['calisma', 'Çalışma durumu']] as const;
+const IZLER = [['donum', 'Dönüm noktaları'], ['gerilim', 'Gerilim'], ['amac', 'Amaç'], ['hat', 'Kurgu hatları'], ['soru', 'Okur soruları'], ['karakter', 'Karakterler'], ['calisma', 'Çalışma durumu']] as const;
+const GORUNUSLER = [['masa', 'Masa'], ['pano', 'Mantar pano'], ['amaclar', 'Sahne amaçları']] as const;
+type Gorunus = typeof GORUNUSLER[number][0];
+const GORUNUS_ANAHTARI = 'dunya-atlasi:olay-orgusu-gorunusu';
 type Iz = typeof IZLER[number][0];
 const NIYET_ADI: Record<string, string> = { ipucu: 'ipucu', yaniltmaca: 'yanıltmaca', destekler: 'destek', zayiflatir: 'zayıflatma', aciklama: 'açıklama' };
 /** Cümle içinde kullanılan adlar ("… sorusundaki ipucu artık …"). */
@@ -27,8 +31,10 @@ const calismaAdi = (k: string | null) => SAHNE_CALISMA.find((x) => x.kod === k)?
 const KARAKTER_SINIRI = 6;
 
 function izleriOku(): Iz[] {
-  const v = okuYerel(IZ_ANAHTARI);
+  let v = okuYerel(IZ_ANAHTARI);
   if (v === null) return IZLER.map(([k]) => k);
+  // K46'dan önce saklanan seçimde gerilim ve amaç yoktu: açık başlar.
+  if (!v.includes('gerilim') && okuYerel(IZ_ANAHTARI + ':k46') === null) { yazYerel(IZ_ANAHTARI + ':k46', '1'); v += ',gerilim,amac'; }
   return v.split(',').filter((x): x is Iz => IZLER.some(([k]) => k === x));
 }
 
@@ -71,6 +77,8 @@ export function OlayOrgusuGorunumu({ istemci, evren, eser }: { istemci: Istemci;
   const [hata, setHata] = useState<string | null>(null);
   const [surukle, setSurukle] = useState<string | null>(null);
   const [yeniAd, setYeniAd] = useState('');
+  const [gorunus, setGorunusS] = useState<Gorunus>(() => (GORUNUSLER.find(([k]) => k === okuYerel(GORUNUS_ANAHTARI))?.[0] ?? 'masa'));
+  const setGorunus = (g: Gorunus) => { setGorunusS(g); yazYerel(GORUNUS_ANAHTARI, g); };
   useEffect(() => { setSahne(null); setOzet(null); setGeri(null); }, [secili]);
 
   if (!eserler) return <p class="soluk">Açılıyor…</p>;
@@ -99,6 +107,8 @@ export function OlayOrgusuGorunumu({ istemci, evren, eser }: { istemci: Istemci;
     const kardes = o.sutunlar.filter((s) => s.ust === h.ust && s.kod !== kod);
     tasindi(kod, istemci.iste('anlatiYerlestir', { evren, kod, ust: h.ust, sira: kardes.findIndex((s) => s.kod === hedef) }));
   };
+  const planYaz = (kod: string, alan: 'gerilim' | 'amac', deger: string | number | null) =>
+    istemci.iste('planAlaniYaz', { evren, kod, alan, deger }).then(() => setHata(null), (x) => setHata(hataYaz(x)));
   const donumYap = (kod: string, ekle: boolean) =>
     istemci.iste('kayitListe', ekle ? { evren, kod, liste: 'etiket', ekle: DONUM_ETIKETI } : { evren, kod, liste: 'etiket', cikar: DONUM_ETIKETI }).then(() => setHata(null), (x) => setHata(hataYaz(x)));
   const bosSahne = async (ardina: OlayOrgusu['sutunlar'][number] | null) => {
@@ -145,6 +155,14 @@ export function OlayOrgusuGorunumu({ istemci, evren, eser }: { istemci: Istemci;
             <optgroup label="Eserler">{eserler.map((x) => <option value={x.kod}>{x.ad}</option>)}</optgroup>
             {!!seriler?.seriler.length && <optgroup label="Seriler (bütün kitaplar)">{seriler.seriler.map((x) => <option value={x.kod}>{x.ad}</option>)}</optgroup>}
           </select></label>
+        <span class="satir orgu-gorunusu" role="group" aria-label="Görünüş">
+          {GORUNUSLER.map(([k, ad]) => <button key={k} type="button" class={gorunus === k ? 'suzgec-cipi secili' : 'suzgec-cipi'} aria-pressed={gorunus === k} onClick={() => setGorunus(k)}>{ad}</button>)}
+        </span>
+      </div>
+      {gorunus === 'pano' && secili && (seride ? <p class="soluk">Mantar pano bir eserin bölümlerini gösterir; yukarıdan bir eser seçin.</p> : <MantarPano istemci={istemci} evren={evren} eser={secili} />)}
+      {gorunus === 'amaclar' && o && (o.sutunlar.length ? <SahneAmaclari istemci={istemci} evren={evren} o={o} /> : <p class="soluk">Bu eserde henüz sahne yok.</p>)}
+      {gorunus === 'masa' && <>
+      <div class="satir">
         <span class="soluk kucuk">Satırlar:</span>
         {IZLER.map(([k, ad]) => (
           <label key={k} class="satir kucuk"><input type="checkbox" checked={var_(k)} onChange={(e) => izAc(k, (e.target as HTMLInputElement).checked)} /> {ad}</label>
@@ -171,6 +189,12 @@ export function OlayOrgusuGorunumu({ istemci, evren, eser }: { istemci: Istemci;
             <tbody>
               {var_('donum') && (
                 <tr><th scope="row">Dönüm noktaları</th>{sutunlar.map((x, i) => hucre(i, x.donum ? <><span class="orgu-nokta" aria-hidden="true" /> {x.olaylar[0]?.ad ?? 'dönüm'}</> : null))}</tr>
+              )}
+              {var_('gerilim') && (
+                <tr class="gerilim-satiri"><th scope="row">Gerilim</th>{sutunlar.map((x, i) => hucre(i, <GerilimHucresi onceki={sutunlar[i - 1]?.gerilim ?? null} simdi={x.gerilim} sonraki={sutunlar[i + 1]?.gerilim ?? null} />, 'gerilim-td'))}</tr>
+              )}
+              {var_('amac') && (
+                <tr><th scope="row">Amaç</th>{sutunlar.map((x, i) => hucre(i, x.amac ? <span class="orgu-amac" title={x.amac}>{x.amac}</span> : null, 'kucuk'))}</tr>
               )}
               {var_('hat') && o.hatlar.map((h) => (
                 <tr key={h.hat.kod}><th scope="row">Hat: <a href={`#/e/${evren}/k/${h.hat.kod}`}>{h.hat.ad}</a></th>
@@ -205,6 +229,8 @@ export function OlayOrgusuGorunumu({ istemci, evren, eser }: { istemci: Istemci;
         <div class="orgu-secili">
           <p><strong>{s.ad}</strong> · {si + 1}. sahne{seride ? ` · ${s.eser.ad}` : ''}{s.bolum ? ` · ${s.bolum}` : ''}{!s.metinVar && <span class="soluk"> · metni yok (plan sahnesi)</span>}</p>
           {s.olaylar.length > 0 && <p class="kucuk">Anlattığı olay: {s.olaylar.map((x, i) => <>{i > 0 && ', '}<a href={`#/e/${evren}/k/${x.kod}`}>{x.ad}</a></>)}</p>}
+          <div class="satir orgu-plan"><span class="kucuk">Gerilim</span><GerilimSecici deger={s.gerilim} sec={(v) => planYaz(s.kod, 'gerilim', v)} /></div>
+          <div class="satir orgu-plan"><span class="kucuk">Amacı</span><AmacGirdisi key={s.kod} deger={s.amac} kaydet={(v) => planYaz(s.kod, 'amac', v)} etiket={`${s.ad}: sahnenin amacı`} yer="Bu sahne ne işe yarıyor?" /></div>
           {o.sorular.filter((q) => q.hucreler[si]).map((q) => <p key={q.iddia.kod} class="kucuk">“{q.iddia.soru}” sorusunda {NIYET_CUMLESI[q.hucreler[si]!]}.</p>)}
           <div class="satir">
             <a class="dugme kucuk" href={`#/e/${evren}/yaz/${s.kod}`}>Sahneyi yaz</a>
@@ -230,6 +256,7 @@ export function OlayOrgusuGorunumu({ istemci, evren, eser }: { istemci: Istemci;
           ))}</ul>
         </details>
       )}
+      </>}
     </div>
   );
 }

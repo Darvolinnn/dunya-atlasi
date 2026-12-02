@@ -1,6 +1,7 @@
 // Serbest metnin yapısı: paragraf, başlık, alıntı; vurgu, kalın ve kayda bağlantı (§5.1). İşaret (§5.7)
 // sonraki aşamalarda buraya eklenir. Automerge'deki karşılıkları "automerge" anahtarlarıdır.
-import { SchemaAdapter, pmNodeToSpans } from '@automerge/prosemirror';
+import { SchemaAdapter, pmDocFromSpans, pmNodeToSpans } from '@automerge/prosemirror';
+import { ImmutableString, isImmutableString } from '@automerge/automerge/slim';
 import type { Transaction } from 'prosemirror-state';
 
 export const metinSemasi = new SchemaAdapter({
@@ -95,6 +96,28 @@ export const metinSemasi = new SchemaAdapter({
     },
   },
 });
+
+/**
+ * Blok türünü Automerge'ün beklediği biçime getirir. Çalışan ile sayfa arasında giden parçalar kopyalanınca blok türü
+ * `{ val: 'heading' }` düz nesnesine döner; Automerge bunu tanımaz ve başlık, liste, alıntı düz paragraf olarak okunur
+ * (ya da tür nesne olarak saklanır). Yazmadan önce ve okumadan önce bütün yollarda bu çağrılır.
+ */
+const yaziyaCevir = (v: unknown): unknown => {
+  if (isImmutableString(v)) return v;
+  if (typeof v === 'string') return new ImmutableString(v);
+  if (v && typeof v === 'object' && typeof (v as { val?: unknown }).val === 'string') return new ImmutableString((v as { val: string }).val);
+  return v;
+};
+export function bloklariOnar<T>(spans: T): T {
+  if (!Array.isArray(spans)) return spans;
+  return spans.map((x) => {
+    if (!x || x.type !== 'block' || !x.value || typeof x.value !== 'object') return x;
+    const v = x.value as { type?: unknown; parents?: unknown };
+    return { ...x, value: { ...v, type: yaziyaCevir(v.type), parents: Array.isArray(v.parents) ? v.parents.map(yaziyaCevir) : [] } };
+  }) as T;
+}
+/** Parçalardan ProseMirror belgesi (blok türleri onarılarak). */
+export const spanlardanBelge = (spans: unknown) => pmDocFromSpans(metinSemasi, bloklariOnar(spans) as never);
 
 /** Worker'da updateSpans için işaret genişleme kuralları (şemadan türetilir). */
 export const spanAyari = () => metinSemasi.updateSpansConfig();

@@ -4,7 +4,7 @@
 // yapılır; böylece dal, ana evrende sonradan düzeltilmiş bir bilgiyi kendisi değiştirmediyse geri getirmez.
 import type { IslemGirdisi, Islem } from '../alan/islem';
 import { A } from '../alan/automerge';
-import { spanAyari } from '../alan/metin-sema';
+import { bloklariOnar, spanAyari } from '../alan/metin-sema';
 import { kodGecerliMi } from '../alan/kod';
 import type { AktarimBirimi, DalFarki, EvrenFarki } from '../veri/api';
 import type { EvrenVt } from './evren-vt';
@@ -154,9 +154,9 @@ export function aktarimGirdileri(u: DalUclari, secilen: string[], eslemeler: Rec
     let yeni: typeof md;
     if (dalKaydi === kayit && A.hasHeads(md, temel)) {
       const ek = [...crypto.getRandomValues(new Uint8Array(4))].map((b) => b.toString(16).padStart(2, '0')).join('');
-      const kol = A.change(A.clone(A.view(md, temel), { actor: aktor + ek }), (x) => A.updateSpans(x, ['t'], spans, spanAyari()));
+      const kol = A.change(A.clone(A.view(md, temel), { actor: aktor + ek }), (x) => A.updateSpans(x, ['t'], bloklariOnar(spans) as never, spanAyari()));
       try { yeni = A.merge(A.clone(md, { actor: aktor }), kol); } finally { A.free(kol); }
-    } else yeni = A.change(A.clone(md, { actor: aktor }), (x) => A.updateSpans(x, ['t'], spans, spanAyari()));
+    } else yeni = A.change(A.clone(md, { actor: aktor }), (x) => A.updateSpans(x, ['t'], bloklariOnar(spans) as never, spanAyari()));
     // Geçici kopya bırakılır (Automerge belleği kendiliğinden boşalmaz).
     try {
       const basliklar = A.getHeads(yeni);

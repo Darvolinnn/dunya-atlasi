@@ -1,10 +1,9 @@
 // Okunabilir dışa aktarma için metin dönüştürücüler (§10.11): kayıt metni (Automerge parçaları) Markdown'a ve
 // XHTML'e çevrilir. Bağlantılar Markdown'da Obsidian biçiminde ([[Ad|görünen]]) korunur; kitap çıktısında düz metindir.
 import type { Node as PmNode } from 'prosemirror-model';
-import { pmDocFromSpans } from '@automerge/prosemirror';
-import { metinSemasi } from './metin-sema';
+import { spanlardanBelge } from './metin-sema';
 
-export const belgeyeCevir = (spans: unknown[]): PmNode => pmDocFromSpans(metinSemasi, spans as never);
+export const belgeyeCevir = (spans: unknown[]): PmNode => spanlardanBelge(spans);
 
 const mdKacis = (s: string) => s.replace(/([\\*_`[\]#<>|])/g, '\\$1');
 /** Satır başında liste, yatay çizgi ya da kod bloğu sanılacak işaret kaçışlanır: "- Gel, dedi." konuşma çizgisi

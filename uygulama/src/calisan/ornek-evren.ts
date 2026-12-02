@@ -75,17 +75,19 @@ const NOTLAR: [string, string, string][] = [
 interface OrnekSahne {
   ad: string; bakis: string; yer: string; kimler: string[]; tarih?: string; donum?: boolean; metin?: string;
   plan?: [string, string, string, string?];
+  /** Plan araçları (K46): elle verilen gerilim ve sahnenin amacı. */
+  gerilim?: number; amac?: string;
 }
-const UNUTULANLAR: { bolum: string; sahneler: OrnekSahne[] }[] = [
-  { bolum: 'Vergi Günü', sahneler: [
-    { ad: 'Arşiv', bakis: 'Lale', yer: 'Başkent Arşivi', kimler: ['Lale'], tarih: 'Sonbahar 412', donum: true,
+const UNUTULANLAR: { bolum: string; amac?: string; sahneler: OrnekSahne[] }[] = [
+  { bolum: 'Vergi Günü', amac: 'Kayıp kaydı ve Divan\'ın sınırını ortaya koyar.', sahneler: [
+    { ad: 'Arşiv', bakis: 'Lale', yer: 'Başkent Arşivi', kimler: ['Lale'], tarih: 'Sonbahar 412', donum: true, gerilim: 4, amac: 'Arayışı başlatır; silinmenin Lale\'ye de dokunduğunu gösterir.',
       plan: ['Lale, Deniz\'in kaydını bulmak istiyor.', 'Kayıt silinmiş.', 'Kendi anısının da eksik olduğunu fark ediyor.', 'Devlet arşivinde anı silme uygulaması var.'],
       metin: `Vergi günü arşivin taş merdivenleri her zamankinden soğuktu. [[Lale]], kardeşi [[Deniz]]'in dosyasını üçüncü kez istedi; kâtip üçüncü kez başını salladı. "Böyle bir kayıt yok."
 
 Lale dosya dolabının çekmecesini kendisi açtı. Deniz'in adının yazılı olması gereken satır boştu; kâğıt yeni kazınmıştı. Parmağını satırın üstünde gezdirirken tuhaf bir şey fark etti: annesinin sesini hatırlamıyordu. Çocukluğundan bir akşam, sofrada biri şarkı söylüyordu, ama şarkı da yüz de yoktu. Yalnızca masanın tahtasına vuran bir yüzüğün sesi kalmıştı.
 
 Masanın üstünde [[Hafıza Divanı]]'nın mührünü taşıyan bir şişe duruyordu, ağzı kırık. İçi boştu, ama camın dibinde kurumuş bir damla parlıyordu. Lale şişeyi cebine koymadı. Henüz değil. Çekmeceyi kapattı, kâtibe teşekkür etti ve merdivenleri inerken adımlarını saydı, sanki sayıları da biri elinden alacakmış gibi.` },
-    { ad: 'Başkâtip', bakis: 'Lale', yer: 'Başkent Arşivi', kimler: ['Lale', 'Orhun'], tarih: 'Sonbahar 412',
+    { ad: 'Başkâtip', bakis: 'Lale', yer: 'Başkent Arşivi', kimler: ['Lale', 'Orhun'], tarih: 'Sonbahar 412', gerilim: 5, amac: 'Divan\'ın tek sınırını tanıtır.',
       plan: ['Lale, kazınmış satırın nedenini öğrenmek istiyor.', 'Orhun konuyu kapatıyor.', 'Lale, Divan\'ın bir sınırı olduğunu öğreniyor.'],
       metin: `[[Orhun]] kapıyı vurmadan girdi. Başkâtiplerin kapı vurması gerekmezdi; arşiv onlarındı.
 
@@ -95,8 +97,8 @@ Masanın üstünde [[Hafıza Divanı]]'nın mührünü taşıyan bir şişe duru
 
 Lale bunun bir cevap mı, bir uyarı mı olduğunu anlayamadı. Orhun masadaki kırık şişeye baktı ve hiçbir şey söylemeden onu kendi cebine koydu. Kapıdan çıkarken durdu. "Annenin adı neydi?" diye sordu. Lale cevap verdi. Orhun başını salladı, sanki bir defteri kapatıyormuş gibi.` },
   ] },
-  { bolum: 'Şişe', sahneler: [
-    { ad: 'Kaçakçılar', bakis: 'Lale', yer: 'Kuzey Çarşısı', kimler: ['Lale', 'Anı Kaçakçıları'], tarih: 'Sonbahar 412',
+  { bolum: 'Şişe', amac: 'Lale\'yi aramaktan eyleme geçirir.', sahneler: [
+    { ad: 'Kaçakçılar', bakis: 'Lale', yer: 'Kuzey Çarşısı', kimler: ['Lale', 'Anı Kaçakçıları'], tarih: 'Sonbahar 412', gerilim: 6, amac: 'Anının bedelini gösterir; Deniz\'in izini verir.',
       plan: ['Lale, Deniz\'i görenleri bulmak istiyor.', 'Kaçakçılar ondan bir anı istiyor.', 'Lale, Deniz\'in buraya geldiğini öğreniyor.'],
       metin: `[[Kuzey Çarşısı]] akşamları balık ve mum kokardı. Tezgâhların arkasında, perdeli bir kapının ardında [[Anı Kaçakçıları]] otururdu.
 
@@ -107,7 +109,7 @@ Lale düşündü. Hangi anısını verebilirdi? Sonunda ilk okul gününü seçt
 "Kardeşin buradaydı," dedi kadın. "İki ay önce. Anı satmaya değil, almaya geldi. Annenizin bir anısını arıyordu. Bulamadı. Divan'ın şişeleri bizim raflarımıza düşmez."
 
 Lale dışarı çıktığında ilk okul gününün yerinde küçük, düzgün bir boşluk vardı. Acımıyordu. Asıl korkutucu olan da buydu.` },
-    { ad: 'Mühür', bakis: 'Lale', yer: 'Başkent Arşivi', kimler: ['Lale'], tarih: 'Sonbahar 412', donum: true,
+    { ad: 'Mühür', bakis: 'Lale', yer: 'Başkent Arşivi', kimler: ['Lale'], tarih: 'Sonbahar 412', donum: true, gerilim: 9, amac: 'Lale ilk kez yasayı çiğner.',
       plan: ['Lale, annesinin anısını geri almak istiyor.', 'Şişeler mühürlü; mührü kırmak suç.', 'Lale sınırını çiğniyor ve bir şişeyi kaçırıyor.'],
       metin: `Gece arşiv başka bir yerdi. Raflar karanlıkta daha uzun, merdivenler daha dikti.
 
@@ -121,8 +123,8 @@ Merdivenleri çıkarken bu kez adımlarını saymadı.` },
   ] },
 ];
 const HATIRLAYANLAR_SAHNELERI: OrnekSahne[] = [
-  { ad: 'Deniz\'in sesi', bakis: 'Deniz', yer: 'Kuzey Çarşısı', kimler: ['Deniz'] },
-  { ad: 'Kırık şişe', bakis: 'Lale', yer: 'Divan Sarayı', kimler: ['Lale', 'Orhun'] },
+  { ad: 'Deniz\'in sesi', bakis: 'Deniz', yer: 'Kuzey Çarşısı', kimler: ['Deniz'], gerilim: 7 },
+  { ad: 'Kırık şişe', bakis: 'Lale', yer: 'Divan Sarayı', kimler: ['Lale', 'Orhun'], gerilim: 8 },
 ];
 
 const md = (k: OrnekKayit) => [
@@ -202,11 +204,14 @@ async function icerigiYaz(h: Hizmet, evren: string) {
     if (s.donum) h.kayitListe({ evren, kod: k, liste: 'etiket', ekle: 'Dönüm noktası' });
     h.kayitAlanYaz({ evren, kod: k, alan: 'calisma', deger: s.metin ? 'ilk_taslak' : 'planlandi' });
     s.plan?.forEach((m, n) => { if (m) cevap(s.ad, `sahne_plani.${n + 1}`, m); });
+    if (s.gerilim !== undefined) h.planAlaniYaz({ evren, kod: k, alan: 'gerilim', deger: s.gerilim });
+    if (s.amac) h.planAlaniYaz({ evren, kod: k, alan: 'amac', deger: s.amac });
     if (s.metin) metinYaz(k, s.metin);
     return k;
   };
   for (const b of UNUTULANLAR) {
     const bolum = h.anlatiOlustur({ evren, ust: i, ad: b.bolum, tur: 'bolum' }).kod;
+    if (b.amac) h.planAlaniYaz({ evren, kod: bolum, alan: 'amac', deger: b.amac });
     for (const s of b.sahneler) sahneKur(bolum, s);
   }
   const iiBolum = h.anlatiOlustur({ evren, ust: ii, ad: 'Geri Dönüş', tur: 'bolum' }).kod;

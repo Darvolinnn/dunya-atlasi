@@ -6,8 +6,8 @@
 // kullanım açar. Baskıya sabitlenmiş kopya, eser yayımlanırken saklanan sürümdür (F18); kaynak değişse de değişmez.
 import { EditorState } from 'prosemirror-state';
 import { Slice, type Node as PmNode } from 'prosemirror-model';
-import { pmDocFromSpans, pmNodeToSpans } from '@automerge/prosemirror';
-import { duzMetin, isaretKodlari, isaretKodu, metinSemasi } from '../alan/metin-sema';
+import { pmNodeToSpans } from '@automerge/prosemirror';
+import { duzMetin, isaretKodlari, isaretKodu, metinSemasi, spanlardanBelge } from '../alan/metin-sema';
 import { kodGecerliMi, yeniKod } from '../alan/kod';
 import type { IslemGirdisi } from '../alan/islem';
 import type { KisaKayit, KullanimBicimi, MetinKullanimi, Spans } from '../veri/api';
@@ -29,7 +29,7 @@ export interface KullanimBaglami {
 interface SakliKullanim { bicim: KullanimBicimi; alinan: string }
 
 const olcu = (s: string) => s.replace(/\s+/g, ' ').trim();
-const belge = (spans: Spans): PmNode => pmDocFromSpans(metinSemasi, spans as never);
+const belge = (spans: Spans): PmNode => spanlardanBelge(spans);
 const parcalar = (d: PmNode): Spans => pmNodeToSpans(metinSemasi, d) as Spans;
 
 function kayit(e: EvrenVt, kod: unknown, hata = 'Kayıt bulunamadı.'): KisaKayit {
