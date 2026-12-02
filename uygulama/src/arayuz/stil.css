@@ -1956,3 +1956,19 @@ html.yalniz-diyalog .yaz-kagidi .ProseMirror > .diyalog-paragrafi { opacity: 1; 
 .ses-duzeyi { gap: 8px; padding: 4px 10px; font-size: 0.85rem; color: var(--metin-2); }
 .ses-duzeyi input { flex: 1; min-width: 120px; accent-color: var(--vurgu); }
 .yaz-ust { position: relative; z-index: 5; }
+
+/* Dipnot (K46): notlu söz soluk noktalı altı çizili; numara ardında küçük ve yukarıda, sırayla. */
+.ProseMirror { counter-reset: dipnot; }
+.dipnotlu { text-decoration: underline dotted color-mix(in srgb, var(--vurgu) 60%, transparent); text-underline-offset: 3px; }
+.dipnotlu::after { counter-increment: dipnot; content: counter(dipnot); font-size: 0.65em; vertical-align: super; line-height: 0; margin-left: 1px; color: var(--vurgu); font-weight: 600; }
+.dipnot-formu textarea { width: 100%; resize: vertical; }
+
+/* Bölüm başlığının yeri ve bölüm görselleri (K46). */
+.kitap-sayfa.baslik-asagi > :first-child { margin-top: 64px; }
+.kitap-sayfa.baslik-ayri { display: flex; flex-direction: column; justify-content: center; }
+.kitap-sayfa.baslik-ayri > :not(h4):not(.kitap-numara):not(.kitap-sus) { display: none; }
+.bolum-gorsel-satiri { margin: 2px 0; }
+.bolum-gorsel-satiri .satir { align-items: center; gap: 6px; }
+.bolum-gorsel-kucuk, .bolum-gorsel-bos { width: 24px; height: 32px; border-radius: 4px; object-fit: cover; flex: none; }
+.bolum-gorsel-bos { border: 1px dashed var(--cizgi); }
+.bolum-gorsel-adi { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -28,6 +28,7 @@ import { sozlukAnahtari, sozlukEklentisi } from './sozluk-eklentisi';
 import { TerimKarti, useSozlukBilgisi } from './TerimKarti';
 import { uzunCizgiEklentisi } from './uzun-cizgi';
 import { tirnakEklentisi } from './tirnak';
+import { dipnotAraligi, dipnotNumarasi, dipnotYaz, dipnotYeri } from './dipnot';
 import { KESILEN_OLAYI, kesilenEklentisi } from './kesilen-eklentisi';
 import { daktiloEklentisi } from './daktilo';
 import { useKip } from './kip';
@@ -168,6 +169,7 @@ export function MetinEditoru({ istemci, evren, kayit, alan = 'govde', denetim, b
   /** Metin ile kullanım yeri (F30): bu metne alınmış başka metinler. */
   const [kullanimlar, setKullanimlar] = useState<MetinKullanimi[]>([]);
   const [alFormu, setAlFormu] = useState<{ from: number; to: number; belge: PmNode } | null>(null);
+  const [dipnotFormu, setDipnotFormu] = useState<{ from: number; to: number; metin: string; yeni: boolean } | null>(null);
   const metinIslemi = useRef<{ kaydet(): Promise<void>; yeniden(): Promise<void>; kurtar(t: Taslak): Promise<void> } | null>(null);
   /** Önceki oturumdan kalan, kaydedilmemiş yazı (§10.7). */
   const [bulunanTaslak, setBulunanTaslak] = useState<Taslak | null>(null);
@@ -586,6 +588,24 @@ export function MetinEditoru({ istemci, evren, kayit, alan = 'govde', denetim, b
     g?.focus();
   }
 
+  // Dipnot (K46): imleç notlu parçadaysa notu düzenler; değilse imlecin önündeki kelimeye ya da seçime yeni not açar.
+  const dipnotAc = () => {
+    const g = gorunum.current;
+    if (!g || saltOkunur) return;
+    const var_ = dipnotAraligi(g.state);
+    if (var_) { setDipnotFormu({ ...var_, yeni: false }); return; }
+    const yer = dipnotYeri(g.state);
+    if (yer) setDipnotFormu({ ...yer, metin: '', yeni: true });
+  };
+  const dipnotKaydet = (metin: string) => {
+    const g = gorunum.current;
+    if (!g || !dipnotFormu) return;
+    const tr = dipnotYaz(g.state, dipnotFormu, metin);
+    g.dispatch(tr.setSelection(TextSelection.create(tr.doc, dipnotFormu.to)));
+    setDipnotFormu(null);
+    g.focus();
+  };
+
   const uygula = (komut: Command) => {
     const v = gorunum.current;
     if (!v) return;
@@ -617,6 +637,7 @@ export function MetinEditoru({ istemci, evren, kayit, alan = 'govde', denetim, b
   const imlecParcasi = [...parcalar].reverse().find((p) => imlecIsaretleri.includes(p.kod)) ?? null;
   const imlecParcaKodu = imlecParcasi?.kod ?? null;
   useEffect(() => { parcaDegisti?.(imlecParcaKodu); }, [imlecParcaKodu]);
+  const imlecDipnotu = v && v.state.selection.empty ? dipnotAraligi(v.state) : null;
   const imlecKullanimi = [...kullanimlar].reverse().find((k) => imlecIsaretleri.includes(k.kod)) ?? null;
 
   // Seçimde ileri işler (§5.11): fareyle seçimde yüzen çubuk, öbür seçimlerde biçim çubuğunun ayrılmış yeri.
@@ -672,6 +693,7 @@ export function MetinEditoru({ istemci, evren, kayit, alan = 'govde', denetim, b
         <button type="button" class="arac bagla" title="Bir kayda bağla (Ctrl+K, [[ ya da @)" onMouseDown={(e) => e.preventDefault()} onClick={bagla}>@ Bağla</button>
         {/* Ayrılmış yer (§5.11): dokunmatik ya da klavyeyle seçimde "Derinleştir ▾" burada belirir; çubuk zıplamaz. */}
         {derinVar && <><span class="ayrac" /><span class="ayrilmis-yer">{secili && !yuzenGoster && derinlestir}</span></>}
+        {alan === 'govde' && !saltOkunur && <button type="button" class="arac" title="İmlecin önündeki kelimeye ya da seçili parçaya not ekler; okur numarayı kelimenin ardında görür" onMouseDown={(e) => e.preventDefault()} onClick={dipnotAc}>Dipnot</button>}
         {alan === 'govde' && !saltOkunur && !metinAlMenude && <button type="button" class="arac" title="Başka bir kaydın metni (efsane, mektup, şarkı) buraya alınır" onMouseDown={(e) => e.preventDefault()} onClick={alFormuAc}>Metin al</button>}
         <span class="bosluk" />
         <span class="kayit-durumu soluk kucuk" aria-live="polite"><span key={durum.tur} class={`kayit-durumu-yazi ${durum.tur}`}>{durumYazisi(durum)}</span></span>
@@ -686,6 +708,17 @@ export function MetinEditoru({ istemci, evren, kayit, alan = 'govde', denetim, b
           ))}
         </div>
       )}
+      {imlecDipnotu && !dipnotFormu && v && (
+        <div class="isaret-seridi kucuk" aria-label="Dipnot">
+          <span class="satir">
+            <span><strong>Dipnot {dipnotNumarasi(v.state.doc, imlecDipnotu.from + 1)}:</strong> {imlecDipnotu.metin}</span>
+            {!saltOkunur && <button type="button" class="dugme sade kucuk" onMouseDown={(e) => e.preventDefault()} onClick={() => setDipnotFormu({ ...imlecDipnotu, yeni: false })}>Düzenle</button>}
+            {!saltOkunur && <button type="button" class="dugme sade kucuk" onMouseDown={(e) => e.preventDefault()} onClick={() => { const g = gorunum.current; if (g) { g.dispatch(dipnotYaz(g.state, imlecDipnotu, '')); g.focus(); } }}>Dipnotu kaldır</button>}
+          </span>
+        </div>
+      )}
+      {dipnotFormu && v && <DipnotFormu yer={v.state.doc.textBetween(dipnotFormu.from, dipnotFormu.to, ' ')} ilk={dipnotFormu.metin} yeni={dipnotFormu.yeni}
+        kaydet={dipnotKaydet} vazgec={() => { setDipnotFormu(null); gorunum.current?.focus(); }} />}
       {imlecParcasi && !parcaFormu && (
         <div class="isaret-seridi kucuk" aria-label="Parçanın bağlamı">
           <span class="satir">
@@ -820,4 +853,22 @@ export function MetinGorunumu({ spans }: { spans: Spans }) {
     return () => v.destroy();
   }, [spans]);
   return <div ref={kap} />;
+}
+
+/** Dipnot formu (K46): notun bağlandığı kelime ve not metni. Ctrl+Enter kaydeder, Esc vazgeçer. */
+function DipnotFormu({ yer, ilk, yeni, kaydet, vazgec }: { yer: string; ilk: string; yeni: boolean; kaydet: (m: string) => void; vazgec: () => void }) {
+  const [metin, setMetin] = useState(ilk);
+  return (
+    <form class="kart ayirma dipnot-formu" aria-label="Dipnot" onSubmit={(e) => { e.preventDefault(); kaydet(metin); }}>
+      <strong>{yeni ? 'Dipnot ekle' : 'Dipnotu düzenle'}</strong>
+      <p class="kucuk soluk" style="margin:2px 0 6px">Not “{yer.length > 60 ? yer.slice(0, 60) + '…' : yer}” sözüne bağlanır; numara onun ardında görünür.</p>
+      <textarea class="girdi" lang="tr" rows={3} autoFocus aria-label="Dipnotun metni" placeholder="Notun metni" value={metin}
+        onInput={(e) => setMetin((e.target as HTMLTextAreaElement).value)}
+        onKeyDown={(e) => { if (e.key === 'Escape') vazgec(); if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); kaydet(metin); } }} />
+      <div class="satir" style="justify-content:flex-end">
+        <button type="button" class="dugme sade kucuk" onClick={vazgec}>Vazgeç</button>
+        <button class="dugme ana kucuk" disabled={!metin.trim() && yeni}>{yeni ? 'Ekle' : metin.trim() ? 'Kaydet' : 'Dipnotu kaldır'}</button>
+      </div>
+    </form>
+  );
 }

@@ -2,12 +2,13 @@
 // EPUB aynı ayarları kullanır; ayarlar eser başına saklanır. Sağda ilk bölümün başı canlı önizlenir.
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Istemci } from '../veri/istemci';
-import { AYRAC_METNI, SUS, siraSayisi, type IcindekilerDerinligi, type Kitap, type KitapGorunumu, type SahneAyraci } from '../alan/kitap';
+import { AYRAC_METNI, SUS, siraSayisi, type BaslikYeri, type IcindekilerDerinligi, type Kitap, type KitapGorunumu, type SahneAyraci } from '../alan/kitap';
 import { Gorsel } from './gorsel';
 
 type Secenekler = { gorseller: { kayit: string; ad: string; gorsel: string }[]; haritalar: { kod: string; ad: string }[]; sayilar: { kisiler: number; terimler: number }; takvimVar: boolean };
 
 const AYRACLAR: [SahneAyraci, string, string][] = [['yildizlar', '⁂', 'Üç yıldız, üçgen'], ['uc-yildiz', '* * *', 'Üç yıldız, yan yana'], ['sus', SUS, 'Süs'], ['bos', 'Boş satır', 'Boş satır']];
+const BASLIK_YERLERI: [BaslikYeri, string, string][] = [['ust', 'Üstte', 'Başlık sayfanın üst kısmında, metin hemen altında'], ['asagi', 'Aşağıda', 'Başlık sayfanın üçte biri aşağıda, metin altında başlar'], ['ayri', 'Ayrı sayfada', 'Başlık kendi sayfasında ortada, metin sonraki sayfada başlar']];
 const ICINDEKILER: [IcindekilerDerinligi, string][] = [['bolumler', 'Bölümler'], ['sahneler', 'Bölümler ve sahneler'], ['yok', 'Yok']];
 
 function Secim({ secili, onClick, children, baslik }: { secili: boolean; onClick: () => void; children: preact.ComponentChildren; baslik?: string }) {
@@ -20,6 +21,9 @@ export function KitapGorunumuAyarlari({ istemci, evren, eser, sahneler }: { iste
   const [kitap, setKitap] = useState<Kitap | null>(null);
   const [hata, setHata] = useState<string | null>(null);
   const [kapakSecimi, setKapakSecimi] = useState(false);
+  /** Görsel seçilen bölüm (K46); null: kapak. */
+  const [bolumSecimi, setBolumSecimi] = useState<string | null>(null);
+  const dosyaHedefi = useRef<string | null>(null);
   const dosya = useRef<HTMLInputElement>(null);
   const anahtar = sahneler?.join(',') ?? '';
   useEffect(() => {
@@ -39,13 +43,16 @@ export function KitapGorunumuAyarlari({ istemci, evren, eser, sahneler }: { iste
     if (!f) return;
     try {
       const r = await istemci.iste('gorselEkle', { evren, kod: eser, dosyaAdi: f.name, tur: f.type, veri: new Uint8Array(await f.arrayBuffer()) });
-      degis({ kapak: r.ad }); setKapakSecimi(false);
+      const hedef = dosyaHedefi.current;
+      if (hedef) { degis({ bolumGorselleri: { ...g.bolumGorselleri, [hedef]: r.ad } }); setBolumSecimi(null); }
+      else { degis({ kapak: r.ad }); setKapakSecimi(false); }
     } catch (e) { setHata((e as Error).message); }
   };
   const tekGorseller = s.gorseller.filter((x, i, l) => l.findIndex((y) => y.gorsel === x.gorsel) === i);
 
   // Önizleme: ilk bölümün adı ve ilk iki sahnesinin başı.
   const bolum = kitap?.bolumler[0];
+  const bolumler = (kitap?.bolumler ?? []).filter((b) => b.kod);
   const sahneMetni = (i: number) => bolum?.sahneler[i]?.bloklar.find((b) => b.tur === 'paragraf')?.parcalar.map((p) => p.metin).join('') ?? '';
   const ilk = sahneMetni(0).slice(0, 260), ikinci = sahneMetni(1).slice(0, 120);
   const kitapAdi = kitap?.ad ?? '';
@@ -58,7 +65,7 @@ export function KitapGorunumuAyarlari({ istemci, evren, eser, sahneler }: { iste
             <span class="alan-adi">Kapak görseli</span>
             <div class="satir">
               <button type="button" class="dugme kucuk" aria-expanded={kapakSecimi} onClick={() => setKapakSecimi(!kapakSecimi)} disabled={!tekGorseller.length}>Kayıtların görsellerinden seç</button>
-              <button type="button" class="dugme kucuk" onClick={() => dosya.current?.click()}>Dosyadan</button>
+              <button type="button" class="dugme kucuk" onClick={() => { dosyaHedefi.current = null; dosya.current?.click(); }}>Dosyadan</button>
               <input ref={dosya} type="file" accept="image/*" hidden onChange={(e) => { const t = e.target as HTMLInputElement; void dosyadan(t.files?.[0]); t.value = ''; }} />
               {g.kapak ? <button type="button" class="dugme sade kucuk" onClick={() => degis({ kapak: null })}>Kapak görselini kaldır</button>
                 : <span class="soluk kucuk">Seçilmezse yalnız ad ve yazar yazılı sade kapak</span>}
@@ -84,12 +91,47 @@ export function KitapGorunumuAyarlari({ istemci, evren, eser, sahneler }: { iste
             </div>
           </div>
           <div class="kitap-ayari">
+            <span class="alan-adi">Bölüm başlığının yeri</span>
+            <div class="liste">{BASLIK_YERLERI.map(([k, ad, aciklama]) => <Secim key={k} secili={g.baslikYeri === k} baslik={aciklama} onClick={() => degis({ baslikYeri: k })}>{ad}</Secim>)}</div>
+          </div>
+          {bolumler.length > 0 && <div class="kitap-ayari">
+            <span class="alan-adi">Bölümden önce tam sayfa görsel</span>
+            {bolumler.map((b) => { const gr = g.bolumGorselleri[b.kod!]; return (
+              <div key={b.kod} class="bolum-gorsel-satiri">
+                <div class="satir kucuk">
+                  {gr ? <Gorsel istemci={istemci} evren={evren} ad={gr} alt="" sinif="bolum-gorsel-kucuk" /> : <span class="bolum-gorsel-bos" aria-hidden="true" />}
+                  <span class="bolum-gorsel-adi">{b.numara ? `${b.numara}: ` : ''}{b.baslik}</span>
+                  <button type="button" class="dugme sade kucuk" aria-expanded={bolumSecimi === b.kod} disabled={!tekGorseller.length} onClick={() => setBolumSecimi(bolumSecimi === b.kod ? null : b.kod!)}>Görsellerden seç</button>
+                  <button type="button" class="dugme sade kucuk" onClick={() => { dosyaHedefi.current = b.kod!; dosya.current?.click(); }}>Dosyadan</button>
+                  {gr && <button type="button" class="dugme sade kucuk" onClick={() => { const { [b.kod!]: _, ...kalan } = g.bolumGorselleri; degis({ bolumGorselleri: kalan }); }}>Kaldır</button>}
+                </div>
+                {bolumSecimi === b.kod && (
+                  <div class="kapak-secenekleri" role="listbox" aria-label={`${b.baslik}: görsel`}>
+                    {tekGorseller.map((x) => (
+                      <button key={x.gorsel} type="button" role="option" aria-selected={gr === x.gorsel} class={gr === x.gorsel ? 'aktif' : ''} title={x.ad}
+                        onClick={() => { degis({ bolumGorselleri: { ...g.bolumGorselleri, [b.kod!]: x.gorsel } }); setBolumSecimi(null); }}>
+                        <Gorsel istemci={istemci} evren={evren} ad={x.gorsel} alt={x.ad} />
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ); })}
+          </div>}
+          <div class="kitap-ayari">
             <span class="alan-adi">Sahne ayracı</span>
             <div class="liste">{AYRACLAR.map(([k, yazi, ad]) => <Secim key={k} secili={g.ayrac === k} baslik={ad} onClick={() => degis({ ayrac: k })}>{yazi}</Secim>)}</div>
           </div>
           <div class="kitap-ayari">
             <span class="alan-adi">İçindekiler</span>
             <div class="liste">{ICINDEKILER.map(([k, ad]) => <Secim key={k} secili={g.icindekiler === k} onClick={() => degis({ icindekiler: k })}>{ad}</Secim>)}</div>
+          </div>
+          <div class="kitap-ayari">
+            <span class="alan-adi">Notlar</span>
+            <div class="liste">
+              <Secim secili={g.notlar === 'dipnot'} baslik="Her not, numarasının bulunduğu sayfanın altında" onClick={() => degis({ notlar: 'dipnot' })}>Sayfa altında (dipnot)</Secim>
+              <Secim secili={g.notlar === 'sonnot'} baslik="Bütün notlar kitabın sonunda, bölüm bölüm" onClick={() => degis({ notlar: 'sonnot' })}>Kitabın sonunda (son not)</Secim>
+            </div>
           </div>
           <div class="kitap-ayari">
             <span class="alan-adi">Kitap sonu ekleri</span>
@@ -113,7 +155,7 @@ export function KitapGorunumuAyarlari({ istemci, evren, eser, sahneler }: { iste
             {g.kapak && <Gorsel istemci={istemci} evren={evren} ad={g.kapak} alt="" sinif="kitap-kapak-gorseli" />}
             <strong>{kitapAdi}</strong>
           </div>
-          <div class="kitap-sayfa" lang="tr">
+          <div class={`kitap-sayfa baslik-${g.baslikYeri}`} lang="tr">
             {bolum ? <>
               {g.bolumYaziyla && <p class="kitap-numara">{siraSayisi(1)} Bölüm</p>}
               <h4>{bolum.baslik}</h4>

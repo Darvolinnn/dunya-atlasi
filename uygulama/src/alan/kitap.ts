@@ -2,11 +2,13 @@
 // düz metin olarak görünür; vurgu ve kalın korunur.
 import type { Node as PmNode } from 'prosemirror-model';
 
-export interface Parca { metin: string; kalin?: boolean; egik?: boolean }
+/** `dipnot`: bu parçanın ardına not numarası gelir; değer notun metnidir (K46). */
+export interface Parca { metin: string; kalin?: boolean; egik?: boolean; dipnot?: string }
 /** Paragraf, metnin içindeki başlık ya da alıntı paragrafı. */
 export interface Blok { tur: 'paragraf' | 'baslik' | 'alinti'; parcalar: Parca[] }
 export interface KitapSahnesi { baslik: string | null; bloklar: Blok[]; /** İçindekiler için sahnenin adı. */ ad?: string }
-export interface KitapBolumu { baslik: string; sahneler: KitapSahnesi[]; /** "Birinci Bölüm" (bölüm numarası yazıyla seçiliyse). */ numara?: string }
+export interface KitapBolumu { baslik: string; sahneler: KitapSahnesi[]; /** "Birinci Bölüm" (bölüm numarası yazıyla seçiliyse). */ numara?: string;
+  /** Bölüm kaydının kodu ("Giriş"te yok). */ kod?: string; /** Bölümden önce tam sayfa görsel (K46). */ gorsel?: KitapGorseli | null }
 export interface Kitap { ad: string; bolumler: KitapBolumu[]; gorunum?: KitapGorunumu; kapak?: KitapGorseli | null; ekler?: KitapEki[] }
 
 /** Kitap görünümü (K38, §10.11): PDF, Word ve EPUB aynı ayarları kullanır; eser başına saklanır. */
@@ -18,11 +20,20 @@ export interface KitapGorunumu {
   basHarf: boolean; sus: boolean; bolumYaziyla: boolean;
   ayrac: SahneAyraci; icindekiler: IcindekilerDerinligi;
   kisiler: boolean; terimler: boolean; takvim: boolean;
+  /** Notlar sayfa altında mı (dipnot), kitabın sonunda mı (son not) çıkar (K46). */
+  notlar: NotYeri;
+  /** Bölüm başlığının sayfadaki yeri (K46). */
+  baslikYeri: BaslikYeri;
+  /** Bölümden önce tam sayfa görsel: bölüm kodu → görselin içerik adı (K46). */
+  bolumGorselleri: Record<string, string>;
   /** Kitabın sonuna konacak haritanın kodu. */
   harita: string | null;
 }
+export type NotYeri = 'dipnot' | 'sonnot';
+/** ust: sayfanın üst kısmında (olağan); asagi: sayfanın üçte biri aşağıda, metin altında başlar; ayri: kendi sayfasında ortada, metin sonraki sayfada. */
+export type BaslikYeri = 'ust' | 'asagi' | 'ayri';
 export const VARSAYILAN_GORUNUM: KitapGorunumu = {
-  kapak: null, basHarf: false, sus: false, bolumYaziyla: false, ayrac: 'uc-yildiz', icindekiler: 'yok', kisiler: false, terimler: false, takvim: false, harita: null,
+  notlar: 'dipnot', baslikYeri: 'ust', bolumGorselleri: {}, kapak: null, basHarf: false, sus: false, bolumYaziyla: false, ayrac: 'uc-yildiz', icindekiler: 'yok', kisiler: false, terimler: false, takvim: false, harita: null,
 };
 export const AYRAC_METNI: Record<SahneAyraci, string> = { yildizlar: '⁂', 'uc-yildiz': '*   *   *', sus: '❦', bos: '' };
 export const SUS = '❦';
@@ -41,6 +52,10 @@ export function gorunumDuzelt(v: unknown): KitapGorunumu {
     ayrac: (['yildizlar', 'uc-yildiz', 'sus', 'bos'] as const).includes(x.ayrac as SahneAyraci) ? x.ayrac as SahneAyraci : VARSAYILAN_GORUNUM.ayrac,
     icindekiler: (['bolumler', 'sahneler', 'yok'] as const).includes(x.icindekiler as IcindekilerDerinligi) ? x.icindekiler as IcindekilerDerinligi : VARSAYILAN_GORUNUM.icindekiler,
     kisiler: b('kisiler'), terimler: b('terimler'), takvim: b('takvim'), harita: kod('harita'),
+    notlar: x.notlar === 'sonnot' ? 'sonnot' : 'dipnot',
+    baslikYeri: x.baslikYeri === 'asagi' || x.baslikYeri === 'ayri' ? x.baslikYeri : 'ust',
+    bolumGorselleri: Object.fromEntries(Object.entries(x.bolumGorselleri && typeof x.bolumGorselleri === 'object' ? x.bolumGorselleri as Record<string, unknown> : {})
+      .filter(([k, v]) => /^[0-9a-z]{1,64}$/.test(k) && typeof v === 'string' && /^[0-9a-f]{64}$/.test(v)).slice(0, 500)) as Record<string, string>,
   };
 }
 
@@ -69,12 +84,16 @@ function parcalar(n: PmNode): Parca[] {
   n.forEach((c) => {
     if (!c.isText || !c.text) return;
     const kalin = c.marks.some((m) => m.type.name === 'strong'), egik = c.marks.some((m) => m.type.name === 'em');
+    const dm = c.marks.find((m) => m.type.name === 'dipnot');
+    const dipnot = dm ? temizMetin(String(dm.attrs.metin)).trim() || undefined : undefined;
     const metin = temizMetin(c.text);
     if (!metin) return;
     const son = l[l.length - 1];
-    if (son && !!son.kalin === kalin && !!son.egik === egik) son.metin += metin;
-    else l.push({ metin, ...(kalin ? { kalin } : {}), ...(egik ? { egik } : {}) });
+    if (son && !!son.kalin === kalin && !!son.egik === egik && son.dipnot === dipnot) son.metin += metin;
+    else l.push({ metin, ...(kalin ? { kalin } : {}), ...(egik ? { egik } : {}), ...(dipnot ? { dipnot } : {}) });
   });
+  // Aynı notlu ardışık parçalar (kalın ya da eğikle bölünmüş) tek nottur: numara yalnız sonuncusunun ardındadır.
+  l.forEach((p, i) => { if (p.dipnot && l[i + 1]?.dipnot === p.dipnot) delete p.dipnot; });
   return l;
 }
 

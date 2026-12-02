@@ -180,6 +180,9 @@ function duzKonumu(duz: string, katliKonum: number): number {
 /** Adı özel ad olmayan türler (K45): ad benzerliği ve ek denetiminde karşılaştırılmaz. */
 const ANLATI_DISI_ADLAR = "'sahne','bolum','eser','seri','not','alinti','acik_mesele','gerekce','kaynak'";
 
+/** Kitaptaki bölüm görselleri, bölüm koduna göre (K46). */
+const bolumGorselHaritasi = (k: Kitap) => new Map(k.bolumler.filter((b) => b.kod && b.gorsel).map((b) => [b.kod!, b.gorsel!]));
+
 export class Hizmet implements Omit<Istekler, 'jetonVer' | 'baglantiyiKes' | 'yerelKlasorBagla'> {
   private readonly kurulum: KurulumVt;
   private readonly acik = new Map<string, EvrenVt>();
@@ -3708,11 +3711,14 @@ export class Hizmet implements Omit<Istekler, 'jetonVer' | 'baglantiyiKes' | 'ye
     const e = this.evren(evren);
     this.eserKontrol(e, eser);
     const { sahneKodlari, ...kitap } = cikti.eserKitabi(e, eser, sahneBasliklari, this.ciktiSecimi(sahneler));
+    // Bölümden önceki tam sayfa görseller (K46).
+    const bg = kitap.gorunum!.bolumGorselleri;
+    for (const b of kitap.bolumler) if (b.kod && bg[b.kod]) b.gorsel = await this.kitapGorseli(e, bg[b.kod]);
     return { ...kitap, ...(await this.kitapEkleri(e, kitap.gorunum!, sahneKodlari)) };
   }
   async epubYaz({ evren, eser, sahneBasliklari = false, sahneler }: { evren: string; eser: string; sahneBasliklari?: boolean; sahneler?: string[] }) {
     const k = await this.kitapHazirla(evren, eser, !!sahneBasliklari, sahneler);
-    const r = cikti.epubDosyalari(this.evren(evren), eser, !!sahneBasliklari, new Date(), this.ciktiSecimi(sahneler), { kapak: k.kapak ?? null, ekler: k.ekler ?? [] });
+    const r = cikti.epubDosyalari(this.evren(evren), eser, !!sahneBasliklari, new Date(), this.ciktiSecimi(sahneler), { kapak: k.kapak ?? null, ekler: k.ekler ?? [], bolumGorselleri: bolumGorselHaritasi(k) });
     return { dosyaAdi: `${this.dosyaKoku(r.ad)}.epub`, veri: await zipYaz(r.dosyalar) };
   }
   /** PDF için okuma düzeni; PDF'i yazı tipleriyle birlikte arayüz yazar (§10.11). */
@@ -3726,7 +3732,7 @@ export class Hizmet implements Omit<Istekler, 'jetonVer' | 'baglantiyiKes' | 'ye
   }
   async eserBaskiSayfasi({ evren, eser, sahneBasliklari = false, sahneler }: { evren: string; eser: string; sahneBasliklari?: boolean; sahneler?: string[] }) {
     const k = await this.kitapHazirla(evren, eser, !!sahneBasliklari, sahneler);
-    return { html: cikti.eserBaskiSayfasi(this.evren(evren), eser, !!sahneBasliklari, this.ciktiSecimi(sahneler), { kapak: k.kapak ?? null, ekler: k.ekler ?? [] }) };
+    return { html: cikti.eserBaskiSayfasi(this.evren(evren), eser, !!sahneBasliklari, this.ciktiSecimi(sahneler), { kapak: k.kapak ?? null, ekler: k.ekler ?? [], bolumGorselleri: bolumGorselHaritasi(k) }) };
   }
   /** Kitap görünümü ayarları ve seçenekleri: kapak olabilecek görseller, haritalar, çıktıda geçen kişi ve terim sayısı. */
   kitapGorunumu({ evren, eser, sahneler }: { evren: string; eser: string; sahneler?: string[] }) {
