@@ -12,13 +12,31 @@ const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main
 const YAZI_TIPI = 'Times New Roman';
 
 /** Bir parça: satır sonu ve sekme Word'ün kendi öğelerine çevrilir. */
-function parcaXml(p: Parca): string {
+/** Notlar (K46): Word'ün kendi dipnotu (sayfa altı) ya da son notu (belgenin sonu); numarayı Word verir. */
+interface Notlar { tur: 'footnote' | 'endnote'; liste: string[] }
+const NOT_STILI = { footnote: 'FootnoteReference', endnote: 'EndnoteReference' } as const;
+function parcaXml(p: Parca, n?: Notlar): string {
   const ozellik = (p.kalin ? '<w:b/><w:bCs/>' : '') + (p.egik ? '<w:i/><w:iCs/>' : '');
   const rPr = ozellik ? `<w:rPr>${ozellik}</w:rPr>` : '';
   const ic = p.metin.split('\n').map((satir) => satir.split('\t').map((t) => t ? `<w:t xml:space="preserve">${xmlKacis(t)}</w:t>` : '').join('<w:tab/>')).join('<w:br/>');
-  return `<w:r>${rPr}${ic}</w:r>`;
+  let not = '';
+  if (p.dipnot && n) {
+    n.liste.push(p.dipnot);
+    const tag = n.tur === 'footnote' ? 'footnoteReference' : 'endnoteReference';
+    not = `<w:r><w:rPr><w:rStyle w:val="${NOT_STILI[n.tur]}"/></w:rPr><w:${tag} w:id="${n.liste.length}"/></w:r>`;
+  }
+  return `<w:r>${rPr}${ic}</w:r>${not}`;
 }
-const paragraf = (stil: string, parcalar: Parca[]) => `<w:p><w:pPr><w:pStyle w:val="${stil}"/></w:pPr>${parcalar.map(parcaXml).join('')}</w:p>`;
+const paragraf = (stil: string, parcalar: Parca[], n?: Notlar) => `<w:p><w:pPr><w:pStyle w:val="${stil}"/></w:pPr>${parcalar.map((p) => parcaXml(p, n)).join('')}</w:p>`;
+
+/** footnotes.xml ya da endnotes.xml: Word'ün istediği iki ayırıcı not (-1, 0) ve yazarın notları. */
+function notlarXml(n: Notlar): string {
+  const k = n.tur, ref = k === 'footnote' ? 'footnoteRef' : 'endnoteRef', metinStili = k === 'footnote' ? 'FootnoteText' : 'EndnoteText';
+  return `${XML}<w:${k}s ${W}><w:${k} w:type="separator" w:id="-1"><w:p><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr><w:r><w:separator/></w:r></w:p></w:${k}>`
+    + `<w:${k} w:type="continuationSeparator" w:id="0"><w:p><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr><w:r><w:continuationSeparator/></w:r></w:p></w:${k}>`
+    + n.liste.map((m, i) => `<w:${k} w:id="${i + 1}"><w:p><w:pPr><w:pStyle w:val="${metinStili}"/></w:pPr><w:r><w:rPr><w:rStyle w:val="${NOT_STILI[k]}"/></w:rPr><w:${ref}/></w:r>${parcaXml({ metin: ' ' + m })}</w:p></w:${k}>`).join('')
+    + `</w:${k}s>`;
+}
 const duz = (stil: string, metin: string) => paragraf(stil, [{ metin }]);
 
 const EMU = 9525; // bir pikselin (96 dpi) EMU karşılığı
@@ -37,16 +55,16 @@ const SAYFA_SONU = '<w:p><w:r><w:br w:type="page"/></w:r></w:p>';
 const SUS_RUN = `<w:r><w:rPr><w:rFonts w:ascii="Segoe UI Symbol" w:hAnsi="Segoe UI Symbol"/><w:sz w:val="32"/></w:rPr><w:t>${SUS}</w:t></w:r>`;
 
 /** Bölümün ilk paragrafının büyük baş harfi: Word'ün kendi "baş harf" çerçevesi (üç satır). */
-function basHarfli(parcalar: Parca[]): string {
+function basHarfli(parcalar: Parca[], n?: Notlar): string {
   const ilk = Array.from(parcalar[0]?.metin ?? '')[0];
-  if (!ilk || !/\p{L}/u.test(ilk)) return paragraf('IlkParagraf', parcalar);
+  if (!ilk || !/\p{L}/u.test(ilk)) return paragraf('IlkParagraf', parcalar, n);
   const p0 = parcalar[0];
   const harf = `<w:p><w:pPr><w:pStyle w:val="IlkParagraf"/><w:keepNext/><w:framePr w:dropCap="drop" w:lines="3" w:wrap="around" w:vAnchor="text" w:hAnchor="text"/><w:spacing w:line="1080" w:lineRule="exact"/><w:textAlignment w:val="baseline"/></w:pPr>`
     + `<w:r><w:rPr>${p0.kalin ? '<w:b/>' : ''}${p0.egik ? '<w:i/>' : ''}<w:position w:val="-10"/><w:sz w:val="118"/><w:szCs w:val="118"/></w:rPr><w:t>${xmlKacis(ilk)}</w:t></w:r></w:p>`;
-  return harf + paragraf('IlkParagraf', [{ ...p0, metin: p0.metin.slice(ilk.length) }, ...parcalar.slice(1)]);
+  return harf + paragraf('IlkParagraf', [{ ...p0, metin: p0.metin.slice(ilk.length) }, ...parcalar.slice(1)], n);
 }
 
-function belge(k: Kitap, gorselNo: Map<KitapGorseli, number>): string {
+function belge(k: Kitap, gorselNo: Map<KitapGorseli, number>, n: Notlar): string {
   const g = k.gorunum ?? VARSAYILAN_GORUNUM;
   const out: string[] = [];
   if (k.kapak && gorselNo.has(k.kapak)) out.push(`<w:p><w:pPr><w:jc w:val="center"/></w:pPr>${gorselXml(gorselNo.get(k.kapak)!, k.kapak, 16, 24)}</w:p>`, SAYFA_SONU);
@@ -77,9 +95,9 @@ function belge(k: Kitap, gorselNo: Map<KitapGorseli, number>): string {
       if (s.baslik) { out.push(`<w:p><w:pPr><w:pStyle w:val="Heading2"/></w:pPr>${tc}${parcaXml({ metin: s.baslik })}</w:p>`); ilk = true; }
       else if (tc) out.push(`<w:p><w:pPr><w:pStyle w:val="Gizli"/></w:pPr>${tc}</w:p>`);
       for (const bl of s.bloklar as Blok[]) {
-        if (bl.tur === 'baslik') { out.push(paragraf('Heading3', bl.parcalar)); ilk = true; }
-        else if (bl.tur === 'alinti') { out.push(paragraf('Alinti', bl.parcalar)); ilk = true; }
-        else { out.push(g.basHarf && bolumunIlki ? basHarfli(bl.parcalar) : paragraf(ilk ? 'IlkParagraf' : 'Normal', bl.parcalar)); ilk = false; bolumunIlki = false; }
+        if (bl.tur === 'baslik') { out.push(paragraf('Heading3', bl.parcalar, n)); ilk = true; }
+        else if (bl.tur === 'alinti') { out.push(paragraf('Alinti', bl.parcalar, n)); ilk = true; }
+        else { out.push(g.basHarf && bolumunIlki ? basHarfli(bl.parcalar, n) : paragraf(ilk ? 'IlkParagraf' : 'Normal', bl.parcalar, n)); ilk = false; bolumunIlki = false; }
       }
     });
   }
@@ -112,6 +130,10 @@ const STILLER = `${XML}<w:styles ${W}>
 <w:style w:type="paragraph" w:styleId="TOC2"><w:name w:val="toc 2"/><w:basedOn w:val="Normal"/><w:pPr><w:tabs><w:tab w:val="right" w:leader="dot" w:pos="9060"/></w:tabs><w:ind w:left="425" w:firstLine="0"/><w:jc w:val="left"/></w:pPr><w:rPr><w:i/><w:iCs/></w:rPr></w:style>
 <w:style w:type="paragraph" w:styleId="EkGirdisi"><w:name w:val="Ek girdisi"/><w:basedOn w:val="Normal"/><w:pPr><w:spacing w:after="80"/><w:ind w:firstLine="0"/><w:jc w:val="left"/></w:pPr></w:style>
 <w:style w:type="paragraph" w:styleId="Gizli"><w:name w:val="İçindekiler işareti"/><w:basedOn w:val="Normal"/><w:pPr><w:spacing w:line="20" w:lineRule="exact"/><w:ind w:firstLine="0"/></w:pPr><w:rPr><w:sz w:val="2"/></w:rPr></w:style>
+<w:style w:type="character" w:styleId="FootnoteReference"><w:name w:val="footnote reference"/><w:rPr><w:vertAlign w:val="superscript"/></w:rPr></w:style>
+<w:style w:type="character" w:styleId="EndnoteReference"><w:name w:val="endnote reference"/><w:rPr><w:vertAlign w:val="superscript"/></w:rPr></w:style>
+<w:style w:type="paragraph" w:styleId="FootnoteText"><w:name w:val="footnote text"/><w:basedOn w:val="Normal"/><w:pPr><w:spacing w:line="240" w:lineRule="auto"/><w:ind w:firstLine="0"/><w:jc w:val="left"/></w:pPr><w:rPr><w:sz w:val="20"/><w:szCs w:val="20"/></w:rPr></w:style>
+<w:style w:type="paragraph" w:styleId="EndnoteText"><w:name w:val="endnote text"/><w:basedOn w:val="FootnoteText"/><w:pPr><w:spacing w:after="80"/></w:pPr></w:style>
 <w:style w:type="paragraph" w:styleId="Footer"><w:name w:val="footer"/><w:basedOn w:val="Normal"/><w:pPr><w:ind w:firstLine="0"/><w:jc w:val="center"/></w:pPr><w:rPr><w:sz w:val="20"/><w:szCs w:val="20"/></w:rPr></w:style>
 </w:styles>`;
 
@@ -123,6 +145,9 @@ export function docxDosyalari(k: Kitap, zaman = new Date()): ZipDosyasi[] {
   const gorseller = [k.kapak, ...(k.ekler ?? []).map((x) => x.gorsel)].filter((x): x is KitapGorseli => !!x);
   const gorselNo = new Map(gorseller.map((x, i) => [x, i + 1]));
   const uz = (x: KitapGorseli) => (x.tur === 'image/png' ? 'png' : 'jpeg');
+  const notlar: Notlar = { tur: k.gorunum?.notlar === 'sonnot' ? 'endnote' : 'footnote', liste: [] };
+  const govde = belge(k, gorselNo, notlar);
+  const nt = notlar.tur, notVar = notlar.liste.length > 0;
   return [
     { ad: '[Content_Types].xml', veri: yazi(`${XML}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
 <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
@@ -133,7 +158,7 @@ export function docxDosyalari(k: Kitap, zaman = new Date()): ZipDosyasi[] {
 <Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>
 <Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/>
 <Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>
-<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>
+${notVar ? `<Override PartName="/word/${nt}s.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.${nt}s+xml"/>\n` : ''}<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>
 <Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/>
 </Types>`) },
     { ad: '_rels/.rels', veri: yazi(`${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
@@ -150,12 +175,13 @@ export function docxDosyalari(k: Kitap, zaman = new Date()): ZipDosyasi[] {
 <Relationship Id="rIdStil" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
 <Relationship Id="rIdAyar" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/>
 <Relationship Id="rIdAlt" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/>
-${gorseller.map((x, i) => `<Relationship Id="rIdGorsel${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/gorsel${i + 1}.${uz(x)}"/>`).join('\n')}
+${notVar ? `<Relationship Id="rIdNotlar" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${nt}s" Target="${nt}s.xml"/>\n` : ''}${gorseller.map((x, i) => `<Relationship Id="rIdGorsel${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/gorsel${i + 1}.${uz(x)}"/>`).join('\n')}
 </Relationships>`) },
     ...gorseller.map((x, i) => ({ ad: `word/media/gorsel${i + 1}.${uz(x)}`, veri: x.veri })),
-    { ad: 'word/settings.xml', veri: yazi(`${XML}<w:settings ${W}><w:defaultTabStop w:val="709"/><w:autoHyphenation/><w:themeFontLang w:val="tr-TR"/><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>`) },
+    { ad: 'word/settings.xml', veri: yazi(`${XML}<w:settings ${W}><w:defaultTabStop w:val="709"/><w:autoHyphenation/>${notVar ? `<w:${nt}Pr><w:${nt} w:id="-1"/><w:${nt} w:id="0"/></w:${nt}Pr>` : ''}<w:themeFontLang w:val="tr-TR"/><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>`) },
     { ad: 'word/styles.xml', veri: yazi(STILLER) },
     { ad: 'word/footer1.xml', veri: yazi(ALT) },
-    { ad: 'word/document.xml', veri: yazi(belge(k, gorselNo)) },
+    ...(notVar ? [{ ad: `word/${nt}s.xml`, veri: yazi(notlarXml(notlar)) }] : []),
+    { ad: 'word/document.xml', veri: yazi(govde) },
   ];
 }

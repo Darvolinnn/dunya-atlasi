@@ -80,7 +80,7 @@ describe('K38: kitap görünümü çıktılarda', () => {
     expect(secenek.gorseller.map((x) => x.gorsel)).toContain(kapak);
     expect(secenek.haritalar.map((x) => x.kod)).toContain(harita);
     expect(secenek.sayilar).toEqual({ kisiler: 1, terimler: 1 });
-    h.kitapGorunumuYaz({ evren, eser, gorunum: { kapak, basHarf: true, sus: true, bolumYaziyla: true, ayrac: 'yildizlar', icindekiler: 'sahneler', kisiler: true, terimler: true, takvim: true, harita } });
+    h.kitapGorunumuYaz({ evren, eser, gorunum: { kapak, basHarf: true, sus: true, bolumYaziyla: true, ayrac: 'yildizlar', icindekiler: 'sahneler', kisiler: true, terimler: true, takvim: true, harita, notlar: 'dipnot' } });
     expect(h.kitapGorunumu({ evren, eser }).gorunum).toMatchObject({ kapak, ayrac: 'yildizlar', harita });
 
     const { kitap } = await h.eserKitabi({ evren, eser });

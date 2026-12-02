@@ -40,9 +40,15 @@ const GEN = 135 * MM, YUK = 210 * MM;
 const UST = 17 * MM, ALT = 20 * MM, YAN = 15 * MM;
 const BOY = 11, SATIR = BOY * 1.3, GIRINTI = BOY * 1.5;
 const ALINTI_GIRINTI = 8 * MM;
+/** Not numarasının boyu (metin boyuna oranla) ve yükselişi; sayfa altı notlarının boyu ve satır aralığı. */
+const UST_ORAN = 0.62, UST_YUKSELIS = 0.38;
+const NOT_BOY = 8.5, NOT_SATIR = NOT_BOY * 1.3;
 const RENK = rgb(0.1, 0.1, 0.1);
 
-interface Kelime { parcalar: { metin: string; yt: PDFFont }[]; gen: number; bosluk: number; boy: number }
+/** `ust`: not numarası (küçük, yukarıda); `not`: o numaranın notu (K46). */
+interface KelimeParcasi { metin: string; yt: PDFFont; ust?: boolean; not?: PdfNotu }
+interface PdfNotu { no: number; metin: string }
+interface Kelime { parcalar: KelimeParcasi[]; gen: number; bosluk: number; boy: number }
 type Satir = { kelimeler: Kelime[]; son: boolean };
 
 /**
@@ -120,9 +126,28 @@ async function olustur(k: Kitap, yt: YaziTipleri, zaman: Date, yedekGecisi: { ku
   let sayfa!: PDFPage, y = 0;
   const numarali: PDFPage[] = [];
   const icindekiler: { metin: string; girinti: number; sayfa: number }[] = [];
-  const yeniSayfa = () => { sayfa = pdf.addPage([GEN, YUK]); numarali.push(sayfa); y = YUK - UST; };
+  // Notlar (K46): numara kitap boyunca sürer. Dipnot kipinde not, numarasının bulunduğu sayfanın altına yazılır;
+  // son not kipinde kitabın sonunda "Notlar" bölümünde, bölüm adlarıyla toplanır.
+  const dipnotKipi = g.notlar !== 'sonnot';
+  let notSayaci = 0, bolumAdi = '';
+  const sonNotlar: { bolum: string; not: PdfNotu }[] = [];
+  const notNo = (metin: string) => { const no = ++notSayaci; if (!dipnotKipi) sonNotlar.push({ bolum: bolumAdi, not: { no, metin } }); return no; };
+  const NOT_GEN = GEN - 2 * YAN;
+  const notSatirlari = (n: PdfNotu) => satirlaraBol(kelimeler([{ metin: `${n.no}. ${n.metin.replace(/\s*\n\s*/g, ' ')}` }], yaziTipi, NOT_BOY), NOT_GEN, 0);
+  let sayfaNotlari: { satirlar: Satir[] }[] = [];
+  /** Sayfanın altında notlara ayrılan yükseklik (ayırıcı çizgi dahil). */
+  const notYuk = (l = sayfaNotlari) => (l.length ? 3 * MM + l.reduce((t, x) => t + x.satirlar.length * NOT_SATIR, 0) : 0);
+  const notlariBas = () => {
+    if (!sayfaNotlari.length || !sayfa) return;
+    let yy = ALT + notYuk() - 1.5 * MM;
+    sayfa.drawLine({ start: { x: YAN, y: yy }, end: { x: YAN + 30 * MM, y: yy }, thickness: 0.4, color: RENK });
+    yy -= 1.5 * MM;
+    for (const n of sayfaNotlari) for (const st of n.satirlar) { yy -= NOT_SATIR; satirCiz(sayfa, st, YAN, yy + (NOT_SATIR - NOT_BOY) / 2, NOT_GEN, !st.son); }
+    sayfaNotlari = [];
+  };
+  const yeniSayfa = () => { notlariBas(); sayfa = pdf.addPage([GEN, YUK]); numarali.push(sayfa); y = YUK - UST; };
   /** Sayfada en az `gereken` yükseklik yoksa yeni sayfaya geçer. */
-  const yerAc = (gereken: number) => { if (y - gereken < ALT) yeniSayfa(); };
+  const yerAc = (gereken: number) => { if (y - gereken < ALT + notYuk()) yeniSayfa(); };
 
   /** Bir bloğu satırlara bölüp yazar. `basHarf`: ilk harf üç satır boyunda, ilk üç satır içeriden başlar. */
   const blokYaz = (parcalar: Parca[], o: { girinti: number; sol: number; sag: number; egik?: boolean; kalin?: boolean; yasla: boolean; basHarf?: boolean }) => {
@@ -136,7 +161,7 @@ async function olustur(k: Kitap, yt: YaziTipleri, zaman: Date, yedekGecisi: { ku
       liste = [{ ...liste[0], metin: liste[0].metin.slice(ilkHarf.length) }, ...liste.slice(1)];
     }
     const girinti = (i: number) => (harf ? (i < 3 ? harf.gen + 3 : 0) : i === 0 ? o.girinti : 0);
-    const satirlar = satirlaraBol(kelimeler(liste, yaziTipi), genislik, girinti);
+    const satirlar = satirlaraBol(kelimeler(liste, yaziTipi, BOY, notNo), genislik, girinti);
     if (harf) {
       yerAc(3 * SATIR);
       yaz(sayfa, harf.metin, harf.yt, harf.boy, YAN + o.sol, y - 3 * SATIR + (SATIR - BOY) / 2);
@@ -144,6 +169,10 @@ async function olustur(k: Kitap, yt: YaziTipleri, zaman: Date, yedekGecisi: { ku
     satirlar.forEach((st, i) => {
       // Paragrafın tek satırı sayfanın dibinde kalmasın (öksüz satır): ilk satırdan sonra en az bir satır daha sığmalı.
       if (i === 0 && satirlar.length > 1) yerAc(2 * SATIR); else yerAc(SATIR);
+      // Satırdaki notlar aynı sayfanın altına sığmalı; sığmazsa satır notlarıyla birlikte sonraki sayfaya geçer.
+      const yeni = dipnotKipi ? st.kelimeler.flatMap((k) => k.parcalar.filter((p) => p.not).map((p) => ({ satirlar: notSatirlari(p.not!) }))) : [];
+      if (yeni.length && y - SATIR < ALT + notYuk([...sayfaNotlari, ...yeni]) && sayfaNotlari.length + (y < YUK - UST ? 1 : 0) > 0) yeniSayfa();
+      sayfaNotlari.push(...yeni);
       y -= SATIR;
       const bas = YAN + o.sol + girinti(i);
       satirCiz(sayfa, st, bas, y + (SATIR - BOY) / 2, genislik - girinti(i), o.yasla && !st.son);
@@ -170,6 +199,7 @@ async function olustur(k: Kitap, yt: YaziTipleri, zaman: Date, yedekGecisi: { ku
   };
 
   for (const b of k.bolumler) {
+    bolumAdi = b.numara ? `${b.numara}: ${b.baslik}` : b.baslik;
     basliKoy(b.baslik, b.numara);
     icindekiler.push({ metin: b.numara ? `${b.numara}: ${b.baslik}` : b.baslik, girinti: 0, sayfa: numarali.length });
     if (g.sus) { y -= 9 * MM; susCiz(y); y -= 6 * MM; } else y -= 12 * MM;
@@ -203,6 +233,19 @@ async function olustur(k: Kitap, yt: YaziTipleri, zaman: Date, yedekGecisi: { ku
     });
   }
 
+  // Son notlar (K46): bölüm adlarıyla gruplanmış.
+  if (sonNotlar.length) {
+    basliKoy('Notlar');
+    icindekiler.push({ metin: 'Notlar', girinti: 0, sayfa: numarali.length });
+    y -= 8 * MM;
+    let onceki = '';
+    for (const x of sonNotlar) {
+      if (x.bolum !== onceki) { yerAc(3 * SATIR); y -= SATIR * 0.4; blokYaz([{ metin: x.bolum }], { girinti: 0, sol: 0, sag: 0, egik: true, yasla: false }); onceki = x.bolum; }
+      blokYaz([{ metin: `${x.not.no}. ${x.not.metin.replace(/\s*\n\s*/g, ' ')}` }], { girinti: 0, sol: 0, sag: 0, yasla: true });
+      y -= SATIR * 0.25;
+    }
+  }
+
   // Kitap sonu ekleri.
   for (const ek of k.ekler ?? []) {
     basliKoy(ek.baslik);
@@ -219,6 +262,7 @@ async function olustur(k: Kitap, yt: YaziTipleri, zaman: Date, yedekGecisi: { ku
     if (ek.not) { y -= SATIR * 0.5; blokYaz([{ metin: ek.not }], { girinti: 0, sol: 0, sag: 0, egik: true, yasla: false }); }
   }
 
+  notlariBas();
   // İçindekiler: metin yazıldıktan sonra sayfa numaralarıyla, ad sayfasının ardına konur.
   if (g.icindekiler !== 'yok' && icindekiler.length) {
     const sigan = Math.floor((YUK - UST - ALT - 24 * MM) / SATIR);
@@ -262,11 +306,19 @@ function ortala(s: PDFPage, metin: string, yt: PDFFont, boy: number, y: number, 
 
 /** Parçaları kelimelere böler; boşluksuz biçim değişimi (ör. yarısı kalın kelime) aynı kelimede kalır. Bölünmez
  *  boşluk (U+00A0, U+202F) kelimeyi bölmez: "12 Hasat" aynı satırda kalır. */
-export function kelimeler(parcalar: Parca[], yaziTipi: (p: Parca) => PDFFont, boy = BOY): (Kelime | 'satir')[] {
+export function kelimeler(parcalar: Parca[], yaziTipi: (p: Parca) => PDFFont, boy = BOY, notNo?: (metin: string) => number): (Kelime | 'satir')[] {
   const l: (Kelime | 'satir')[] = [];
   let k: Kelime | null = null;
   for (const p of parcalar) {
     const yt = yaziTipi(p);
+    // Not numarası (K46) son kelimeye yapışık, küçük ve yukarıda yazılır.
+    const numara = () => {
+      if (!p.dipnot || !notNo) return;
+      const no = notNo(p.dipnot), m = String(no), nyt = yaziTipi({ metin: m });
+      if (!k) { k = { parcalar: [], gen: 0, bosluk: 0, boy }; l.push(k); }
+      k.parcalar.push({ metin: m, yt: nyt, ust: true, not: { no, metin: p.dipnot } });
+      k.gen += nyt.widthOfTextAtSize(m, boy * UST_ORAN);
+    };
     for (const t of p.metin.replace(/\t/g, ' ').split(/(\n|[  - 　]+)/)) {
       if (!t) continue;
       if (t === '\n') { k = null; l.push('satir'); continue; }
@@ -274,6 +326,9 @@ export function kelimeler(parcalar: Parca[], yaziTipi: (p: Parca) => PDFFont, bo
       if (!k) { k = { parcalar: [], gen: 0, bosluk: 0, boy }; l.push(k); }
       for (const p of parcala(t, yt)) { k.parcalar.push(p); k.gen += p.yt.widthOfTextAtSize(p.metin, boy); }
     }
+    // Notlu parça boşlukla bitiyorsa numara yine son kelimenin ardına gelir.
+    if (p.dipnot && notNo && !k) { const son = [...l].reverse().find((x): x is Kelime => x !== 'satir'); if (son) { k = son; numara(); k = null; continue; } }
+    numara();
   }
   return l;
 }
@@ -311,7 +366,7 @@ function harfleBol(k: Kelime, sinir: number): Kelime[] {
       const g = p.yt.widthOfTextAtSize(h, boy);
       if (simdiki.gen + g > sinir && simdiki.parcalar.length) { l.push(simdiki); simdiki = { parcalar: [], gen: 0, bosluk: 0, boy }; }
       const son = simdiki.parcalar[simdiki.parcalar.length - 1];
-      if (son && son.yt === p.yt) son.metin += h; else simdiki.parcalar.push({ metin: h, yt: p.yt });
+      if (son && son.yt === p.yt && !son.ust && !p.ust) son.metin += h; else simdiki.parcalar.push({ ...p, metin: h });
       simdiki.gen += g;
     }
   }
@@ -328,8 +383,9 @@ function satirCiz(s: PDFPage, st: Satir, x: number, y: number, gen: number, yasl
   let cx = ortaya ? x + (gen - kelimeGen - bosluklar) / 2 : x;
   st.kelimeler.forEach((k, i) => {
     for (const p of k.parcalar) {
-      s.drawText(p.metin, { x: cx, y, size: k.boy, font: p.yt, color: RENK });
-      cx += p.yt.widthOfTextAtSize(p.metin, k.boy);
+      const boy = p.ust ? k.boy * UST_ORAN : k.boy;
+      s.drawText(p.metin, { x: cx, y: p.ust ? y + k.boy * UST_YUKSELIS : y, size: boy, font: p.yt, color: RENK });
+      cx += p.yt.widthOfTextAtSize(p.metin, boy);
     }
     if (i < st.kelimeler.length - 1) cx += k.bosluk + ek;
   });

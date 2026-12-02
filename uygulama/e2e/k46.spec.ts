@@ -87,3 +87,39 @@ test('bölümü buradan böl, önsöz yap', async ({ page: p }) => {
   await p.waitForTimeout(400);
   await resim(p, '5-onsoz');
 });
+
+test('dipnot ekleme, düzenleme, kaldırma', async ({ page: p }) => {
+  await p.setViewportSize({ width: 1280, height: 800 });
+  await sahneAc(p, 'Liman');
+  await editor(p).click();
+  await p.keyboard.type('Gemi Tuzlu Koy limanına yanaştı');
+  await p.getByRole('button', { name: 'Dipnot', exact: true }).click();
+  await expect(p.getByRole('form', { name: 'Dipnot' })).toContainText('“yanaştı”');
+  await p.getByLabel('Dipnotun metni').fill('Kuzey kıyısındaki eski balıkçı limanı.');
+  await p.waitForTimeout(300);
+  await resim(p, '6-dipnot-formu');
+  await p.getByRole('button', { name: 'Ekle' }).click();
+  await expect(editor(p).locator('.dipnotlu')).toHaveText('yanaştı');
+  await p.keyboard.type('. Rüzgâr dinmişti');
+  await expect(editor(p).locator('.dipnotlu')).toHaveText('yanaştı');
+  await editor(p).locator('.dipnotlu').click();
+  await expect(p.getByLabel('Dipnot', { exact: true })).toContainText('Dipnot 1: Kuzey kıyısındaki eski balıkçı limanı.');
+  await p.waitForTimeout(300);
+  await resim(p, '7-dipnot-seridi');
+  await p.getByRole('button', { name: 'Dipnotu kaldır' }).click();
+  await expect(editor(p).locator('.dipnotlu')).toHaveCount(0);
+  await expect(editor(p)).toContainText('Gemi Tuzlu Koy limanına yanaştı. Rüzgâr dinmişti');
+
+  // Kitap görünümünde notların yeri seçilir.
+  const evren = /#\/e\/([^/]+)/.exec(p.url())![1];
+  await p.goto(`/#/e/${evren}/yedek`);
+  const kg = p.locator('.kitap-gorunumu');
+  await expect(kg).toContainText('Kitap görünümü');
+  if (!(await kg.evaluate((d) => (d as HTMLDetailsElement).open))) await kg.locator('summary').click();
+  await expect(kg.getByRole('button', { name: /sayfanın altında/ })).toHaveAttribute('aria-pressed', 'true');
+  await kg.getByRole('button', { name: /kitabın sonunda/ }).click();
+  await expect(kg.getByRole('button', { name: /kitabın sonunda/ })).toHaveAttribute('aria-pressed', 'true');
+  await kg.getByText('Notlar', { exact: true }).scrollIntoViewIfNeeded();
+  await p.waitForTimeout(300);
+  await resim(p, '8-notlarin-yeri');
+});

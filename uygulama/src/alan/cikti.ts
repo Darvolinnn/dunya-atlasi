@@ -22,8 +22,11 @@ export const xmlKacis = (s: string) => s.replace(XML_DISI, '').replace(/&/g, '&a
  * kapanıp yeniden açılmaz: "**a [[Ela]] b**", "**çok *uzun***"); işaretin içinde kalan baştaki ve sondaki boşluk
  * dışarı alınır ("**kalın **" Markdown'da kalın değildir).
  */
-function satirIciMd(n: PmNode, hedefAdi: (kod: string) => string | null): string {
+function satirIciMd(n: PmNode, hedefAdi: (kod: string) => string | null, notMd?: NotYazici): string {
   let s = '';
+  const sonrakiler = new Map<PmNode, PmNode>();
+  let onceki: PmNode | null = null, son: PmNode | null = null;
+  n.forEach((c) => { if (!c.isText) return; if (onceki) sonrakiler.set(onceki, c); onceki = c; son = c; });
   const acik: { tur: 'k' | 'e'; isaret: string }[] = [];
   let kapandi = -1; // boşluksuz kapanan işaretlerin bittiği yer
   const kapat = (kalan: number) => {
@@ -64,44 +67,59 @@ function satirIciMd(n: PmNode, hedefAdi: (kod: string) => string | null): string
       t = t.slice(bas.length);
     }
     s += t;
+    const d = dipnotu(c);
+    if (d && notMd) { const sonraki = c === son ? null : sonrakiler.get(c); if (!sonraki || dipnotu(sonraki) !== d) { kapat(0); s += notMd(d); } }
   });
   kapat(0);
   return s;
 }
 
 /** Belgeyi Markdown'a çevirir. Her blok ayrı paragraftır. */
-export function markdownYaz(doc: PmNode, hedefAdi: (kod: string) => string | null, onek = ''): string {
+export function markdownYaz(doc: PmNode, hedefAdi: (kod: string) => string | null, onek = '', notlar?: string[]): string {
+  // Dipnotlar (K46) Markdown dipnotu olur: metinde [^1], sonda "[^1]: not".
+  const ust = !notlar;
+  const l = notlar ?? [];
+  const notMd: NotYazici = (m) => { l.push(m); return `[^${l.length}]`; };
   const parcalar: string[] = [];
   doc.forEach((b) => {
-    if (b.type.name === 'heading') parcalar.push(`${onek}${'#'.repeat(Math.min(6, Number(b.attrs.level) || 2))} ${satirIciMd(b, hedefAdi)}`);
-    else if (b.type.name === 'blockquote' || b.type.name === 'unknownBlock') parcalar.push(markdownYaz(b, hedefAdi, `${onek}> `));
+    if (b.type.name === 'heading') parcalar.push(`${onek}${'#'.repeat(Math.min(6, Number(b.attrs.level) || 2))} ${satirIciMd(b, hedefAdi, notMd)}`);
+    else if (b.type.name === 'blockquote' || b.type.name === 'unknownBlock') parcalar.push(markdownYaz(b, hedefAdi, `${onek}> `, l));
     else {
-      const t = satirBasiKacis(satirIciMd(b, hedefAdi));
+      const t = satirBasiKacis(satirIciMd(b, hedefAdi, notMd));
       parcalar.push(t ? `${onek}${t}` : onek.trim());
     }
   });
-  return parcalar.join(onek ? `\n${onek.trim()}\n` : '\n\n');
+  const govde = parcalar.join(onek ? `\n${onek.trim()}\n` : '\n\n');
+  return ust && l.length ? `${govde}\n\n${l.map((m, i) => `[^${i + 1}]: ${m.replace(/\s*\n\s*/g, ' ')}`).join('\n')}` : govde;
 }
 
-function satirIciXhtml(n: PmNode): string {
+/** Not numarası yazıcısı (K46): notun metnini alır, metne konacak gönderme işaretini döndürür. */
+export type NotYazici = (metin: string) => string;
+const dipnotu = (c: PmNode) => { const m = c.marks.find((x) => x.type.name === 'dipnot'); return m ? String(m.attrs.metin).trim() || null : null; };
+
+function satirIciXhtml(n: PmNode, not?: NotYazici): string {
   let s = '';
-  n.forEach((c) => {
-    if (!c.isText) return;
+  const cocuklar: PmNode[] = [];
+  n.forEach((c) => { if (c.isText) cocuklar.push(c); });
+  cocuklar.forEach((c, i) => {
     let t = xmlKacis(c.text ?? '');
     if (c.marks.some((m) => m.type.name === 'strong')) t = `<strong>${t}</strong>`;
     if (c.marks.some((m) => m.type.name === 'em')) t = `<em>${t}</em>`;
     s += t;
+    // Aynı notlu ardışık parçalar tek nottur; numara sonuncusunun ardına gelir.
+    const d = dipnotu(c);
+    if (d && not && dipnotu(cocuklar[i + 1] ?? c.type.schema.text(' ')) !== d) s += not(d);
   });
   return s;
 }
 
 /** Belgeyi kitap çıktısı için XHTML'e çevirir; bağlantılar okura düz metin olarak görünür. */
-export function xhtmlYaz(doc: PmNode): string {
+export function xhtmlYaz(doc: PmNode, not?: NotYazici): string {
   const parcalar: string[] = [];
   doc.forEach((b) => {
-    if (b.type.name === 'heading') { const l = Math.min(6, (Number(b.attrs.level) || 2) + 1); parcalar.push(`<h${l}>${satirIciXhtml(b)}</h${l}>`); }
-    else if (b.type.name === 'blockquote' || b.type.name === 'unknownBlock') parcalar.push(`<blockquote>${xhtmlYaz(b)}</blockquote>`);
-    else { const t = satirIciXhtml(b); if (t.trim()) parcalar.push(`<p>${t}</p>`); }
+    if (b.type.name === 'heading') { const l = Math.min(6, (Number(b.attrs.level) || 2) + 1); parcalar.push(`<h${l}>${satirIciXhtml(b, not)}</h${l}>`); }
+    else if (b.type.name === 'blockquote' || b.type.name === 'unknownBlock') parcalar.push(`<blockquote>${xhtmlYaz(b, not)}</blockquote>`);
+    else { const t = satirIciXhtml(b, not); if (t.trim()) parcalar.push(`<p>${t}</p>`); }
   });
   return parcalar.join('\n');
 }

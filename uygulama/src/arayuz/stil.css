@@ -1956,3 +1956,9 @@ html.yalniz-diyalog .yaz-kagidi .ProseMirror > .diyalog-paragrafi { opacity: 1; 
 .ses-duzeyi { gap: 8px; padding: 4px 10px; font-size: 0.85rem; color: var(--metin-2); }
 .ses-duzeyi input { flex: 1; min-width: 120px; accent-color: var(--vurgu); }
 .yaz-ust { position: relative; z-index: 5; }
+
+/* Dipnot (K46): notlu söz soluk noktalı altı çizili; numara ardında küçük ve yukarıda, sırayla. */
+.ProseMirror { counter-reset: dipnot; }
+.dipnotlu { text-decoration: underline dotted color-mix(in srgb, var(--vurgu) 60%, transparent); text-underline-offset: 3px; }
+.dipnotlu::after { counter-increment: dipnot; content: counter(dipnot); font-size: 0.65em; vertical-align: super; line-height: 0; margin-left: 1px; color: var(--vurgu); font-weight: 600; }
+.dipnot-formu textarea { width: 100%; resize: vertical; }

@@ -38,6 +38,22 @@ export const metinSemasi = new SchemaAdapter({
     text: { group: 'inline' },
   },
   marks: {
+    // Dipnot (K46): değer notun metnidir; işaret notun bağlandığı kelimeyi kapsar, okur numarayı onun ardında görür.
+    // Çıktıda eser ayarına göre sayfa altında (dipnot) ya da kitabın sonunda (son not) çıkar (§10.11). En dışta durur ki
+    // kalın ya da eğik bir parçayla bölünse de tek numara görünsün.
+    dipnot: {
+      attrs: { metin: {} },
+      inclusive: false,
+      automerge: {
+        markName: 'dipnot',
+        parsers: {
+          fromAutomerge: (v) => ({ metin: String(v) }),
+          fromProsemirror: (m) => String(m.attrs.metin),
+        },
+      },
+      parseDOM: [{ tag: 'span[data-dipnot]', getAttrs: (d) => ({ metin: (d as HTMLElement).getAttribute('data-dipnot') }) }],
+      toDOM: (m) => ['span', { 'data-dipnot': m.attrs.metin, class: 'dipnotlu', title: m.attrs.metin }, 0],
+    },
     em: {
       automerge: { markName: 'em' },
       parseDOM: [{ tag: 'i' }, { tag: 'em' }], toDOM: () => ['em', 0],

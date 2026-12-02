@@ -92,6 +92,13 @@ export function KitapGorunumuAyarlari({ istemci, evren, eser, sahneler }: { iste
             <div class="liste">{ICINDEKILER.map(([k, ad]) => <Secim key={k} secili={g.icindekiler === k} onClick={() => degis({ icindekiler: k })}>{ad}</Secim>)}</div>
           </div>
           <div class="kitap-ayari">
+            <span class="alan-adi">Notlar</span>
+            <div class="liste">
+              <Secim secili={g.notlar === 'dipnot'} baslik="Her not, numarasının bulunduğu sayfanın altında" onClick={() => degis({ notlar: 'dipnot' })}>Sayfa altında (dipnot)</Secim>
+              <Secim secili={g.notlar === 'sonnot'} baslik="Bütün notlar kitabın sonunda, bölüm bölüm" onClick={() => degis({ notlar: 'sonnot' })}>Kitabın sonunda (son not)</Secim>
+            </div>
+          </div>
+          <div class="kitap-ayari">
             <span class="alan-adi">Kitap sonu ekleri</span>
             <label class="kucuk"><input type="checkbox" checked={g.kisiler} onChange={(e) => degis({ kisiler: (e.target as HTMLInputElement).checked })} /> Kişiler dizini <span class="soluk">(çıktıda geçen {s.sayilar.kisiler} karakter, kısa özetleriyle)</span></label>
             <label class="kucuk"><input type="checkbox" checked={g.terimler} onChange={(e) => degis({ terimler: (e.target as HTMLInputElement).checked })} /> Terimler sözlüğü <span class="soluk">(Sözlük'ten, geçen {s.sayilar.terimler} terim)</span></label>
