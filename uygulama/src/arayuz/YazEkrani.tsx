@@ -28,6 +28,8 @@ import { soruSetiBul } from '../alan/sablon';
 import { DAKTILO_OLAYI, ODAK_OLAYI } from './kisayollar';
 import { DevirUyarisi } from './Masa';
 import { goreceZaman } from './Esitleme';
+import { KIVRIK_TIRNAK_ANAHTARI, YAPISTIRMA_ANAHTARI, tercihAcik } from './tirnak';
+import { TurGostergesi, TurMenusu } from './SureliYazma';
 import { DAKTILO_ACILDI, DAKTILO_SINIFI } from './daktilo';
 import { DIYALOG_SINIFI, PARAGRAF_ODAGI_SINIFI } from './okuma-suzgecleri';
 import { DiyalogSeridi } from './DiyalogSeridi';
@@ -98,6 +100,12 @@ function useDaktiloKipi(): [boolean, (v: boolean) => void] {
   return [acik, ayarla];
 }
 
+/** Cihazda hatırlanan, varsayılanı açık bir yazma tercihi (K46: kıvrık tırnak, yapıştırma temizliği). */
+function useAcikTercih(anahtar: string): [boolean, (v: boolean) => void] {
+  const [acik, setAcik] = useState(() => tercihAcik(anahtar));
+  return [acik, (v: boolean) => { setAcik(v); yazYerel(anahtar, v ? '1' : '0'); }];
+}
+
 /** Cihazda hatırlanan, `html` öğesine sınıf koyan aç/kapa tercihi (paragraf odağı, yalnız diyaloglar; K38). */
 function useSinifTercihi(anahtar: string, sinif: string): [boolean, (v: boolean) => void] {
   const [acik, setAcik] = useState(() => okuYerel(anahtar) === '1');
@@ -147,6 +155,8 @@ function YazmaAlani({ istemci, evren, kod }: { istemci: Istemci; evren: string; 
   const [daktilo, setDaktilo] = useDaktiloKipi();
   const [paragrafOdagi, setParagrafOdagi] = useSinifTercihi('dunya-atlasi:paragraf-odagi', PARAGRAF_ODAGI_SINIFI);
   const [diyalog, setDiyalog] = useSinifTercihi('dunya-atlasi:yalniz-diyalog', DIYALOG_SINIFI);
+  const [kivrik, setKivrik] = useAcikTercih(KIVRIK_TIRNAK_ANAHTARI);
+  const [temizle, setTemizle] = useAcikTercih(YAPISTIRMA_ANAHTARI);
   const [onceki, setOnceki] = useState<string>('');
   const [adVer, setAdVer] = useState(false);
   const [ustPanel, setUstPanel] = useState<'onceki' | 'kesilen' | null>(null);
@@ -216,6 +226,7 @@ function YazmaAlani({ istemci, evren, kod }: { istemci: Istemci; evren: string; 
           {YAZMA_TURLERI.includes(kayit.tur) && kayit.tur !== 'eser' ? <AnlatiYolu istemci={istemci} evren={evren} kayit={kayit} yazma /> : <span />}
           <span class="bosluk" />
           {kelime !== null && <span class="kelime-sayaci" aria-live="off">{sahne ? 'Bu sahne ' : ''}{sayiYaz(kelime)} kelime{bugun ? ` · bugün ${bugun > 0 ? '+' : '−'}${sayiYaz(Math.abs(bugun))}` : ''}</span>}
+          <TurGostergesi sahne={kod} kelime={kelime} />
           {odak && <button class="dugme kucuk odak-dugmesi secili" aria-pressed title="Odak kipinden çık (Esc)" onClick={() => setOdak(false)}>Odaktan çık</button>}
           {diyalog && <button class="dugme kucuk secili" title="Yalnız diyaloglar süzgecini kapat" onClick={() => setDiyalog(false)}>Yalnız diyaloglar ✕</button>}
           {/* Üst satır (§5.11): Görünüm ▾, Sahne ⋯, Bağlam ve sayfa rehberi. */}
@@ -224,6 +235,10 @@ function YazmaAlani({ istemci, evren, kod }: { istemci: Istemci; evren: string; 
             <button class="menu-ogesi" aria-pressed={daktilo} title="Yazdığınız satır ekranın ortasında kalır (Ctrl+Shift+D)" onClick={() => setDaktilo(!daktilo)}>{daktilo ? '✓ ' : ''}Daktilo kipi</button>
             <button class="menu-ogesi" aria-pressed={paragrafOdagi} title="İmlecin olduğu paragraf parlak kalır, ötekiler soluklaşır" onClick={() => setParagrafOdagi(!paragrafOdagi)}>{paragrafOdagi ? '✓ ' : ''}Paragraf odağı</button>
             <button class="menu-ogesi" aria-pressed={diyalog} title="Konuşmayla başlayan paragraflar öne çıkar" onClick={() => setDiyalog(!diyalog)}>{diyalog ? '✓ ' : ''}Yalnız diyaloglar</button>
+            <div class="menu-baslik">Yazarken</div>
+            <button class="menu-ogesi" aria-pressed={kivrik} title="Düz çift tırnak yazınca “ ve ” olur; hemen ardından Geri silme düz tırnağı getirir" onClick={() => setKivrik(!kivrik)}>{kivrik ? '✓ ' : ''}Kıvrık tırnak</button>
+            <button class="menu-ogesi" aria-pressed={temizle} title="Yapıştırılan metindeki görünmez karakterler ve fazla boşluklar silinir" onClick={() => setTemizle(!temizle)}>{temizle ? '✓ ' : ''}Yapıştırılanı temizle</button>
+            <TurMenusu sahne={kod} kelime={kelime} />
           </AcilirMenu>
           <AcilirMenu dugme={`${TUR_ADI[kayit.tur] ?? 'Kayıt'} ⋯`} etiket={`${TUR_ADI[kayit.tur] ?? 'Kayıt'} işlemleri`}>
             {sahne && onceki && <button class="menu-ogesi" aria-pressed={ustPanel === 'onceki'} onClick={() => setUstPanel(ustPanel === 'onceki' ? null : 'onceki')}>Önceki sahnenin sonu</button>}
