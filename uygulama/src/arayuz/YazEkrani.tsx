@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { BosSayfa, odakla } from './ortak';
 import type { Istemci } from '../veri/istemci';
-import type { EserYapisi, EvrenBilgisi, Kayit, KaldigiYerBilgisi, KisaKayit, SahneBaglami, SahneOlayBilgisi } from '../veri/api';
+import type { AnlatiYeri, EserYapisi, EvrenBilgisi, Kayit, KaldigiYerBilgisi, KisaKayit, SahneBaglami, SahneOlayBilgisi } from '../veri/api';
 import { zamanYaz } from '../alan/islem-metni';
 import { EvrenKabugu } from './Kabuk';
 import { MetinEditoru, type EditorDenetimi } from './MetinEditoru';
@@ -28,6 +28,8 @@ import { soruSetiBul } from '../alan/sablon';
 import { DAKTILO_OLAYI, ODAK_OLAYI } from './kisayollar';
 import { DevirUyarisi } from './Masa';
 import { goreceZaman } from './Esitleme';
+import { KIVRIK_TIRNAK_ANAHTARI, YAPISTIRMA_ANAHTARI, tercihAcik } from './tirnak';
+import { TurGostergesi, TurMenusu } from './SureliYazma';
 import { DAKTILO_ACILDI, DAKTILO_SINIFI } from './daktilo';
 import { DIYALOG_SINIFI, PARAGRAF_ODAGI_SINIFI } from './okuma-suzgecleri';
 import { DiyalogSeridi } from './DiyalogSeridi';
@@ -98,6 +100,12 @@ function useDaktiloKipi(): [boolean, (v: boolean) => void] {
   return [acik, ayarla];
 }
 
+/** Cihazda hatırlanan, varsayılanı açık bir yazma tercihi (K46: kıvrık tırnak, yapıştırma temizliği). */
+function useAcikTercih(anahtar: string): [boolean, (v: boolean) => void] {
+  const [acik, setAcik] = useState(() => tercihAcik(anahtar));
+  return [acik, (v: boolean) => { setAcik(v); yazYerel(anahtar, v ? '1' : '0'); }];
+}
+
 /** Cihazda hatırlanan, `html` öğesine sınıf koyan aç/kapa tercihi (paragraf odağı, yalnız diyaloglar; K38). */
 function useSinifTercihi(anahtar: string, sinif: string): [boolean, (v: boolean) => void] {
   const [acik, setAcik] = useState(() => okuYerel(anahtar) === '1');
@@ -147,6 +155,8 @@ function YazmaAlani({ istemci, evren, kod }: { istemci: Istemci; evren: string; 
   const [daktilo, setDaktilo] = useDaktiloKipi();
   const [paragrafOdagi, setParagrafOdagi] = useSinifTercihi('dunya-atlasi:paragraf-odagi', PARAGRAF_ODAGI_SINIFI);
   const [diyalog, setDiyalog] = useSinifTercihi('dunya-atlasi:yalniz-diyalog', DIYALOG_SINIFI);
+  const [kivrik, setKivrik] = useAcikTercih(KIVRIK_TIRNAK_ANAHTARI);
+  const [temizle, setTemizle] = useAcikTercih(YAPISTIRMA_ANAHTARI);
   const [onceki, setOnceki] = useState<string>('');
   const [adVer, setAdVer] = useState(false);
   const [ustPanel, setUstPanel] = useState<'onceki' | 'kesilen' | null>(null);
@@ -158,6 +168,9 @@ function YazmaAlani({ istemci, evren, kod }: { istemci: Istemci; evren: string; 
   const [cerrahi, setCerrahi] = useState<{ tur: 'bol'; konum: number; temel: string[] } | { tur: 'birlestir' } | null>(null);
   const [cerrahiHata, setCerrahiHata] = useState<string | null>(null);
   const [sonraki, setSonraki] = useState<{ kod: string; ad: string } | null>(null);
+  const [yer, setYer] = useState<AnlatiYeri | null>(null);
+  const [bolumBol, setBolumBol] = useState(false);
+  useEffect(() => { setBolumBol(false); }, [kod]);
   useEffect(() => { setKelime(null); setCerrahi(null); setCerrahiHata(null); }, [kod]);
 
   useEffect(() => { istemci.iste('kayit', { evren, kod }).then((k) => { setKayit(k); setHata(null); }, (e) => setHata(e.message)); }, [evren, kod, surum]);
@@ -171,6 +184,7 @@ function YazmaAlani({ istemci, evren, kod }: { istemci: Istemci; evren: string; 
     istemci.iste('anlatiYeri', { evren, kod }).then((y) => y.onceki ? istemci.iste('sonParagraf', { evren, kod: y.onceki.kod }) : '').then(setOnceki, () => {});
   }, [evren, kod, sahne]);
   useEffect(() => { setSonraki(null); if (sahne) istemci.iste('sonrakiSahne', { evren, sahne: kod }).then(setSonraki, () => {}); }, [evren, kod, sahne, surum]);
+  useEffect(() => { setYer(null); if (kayit && (kayit.tur === 'sahne' || kayit.tur === 'bolum')) istemci.iste('anlatiYeri', { evren, kod }).then(setYer, () => {}); }, [evren, kod, kayit?.tur, surum]);
   const sahneBaglami = useSahneBaglami(istemci, evren, sahne ? kod : null);
   const parcaBaglami = useSahneBaglami(istemci, evren, sahne && imlecParcasi ? kod : null, imlecParcasi);
 
@@ -216,6 +230,7 @@ function YazmaAlani({ istemci, evren, kod }: { istemci: Istemci; evren: string; 
           {YAZMA_TURLERI.includes(kayit.tur) && kayit.tur !== 'eser' ? <AnlatiYolu istemci={istemci} evren={evren} kayit={kayit} yazma /> : <span />}
           <span class="bosluk" />
           {kelime !== null && <span class="kelime-sayaci" aria-live="off">{sahne ? 'Bu sahne ' : ''}{sayiYaz(kelime)} kelime{bugun ? ` · bugün ${bugun > 0 ? '+' : '−'}${sayiYaz(Math.abs(bugun))}` : ''}</span>}
+          <TurGostergesi sahne={kod} kelime={kelime} />
           {odak && <button class="dugme kucuk odak-dugmesi secili" aria-pressed title="Odak kipinden çık (Esc)" onClick={() => setOdak(false)}>Odaktan çık</button>}
           {diyalog && <button class="dugme kucuk secili" title="Yalnız diyaloglar süzgecini kapat" onClick={() => setDiyalog(false)}>Yalnız diyaloglar ✕</button>}
           {/* Üst satır (§5.11): Görünüm ▾, Sahne ⋯, Bağlam ve sayfa rehberi. */}
@@ -224,6 +239,10 @@ function YazmaAlani({ istemci, evren, kod }: { istemci: Istemci; evren: string; 
             <button class="menu-ogesi" aria-pressed={daktilo} title="Yazdığınız satır ekranın ortasında kalır (Ctrl+Shift+D)" onClick={() => setDaktilo(!daktilo)}>{daktilo ? '✓ ' : ''}Daktilo kipi</button>
             <button class="menu-ogesi" aria-pressed={paragrafOdagi} title="İmlecin olduğu paragraf parlak kalır, ötekiler soluklaşır" onClick={() => setParagrafOdagi(!paragrafOdagi)}>{paragrafOdagi ? '✓ ' : ''}Paragraf odağı</button>
             <button class="menu-ogesi" aria-pressed={diyalog} title="Konuşmayla başlayan paragraflar öne çıkar" onClick={() => setDiyalog(!diyalog)}>{diyalog ? '✓ ' : ''}Yalnız diyaloglar</button>
+            <div class="menu-baslik">Yazarken</div>
+            <button class="menu-ogesi" aria-pressed={kivrik} title="Düz çift tırnak yazınca “ ve ” olur; hemen ardından Geri silme düz tırnağı getirir" onClick={() => setKivrik(!kivrik)}>{kivrik ? '✓ ' : ''}Kıvrık tırnak</button>
+            <button class="menu-ogesi" aria-pressed={temizle} title="Yapıştırılan metindeki görünmez karakterler ve fazla boşluklar silinir" onClick={() => setTemizle(!temizle)}>{temizle ? '✓ ' : ''}Yapıştırılanı temizle</button>
+            <TurMenusu sahne={kod} kelime={kelime} />
           </AcilirMenu>
           <AcilirMenu dugme={`${TUR_ADI[kayit.tur] ?? 'Kayıt'} ⋯`} etiket={`${TUR_ADI[kayit.tur] ?? 'Kayıt'} işlemleri`}>
             {sahne && onceki && <button class="menu-ogesi" aria-pressed={ustPanel === 'onceki'} onClick={() => setUstPanel(ustPanel === 'onceki' ? null : 'onceki')}>Önceki sahnenin sonu</button>}
@@ -240,6 +259,14 @@ function YazmaAlani({ istemci, evren, kod }: { istemci: Istemci; evren: string; 
                 await denetim.current?.kaydet();
                 setCerrahi({ tur: 'birlestir' });
               }}>Sonraki sahneyle birleştir</button>
+              {yer?.bolum && <button class="menu-ogesi" title="Bu sahne ve bölümde ondan sonra gelenler, hemen ardından gelen yeni bir bölüme taşınır" onClick={async () => {
+                await denetim.current?.kaydet(); setBolumBol(true);
+              }}>Bölümü buradan böl…</button>}
+            </>}
+            {kayit.tur === 'bolum' && yer?.eser && !kayit.silindi && !saltOkunur && <>
+              {([['onsoz', 'Önsöz yap', 'Eserin başına taşınır; kitapta numarasız çıkar'], ['sonsoz', 'Sonsöz yap', 'Eserin sonuna taşınır; kitapta numarasız çıkar']] as const).map(([t, ad, ipucu]) =>
+                yer.bolum?.bolumTuru !== t && <button key={t} class="menu-ogesi" title={ipucu} onClick={() => istemci.iste('bolumTuruYap', { evren, bolum: kod, tur: t }).then(() => setSurum((x) => x + 1), (e) => setCerrahiHata(e.message))}>{ad}</button>)}
+              {yer.bolum?.bolumTuru && <button class="menu-ogesi" title="Bölüm numarası yeniden verilir; yeri değişmez" onClick={() => istemci.iste('bolumTuruYap', { evren, bolum: kod, tur: null }).then(() => setSurum((x) => x + 1), (e) => setCerrahiHata(e.message))}>Olağan bölüm yap</button>}
             </>}
             {!kayit.silindi && !saltOkunur && <button class="menu-ogesi" title="Metnin şimdiki hâli bu adla sürüm geçmişinde bulunur" onClick={() => setAdVer(true)}>Bu hâle ad ver…</button>}
             {!saltOkunur && <button class="menu-ogesi" title="Başka bir kaydın metni (efsane, mektup, şarkı) buraya alınır" onMouseDown={(e) => e.preventDefault()} onClick={() => denetim.current?.metinAl()}>Metin al…</button>}
@@ -263,6 +290,7 @@ function YazmaAlani({ istemci, evren, kod }: { istemci: Istemci; evren: string; 
         {ustPanel === 'kesilen' && sahne && <KesilenParcalar istemci={istemci} evren={evren} sahne={kod} denetim={denetim} kapat={() => setUstPanel(null)} />}
         {adVer && <SurumAdiFormu istemci={istemci} evren={evren} kayit={kod} denetim={denetim} kapat={() => setAdVer(false)} />}
         {cerrahiHata && <p class="hata">{cerrahiHata}</p>}
+        {bolumBol && yer?.bolum && <BolumBolFormu istemci={istemci} evren={evren} sahne={kod} bolum={yer.bolum} kapat={() => setBolumBol(false)} bitti={() => { setBolumBol(false); setSurum((x) => x + 1); }} />}
         {cerrahi?.tur === 'bol' && <SahneBolPenceresi istemci={istemci} evren={evren} sahne={kod} konum={cerrahi.konum} temel={cerrahi.temel}
           kapat={() => setCerrahi(null)} bitti={() => { setCerrahi(null); void denetim.current?.yenile(); setSurum((x) => x + 1); }} />}
         {cerrahi?.tur === 'birlestir' && <SahneBirlestirPenceresi istemci={istemci} evren={evren} sahne={kod}
@@ -441,5 +469,29 @@ function YaziMasasi({ istemci, evren }: { istemci: Istemci; evren: string }) {
       </form>
       {hata && <p class="hata">{hata}</p>}
     </main>
+  );
+}
+
+/** Bölümü buradan böl (K46): yeni bölümün adı sorulur; sahne ve sonrakiler yeni bölüme geçer. Geri alınabilir. */
+function BolumBolFormu({ istemci, evren, sahne, bolum, kapat, bitti }: { istemci: Istemci; evren: string; sahne: string; bolum: { kod: string; ad: string }; kapat: () => void; bitti: () => void }) {
+  const [ad, setAd] = useState('');
+  const [hata, setHata] = useState('');
+  const gonder = async (e: Event) => {
+    e.preventDefault();
+    try {
+      let yeni = '';
+      await geriAlinabilir(`“${bolum.ad}” bölündü; bu sahne artık “${ad.trim() || 'Yeni bölüm'}” bölümünün başında.`,
+        () => istemci.iste('bolumBol', { evren, sahne, ad }).then((r) => { yeni = r.kod; }), () => istemci.iste('bolumBolGeriAl', { evren, yeni, eski: bolum.kod }));
+      bitti();
+    } catch (x) { setHata((x as Error).message); }
+  };
+  return (
+    <form class="satir surum-adi-formu" onSubmit={gonder}>
+      <input class="girdi" lang="tr" autoFocus aria-label="Yeni bölümün adı" placeholder="Yeni bölümün adı" maxLength={120} value={ad}
+        onInput={(e) => setAd((e.target as HTMLInputElement).value)} onKeyDown={(e) => { if (e.key === 'Escape') kapat(); }} />
+      <button class="dugme" type="submit">Bölümü böl</button>
+      <button class="dugme sade" type="button" onClick={kapat}>Vazgeç</button>
+      {hata && <span class="hata kucuk">{hata}</span>}
+    </form>
   );
 }

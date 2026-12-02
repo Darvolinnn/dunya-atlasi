@@ -17,6 +17,7 @@ import { kodGecerliMi } from '../alan/kod';
 import { sayiDegeriMi, sayiMetni } from '../alan/nicelik';
 import { turBul } from '../alan/turler';
 import { katla, turkceKarsilastir } from '../alan/turkce';
+import { bolumEtiketi } from '../veri/api';
 import type { BilgiSatiri, KisaKayit, OkurKayitDurumu, OkurKimlikEsi, OkurYayini, OkurYayiniAyari, OkurYayiniBaskisi, OkurYayiniKaydi, OkurYayiniTaramasi, SizintiBulgusu } from '../veri/api';
 import { eserYapisi } from './anlati';
 import { belgeCiktisi, sunumOku } from './belge';
@@ -60,22 +61,22 @@ export function ayarDuzelt(a: unknown): OkurYayiniAyari {
 // ---------- Kapsam ----------
 interface Okuma {
   eser: KisaKayit; sinirSira: number; sonSira: number;
-  bolumler: { kod: string; ad: string; sira: number; sonSahne: number }[];
+  bolumler: { kod: string; ad: string; sira: number; kisa: string; etiket: string; sonSahne: number }[];
   bolumAdi(sira: number): string | null;
 }
 
 function okumaKur(e: EvrenVt, eser: string, sinir: string | null): Okuma {
   const y = eserYapisi(e, eser);
-  const bolumler = y.bolumler.map((b) => ({ kod: b.kod, ad: b.ad, sira: b.sira, sonSahne: b.sahneler.length ? b.sahneler[b.sahneler.length - 1].sira : 0 }));
+  const bolumler = y.bolumler.map((b) => ({ kod: b.kod, ad: b.ad, sira: b.sira, kisa: bolumEtiketi(b), etiket: b.bolumTuru ? `${bolumEtiketi(b)}ün sonu` : `${b.sira}. bölümün sonu`, sonSahne: b.sahneler.length ? b.sahneler[b.sahneler.length - 1].sira : 0 }));
   let onceki = y.dogrudan.length;
   for (const b of bolumler) { if (!b.sonSahne) b.sonSahne = onceki; onceki = b.sonSahne; }
   const sonSira = Math.max(onceki, y.dogrudan.length);
   const s = sinir ? bolumler.find((b) => b.kod === sinir) : undefined;
-  const sahneBolumu = new Map<number, { sira: number; ad: string }>();
-  for (const b of y.bolumler) for (const x of b.sahneler) sahneBolumu.set(x.sira, { sira: b.sira, ad: b.ad });
+  const sahneBolumu = new Map<number, { sira: number; ad: string; etiket: string }>();
+  for (const b of y.bolumler) for (const x of b.sahneler) sahneBolumu.set(x.sira, { sira: b.sira, ad: b.ad, etiket: bolumEtiketi(b) });
   return {
     eser: { kod: eser, ad: y.eser.ad, tur: 'eser' }, sinirSira: s ? s.sonSahne : sonSira, sonSira, bolumler,
-    bolumAdi: (sira) => { const b = sahneBolumu.get(sira); return b ? `${b.sira}. bölüm` : sira ? 'eserin başı' : null; },
+    bolumAdi: (sira) => { const b = sahneBolumu.get(sira); return b ? b.etiket : sira ? 'eserin başı' : null; },
   };
 }
 
@@ -306,7 +307,7 @@ export async function paketKur(y: YayinBaglami, eser: string, ayarGirdisi?: Okur
   const sinirYazisi = c.okuma.sinirSira >= c.okuma.sonSira || tercih ? 'eserin sonuna' : `${c.okuma.bolumler.find((b) => b.kod === ayar.sinir)?.sira ?? ''}. bölümün sonuna`;
   const rehber = await kodla('r', eser);
   const kafa = (baslik: string, onek: string) => `<!DOCTYPE html><html lang="tr" data-rehber="${rehber}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${ESC(baslik)}</title><link rel="stylesheet" href="${onek}stil.css"></head><body>`;
-  const ust = (onek: string) => `<header><a href="${onek}index.html">${ESC(c.okuma.eser.ad)} · Evren rehberi</a>${tercih ? `<label>Okuduğunuz yer <select id="yer"><option value="">Hepsi</option>${c.okuma.bolumler.map((b) => `<option value="${b.sonSahne}">${b.sira}. bölümün sonu</option>`).join('')}</select></label>` : ''}</header>`;
+  const ust = (onek: string) => `<header><a href="${onek}index.html">${ESC(c.okuma.eser.ad)} · Evren rehberi</a>${tercih ? `<label>Okuduğunuz yer <select id="yer"><option value="">Hepsi</option>${c.okuma.bolumler.map((b) => `<option value="${b.sonSahne}">${ESC(b.etiket)}</option>`).join('')}</select></label>` : ''}</header>`;
   const dosyalar: PaketDosyasi[] = [];
   const gorselDosyalari = new Map<string, string>();
   let eksikGorsel = 0;

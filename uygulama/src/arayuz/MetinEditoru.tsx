@@ -27,6 +27,7 @@ import { BagsizAdlar } from './BagsizAdlar';
 import { sozlukAnahtari, sozlukEklentisi } from './sozluk-eklentisi';
 import { TerimKarti, useSozlukBilgisi } from './TerimKarti';
 import { uzunCizgiEklentisi } from './uzun-cizgi';
+import { tirnakEklentisi } from './tirnak';
 import { KESILEN_OLAYI, kesilenEklentisi } from './kesilen-eklentisi';
 import { daktiloEklentisi } from './daktilo';
 import { useKip } from './kip';
@@ -377,6 +378,7 @@ export function MetinEditoru({ istemci, evren, kayit, alan = 'govde', denetim, b
           okumaSuzgecleri(),
           sozlukEklentisi(kartAc),
           uzunCizgiEklentisi(),
+          tirnakEklentisi(),
           kesilenEklentisi((metin) => {
             if (!baglamParcalari || saltRef.current) return;
             void istemci.iste('kesilenParcaEkle', { evren, sahne: kayit, metin }).then(() => dispatchEvent(new Event(KESILEN_OLAYI)), () => {});

@@ -166,8 +166,10 @@ function eserBolumleri(e: EvrenVt, eser: string, sahneBasliklari: boolean, secil
     if (b.karar === 'vazgecildi') continue;
     const h = sahneHtml(b.sahneler);
     if (secili && !h.govde) continue;
-    n++;
-    bolumler.push({ baslik: b.ad, numara: g.bolumYaziyla ? `${siraSayisi(n)} Bölüm` : null, govde: h.govde, sahneler: h.liste });
+    // Önsöz ve sonsöz numarasızdır; sayım olağan bölümlerle sürer (K46).
+    const numarali = !b.bolumTuru && g.bolumYaziyla;
+    if (!b.bolumTuru) n++;
+    bolumler.push({ baslik: b.ad, numara: numarali ? `${siraSayisi(n)} Bölüm` : null, govde: h.govde, sahneler: h.liste });
   }
   return { ad: y.eser.ad, bolumler, g };
 }
@@ -221,8 +223,8 @@ export function eserKitabi(e: EvrenVt, eser: string, sahneBasliklari: boolean, s
     if (b.karar === 'vazgecildi') continue;
     const s = sahneler(b.sahneler);
     if (secili && !s.length) continue;
-    n++;
-    bolumler.push({ baslik: b.ad, sahneler: s, ...(g.bolumYaziyla ? { numara: `${siraSayisi(n)} Bölüm` } : {}) });
+    if (!b.bolumTuru) n++;
+    bolumler.push({ baslik: b.ad, sahneler: s, ...(g.bolumYaziyla && !b.bolumTuru ? { numara: `${siraSayisi(n)} Bölüm` } : {}) });
   }
   if (!bolumler.some((b) => b.sahneler.length)) throw new Error(secili ? 'Seçtiğiniz sahnelerde metin yok.' : 'Eserde metni olan sahne yok.');
   return { ad: y.eser.ad, bolumler, gorunum: g, sahneKodlari: kodlar };

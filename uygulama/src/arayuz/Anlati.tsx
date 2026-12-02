@@ -16,6 +16,7 @@ import { BulDegistir } from './BulDegistir';
 import { KesintisizOkuma } from './KesintisizOkuma';
 import { git } from './Uygulama';
 import type { AnBilgisi, SahneOkurSirasi } from '../veri/api';
+import { bolumEtiketi } from '../veri/api';
 import { geriAlinabilir } from './onay';
 
 const hataYaz = (e: unknown) => (e as Error).message;
@@ -53,7 +54,7 @@ export function AnlatiYolu({ istemci, evren, kayit, yazma = false }: { istemci: 
     <nav class="anlati-yolu" aria-label="Eserdeki yeri">
       {yer.seri && <><a href={`#/e/${evren}/k/${yer.seri.kod}`}>{yer.seri.ad}</a><span class="soluk">›</span></>}
       {yazma ? <a href={`#/e/${evren}/yaz/${yer.eser.kod}`}>{yer.eser.ad}</a> : bag(evren, yer.eser)}
-      {yer.bolum && <><span class="soluk">›</span>{kayit.tur === 'bolum' ? <span>{yer.bolum.sira}. bölüm</span> : <a href={`#/e/${evren}/${yol}/${yer.bolum.kod}`}>{yer.bolum.sira}. bölüm: {yer.bolum.ad}</a>}</>}
+      {yer.bolum && <><span class="soluk">›</span>{kayit.tur === 'bolum' ? <span>{bolumEtiketi(yer.bolum)}</span> : <a href={`#/e/${evren}/${yol}/${yer.bolum.kod}`}>{bolumEtiketi(yer.bolum)}: {yer.bolum.ad}</a>}</>}
       {yer.sira !== null && <><span class="soluk">›</span><span>{yer.sira}. sahne</span></>}
       <span class="bosluk" />
       {yer.onceki && <a class="dugme sade kucuk" href={`#/e/${evren}/${yol}/${yer.onceki.kod}`} title={yer.onceki.ad} aria-label={yazma ? `Önceki sahne: ${yer.onceki.ad}` : undefined}>{yazma ? '←' : '← Önceki sahne'}</a>}
@@ -85,7 +86,7 @@ function YerSecici({ istemci, evren, tur, sec, kapat }: { istemci: Istemci; evre
           : yapilar.map((y) => (
             <optgroup label={y.eser.ad}>
               <option value={y.eser.kod}>{y.eser.ad} (bölümsüz)</option>
-              {y.bolumler.map((b) => <option value={b.kod}>{b.sira}. bölüm: {b.ad}</option>)}
+              {y.bolumler.map((b) => <option value={b.kod}>{bolumEtiketi(b)}: {b.ad}</option>)}
             </optgroup>
           ))}
       </select>
@@ -287,7 +288,7 @@ function EserAnahatti({ istemci, evren, eser, vurgu }: { istemci: Istemci; evren
   const tasi = (kod: string, ust: string | null, sira?: number) =>
     istemci.iste('anlatiYerlestir', { evren, kod, ust, sira: sira ?? null }).then((r) => { setEtki(r.etki); setHata(null); }, (e) => setHata(hataYaz(e)));
   const olustur = (ust: string, ad: string, tur: 'bolum' | 'sahne') => istemci.iste('anlatiOlustur', { evren, ust, ad, tur }).then(() => setHata(null), (e) => setHata(hataYaz(e)));
-  const hedefler = [{ kod: y.eser.kod, ad: 'Eserin başı (bölümsüz)' }, ...y.bolumler.map((b) => ({ kod: b.kod, ad: `${b.sira}. bölüm: ${b.ad}` }))];
+  const hedefler = [{ kod: y.eser.kod, ad: 'Eserin başı (bölümsüz)' }, ...y.bolumler.map((b) => ({ kod: b.kod, ad: `${bolumEtiketi(b)}: ${b.ad}` }))];
 
   const sahneListesi = (ust: string, sahneler: YapiSahnesi[]) => (
     <ol class="yapi-sahneler">
@@ -329,7 +330,7 @@ function EserAnahatti({ istemci, evren, eser, vurgu }: { istemci: Istemci; evren
       {y.bolumler.map((b, i) => (
         <div key={b.kod} class={b.kod === vurgu ? 'yapi-bolum vurgu' : 'yapi-bolum'}>
           <div class="satir">
-            <strong>{b.sira}. bölüm:</strong> {bag(evren, b)} <KararRozeti karar={b.karar} />
+            <strong>{bolumEtiketi(b)}:</strong> {bag(evren, b)} <KararRozeti karar={b.karar} />
             <span class="bosluk" />
             <button class="dugme sade kucuk" disabled={i === 0} aria-label={`${b.ad}: yukarı`} onClick={() => tasi(b.kod, y.eser.kod, i - 1)}>↑</button>
             <button class="dugme sade kucuk" disabled={i === y.bolumler.length - 1} aria-label={`${b.ad}: aşağı`} onClick={() => tasi(b.kod, y.eser.kod, i + 1)}>↓</button>

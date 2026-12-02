@@ -46,7 +46,7 @@ function Yayin({ istemci, evren, eser, eserler, setEser, surum }: { istemci: Ist
     setCalisiyor(true); setHata(null);
     try { setTarama(await istemci.iste('okurYayiniTara', { evren, eser })); } catch (e) { setHata(hataYaz(e)); } finally { setCalisiyor(false); }
   };
-  const sinirAdi = y.ayar.kip === 'tercih' || !y.ayar.sinir ? 'eserin sonuna kadar' : `${y.bolumler.find((b) => b.kod === y.ayar.sinir)?.sira ?? ''}. bölüme kadar`;
+  const sinirAdi = y.ayar.kip === 'tercih' || !y.ayar.sinir ? 'eserin sonuna kadar' : ((b) => (!b ? 'seçilen bölüme kadar' : b.sira ? `${b.sira}. bölüme kadar` : `${b.kisa}e kadar`))(y.bolumler.find((b) => b.kod === y.ayar.sinir));
   if (tarama) return <Tarama istemci={istemci} evren={evren} y={y} t={tarama} sinirAdi={sinirAdi} yaz={yaz} geri={() => setTarama(null)} hata={hata} setHata={setHata} />;
   return (
     <>
@@ -56,7 +56,7 @@ function Yayin({ istemci, evren, eser, eserler, setEser, surum }: { istemci: Ist
           <div class="satir">
             <label class="kucuk">Eser <select class="girdi kucuk-secim" value={eser} onChange={(e) => setEser((e.target as HTMLSelectElement).value)}>{eserler.map((x) => <option value={x.kod}>{x.ad}</option>)}</select></label>
             <label class="kucuk">Sınır <select class="girdi kucuk-secim" value={y.ayar.sinir ?? ''} onChange={(e) => yaz({ ...y.ayar, sinir: (e.target as HTMLSelectElement).value || null })}>
-              {y.bolumler.map((b) => <option value={b.kod}>{b.sira}. bölüm · “{b.ad}” sonuna kadar</option>)}
+              {y.bolumler.map((b) => <option value={b.kod}>{b.kisa} · “{b.ad}” sonuna kadar</option>)}
               <option value="">Eserin sonuna kadar</option>
             </select></label>
           </div>
