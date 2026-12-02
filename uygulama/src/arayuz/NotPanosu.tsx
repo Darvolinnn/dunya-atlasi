@@ -5,6 +5,10 @@ import type { Istemci } from '../veri/istemci';
 import type { NotSatiri } from '../veri/api';
 import { NOT_DURUMLARI, NOT_TURLERI } from '../alan/sablon';
 import { useBasamakli } from './kapanis';
+import { git } from './Uygulama';
+
+/** Plan belgeleri (K46): başlıkları hazır boş belgeler; worker'daki `PLAN_BELGELERI` ile aynı sırada. */
+const PLANLAR = [['roman', 'Roman taslağı'], ['sahne', 'Sahne planı'], ['bolum', 'Bölüm özeti'], ['karakter', 'Karakter profili'], ['duzeltme', 'Düzeltme planı']] as const;
 const hataYaz = (e: unknown) => (e as Error).message;
 
 const durumAdi = (k: string) => NOT_DURUMLARI.find((d) => d.kod === k)?.ad ?? k;
@@ -17,7 +21,15 @@ export function NotPanosu({ istemci, evren, surum }: { istemci: Istemci; evren: 
   const basamak = useBasamakli(notlar !== null);
   useEffect(() => { istemci.iste('notPanosu', { evren }).then(setNotlar, () => {}); }, [evren, surum]);
   if (!notlar) return null;
-  if (!notlar.length) return null;
+  const planAc = (sablon: string) =>
+    istemci.iste('planBelgesiOlustur', { evren, sablon }).then(({ kod }) => git(`/e/${evren}/k/${kod}`), (e) => setHata(hataYaz(e)));
+  const planlar = (
+    <div class="satir plan-belgeleri" role="group" aria-label="Plan belgesi aç">
+      <span class="soluk kucuk">Plan belgesi aç:</span>
+      {PLANLAR.map(([k, ad]) => <button key={k} type="button" class="dugme sade kucuk" onClick={() => planAc(k)}>+ {ad}</button>)}
+    </div>
+  );
+  if (!notlar.length) return <section class="not-panosu" aria-label="Notlar">{planlar}{hata && <p class="hata kucuk">{hata}</p>}</section>;
   const sayi = (t: string | null) => notlar.filter((n) => n.notTuru === t).length;
   const turler = NOT_TURLERI.filter((t) => sayi(t.kod) > 0);
   const gorunen = tur === null ? notlar : notlar.filter((n) => (tur === '' ? !n.notTuru : n.notTuru === tur));
@@ -40,6 +52,7 @@ export function NotPanosu({ istemci, evren, surum }: { istemci: Istemci; evren: 
   const arsiv = gorunen.filter((n) => n.notDurumu === 'arsiv');
   return (
     <section class="not-panosu" aria-label="Notlar">
+      {planlar}
       <div class="satir not-suzgeci" role="group" aria-label="Notun türüne göre süz">
         <button class={tur === null ? 'suzgec-cipi secili' : 'suzgec-cipi'} aria-pressed={tur === null} onClick={() => setTur(null)}>Bütün türler · {notlar.length}</button>
         {turler.map((t) => <button key={t.kod} class={tur === t.kod ? 'suzgec-cipi secili' : 'suzgec-cipi'} aria-pressed={tur === t.kod} onClick={() => setTur(t.kod)}>{t.ad} · {sayi(t.kod)}</button>)}

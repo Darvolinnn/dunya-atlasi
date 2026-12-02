@@ -5,7 +5,7 @@ import { kodGecerliMi, yeniKod } from '../alan/kod';
 import { araKonum } from '../alan/sira';
 import type { IslemGirdisi } from '../alan/islem';
 import { A } from '../alan/automerge';
-import { baglantilar, duzMetin, duzMetindenSpans, spanAyari } from '../alan/metin-sema';
+import { baglantilar, bloklariOnar, duzMetin, duzMetindenSpans, spanAyari, spanlardanBelge } from '../alan/metin-sema';
 import { metniDenetle } from '../alan/metin-denetimi';
 import { benzerAdlar } from '../alan/ad-benzerligi';
 import { akisGecerli, eksenAraligi, farkCoz, farkGecerli, farkYazisi, goreliTarih, karsilastir, paralelGecerli, siraAnahtari, tarihAciklamasi, tarihCoz, takvimGecerli, VARSAYILAN_TAKVIM, yilGunu, type Akis, type EvrenTarihi, type Kisit, type ParalelTakvim, type Takvim, type ZamanSeti } from '../alan/tarih';
@@ -30,6 +30,7 @@ import { DonemselYedek, donemselDurum, gunYaz, type DonemselYedekErisimi, type Y
 import { KlasorTasiyici, type YerelKlasor } from './klasor-tasiyici';
 import { metinBelgesi, takvimOku, yonlendir, zamanSetiOku } from './izdusum';
 const yonlendirKod = (e: EvrenVt, k: string) => yonlendir(e.db, k);
+import * as plan from './plan';
 import * as anlati from './anlati';
 import * as durum from './durum';
 import { sonCalisma as sonCalismaOzeti } from './son-calisma';
@@ -104,7 +105,7 @@ import * as metinKul from './metin-kullanim';
 import * as cerrahi from './sahne-cerrahisi';
 import { EditorState } from 'prosemirror-state';
 import type { Node as PmNode } from 'prosemirror-model';
-import { pmDocFromSpans, pmNodeToSpans } from '@automerge/prosemirror';
+import { pmNodeToSpans } from '@automerge/prosemirror';
 import { metinSemasi } from '../alan/metin-sema';
 import { gorunumDuzelt, type Kitap, type KitapEki, type KitapGorseli, type KitapGorunumu } from '../alan/kitap';
 import * as gecis from './gecis';
@@ -1790,7 +1791,7 @@ export class Hizmet implements Omit<Istekler, 'jetonVer' | 'baglantiyiKes' | 'ye
         { tur: 'metin', veri: { kayit: kod, alan: 'govde', basliklar: A.getHeads(kok), ilk: true }, ikili: A.save(kok) },
       ];
       if (v.spans && v.spans.length) {
-        const dolu = A.change(A.clone(kok, { actor: this.aktor }), (x) => A.updateSpans(x, ['t'], v.spans as never, spanAyari()));
+        const dolu = A.change(A.clone(kok, { actor: this.aktor }), (x) => A.updateSpans(x, ['t'], bloklariOnar(v.spans as never) as never, spanAyari()));
         try { girdiler.push({ tur: 'metin', veri: { kayit: kod, alan: 'govde', basliklar: A.getHeads(dolu) }, ikili: A.saveSince(dolu, A.getHeads(kok)) }); }
         finally { A.free(dolu); }
       }
@@ -1971,13 +1972,13 @@ export class Hizmet implements Omit<Istekler, 'jetonVer' | 'baglantiyiKes' | 'ye
     let yeni: A.Doc<{ t: string }>;
     /** Birleşmede yazarın kendi kaydının sürümü (editör birleşmiş metni henüz göstermiyorsa bir sonraki kaydın temeli). */
     let kendi: Basliklar | undefined;
-    if (ayni) yeni = A.change(A.clone(d, { actor: this.aktor }), (x) => A.updateSpans(x, ['t'], spans as never, spanAyari()));
+    if (ayni) yeni = A.change(A.clone(d, { actor: this.aktor }), (x) => A.updateSpans(x, ['t'], bloklariOnar(spans as never) as never, spanAyari()));
     else {
       // Editör eski bir sürümün üzerinde çalışıyorsa (bu arada başka cihazdan değişiklik geldi) yazılan, o sürümün
       // üzerine yapılmış değişiklik olarak kaydedilir; Automerge ikisini kaybetmeden birleştirir (§10.3).
       // Dal ayrı bir yazar koduyla açılır: aynı yazarın sonraki değişiklikleriyle sıra numarası çakışmasın.
       const ek = [...crypto.getRandomValues(new Uint8Array(4))].map((b) => b.toString(16).padStart(2, '0')).join('');
-      const dal = A.change(A.clone(A.view(d, temel), { actor: this.aktor + ek }), (x) => A.updateSpans(x, ['t'], spans as never, spanAyari()));
+      const dal = A.change(A.clone(A.view(d, temel), { actor: this.aktor + ek }), (x) => A.updateSpans(x, ['t'], bloklariOnar(spans as never) as never, spanAyari()));
       try { kendi = A.getHeads(dal); yeni = A.merge(A.clone(d, { actor: this.aktor }), dal); } finally { A.free(dal); }
     }
     try {
@@ -2001,7 +2002,7 @@ export class Hizmet implements Omit<Istekler, 'jetonVer' | 'baglantiyiKes' | 'ye
     const d = this.belge(this.evren(evren), kayit, alan);
     const simdiki = A.getHeads(d);
     const eski = A.spans(A.view(d, basliklar), ['t']);
-    const yeni = A.change(A.clone(d, { actor: this.aktor }), (x) => A.updateSpans(x, ['t'], eski as never, spanAyari()));
+    const yeni = A.change(A.clone(d, { actor: this.aktor }), (x) => A.updateSpans(x, ['t'], bloklariOnar(eski as never) as never, spanAyari()));
     try {
       const sonra = A.getHeads(yeni);
       if (JSON.stringify(sonra) === JSON.stringify(simdiki)) return { basliklar: simdiki, degisti: false };
@@ -2022,7 +2023,7 @@ export class Hizmet implements Omit<Istekler, 'jetonVer' | 'baglantiyiKes' | 'ye
     const d = this.belge(this.evren(evren), kayit, alan);
     if (!Array.isArray(temel) || JSON.stringify([...A.getHeads(d)].sort()) !== JSON.stringify([...temel].sort())) throw new Error('Metin bu arada değişti; karşılaştırmayı yeniden açın.');
     if (!Array.isArray(basliklar) || !basliklar.every((h) => typeof h === 'string' && A.hasHeads(d, [h]))) throw new Error('Metnin sürümü bulunamadı.');
-    const belgeYap = (x: Spans) => pmDocFromSpans(metinSemasi, x as never);
+    const belgeYap = (x: Spans) => spanlardanBelge(x);
     const simdi = belgeYap(A.spans(d, ['t']) as Spans), once = belgeYap(A.spans(A.view(d, basliklar), ['t']) as Spans);
     const sira = (n: number | null, b: PmNode, ust = 0) => (n !== null && Number.isInteger(n) && n >= 0 && n < b.childCount + ust ? n : null);
     const e = sira(eski, once), y = sira(yeni, simdi), r = sira(yer, simdi, 1);
@@ -2212,7 +2213,7 @@ export class Hizmet implements Omit<Istekler, 'jetonVer' | 'baglantiyiKes' | 'ye
       }
       const yeniSpans = spans.filter((_, i) => !sil.has(i));
       const onceki = A.getHeads(d);
-      const yeni = A.change(A.clone(d, { actor: this.aktor }), (x) => A.updateSpans(x, ['t'], yeniSpans as never, spanAyari()));
+      const yeni = A.change(A.clone(d, { actor: this.aktor }), (x) => A.updateSpans(x, ['t'], bloklariOnar(yeniSpans as never) as never, spanAyari()));
       try { girdiler.push({ tur: 'metin', veri: { kayit: kaynak, alan: 'govde', basliklar: A.getHeads(yeni), temel: onceki, adDuzeltme: kod }, ikili: A.saveSince(yeni, onceki) }); }
       finally { A.free(yeni); }
     }
@@ -2316,7 +2317,7 @@ export class Hizmet implements Omit<Istekler, 'jetonVer' | 'baglantiyiKes' | 'ye
         sayi++;
       }
       const temel = A.getHeads(d);
-      const yeniBelge = A.change(A.clone(d, { actor: this.aktor }), (y) => A.updateSpans(y, ['t'], spans.filter((p) => p.type !== 'text' || p.value !== '') as never, spanAyari()));
+      const yeniBelge = A.change(A.clone(d, { actor: this.aktor }), (y) => A.updateSpans(y, ['t'], bloklariOnar(spans.filter((p) => p.type !== 'text' || p.value !== '') as never) as never, spanAyari()));
       try {
         onceki.push({ kayit, basliklar: temel });
         girdiler.push({ tur: 'metin', veri: { kayit, alan: 'govde', basliklar: A.getHeads(yeniBelge), temel, topluDegistirme: true }, ikili: A.saveSince(yeniBelge, temel) });
@@ -2333,7 +2334,7 @@ export class Hizmet implements Omit<Istekler, 'jetonVer' | 'baglantiyiKes' | 'ye
       const d = this.belge(e, o.kayit, 'govde');
       const simdiki = A.getHeads(d);
       const eski = A.spans(A.view(d, o.basliklar), ['t']);
-      const yeni = A.change(A.clone(d, { actor: this.aktor }), (x) => A.updateSpans(x, ['t'], eski as never, spanAyari()));
+      const yeni = A.change(A.clone(d, { actor: this.aktor }), (x) => A.updateSpans(x, ['t'], bloklariOnar(eski as never) as never, spanAyari()));
       try {
         const sonra = A.getHeads(yeni);
         if (JSON.stringify(sonra) !== JSON.stringify(simdiki)) girdiler.push({ tur: 'metin', veri: { kayit: o.kayit, alan: 'govde', basliklar: sonra, temel: simdiki, geriYukleme: true }, ikili: A.saveSince(yeni, simdiki) });
@@ -2556,6 +2557,14 @@ export class Hizmet implements Omit<Istekler, 'jetonVer' | 'baglantiyiKes' | 'ye
   }
   bolumBolGeriAl({ evren, yeni, eski }: { evren: string; yeni: string; eski: string }) {
     anlati.bolumBolGeriAl(this.anlatiBaglami(evren), yeni, eski);
+  }
+  planAlaniYaz({ evren, kod, alan, deger }: { evren: string; kod: string; alan: plan.PlanAlani; deger: string | number | null }) {
+    plan.planAlaniYaz(this.planBaglami(evren), kod, alan, deger);
+  }
+  eserPanosu({ evren, eser }: { evren: string; eser: string }) { return plan.eserPanosu(this.evren(evren), eser); }
+  planBelgesiOlustur({ evren, sablon, ad }: { evren: string; sablon: string; ad?: string }) { return plan.planBelgesiOlustur(this.planBaglami(evren), sablon, ad); }
+  private planBaglami(evren: string): plan.PlanBaglami {
+    return { e: this.evren(evren), yaz: (g, k) => { this.yaz(evren, g, k); }, kayitGirdileri: (kod, v) => this.kayitGirdileri(kod, v) };
   }
   bolumTuruYap({ evren, bolum, tur }: { evren: string; bolum: string; tur: 'onsoz' | 'sonsoz' | null }) {
     if (tur !== null && tur !== 'onsoz' && tur !== 'sonsoz') throw new Error('Geçersiz tür.');
@@ -3233,7 +3242,7 @@ export class Hizmet implements Omit<Istekler, 'jetonVer' | 'baglantiyiKes' | 'ye
       spans: (kayit, alan) => A.spans(this.belge(e, kayit, alan), ['t']) as Spans,
       metinGirdisi: (kayit, alan, spans) => {
         const d = this.belge(e, kayit, alan), simdiki = A.getHeads(d);
-        const yeni = A.change(A.clone(d, { actor: this.aktor }), (x) => A.updateSpans(x, ['t'], spans as never, spanAyari()));
+        const yeni = A.change(A.clone(d, { actor: this.aktor }), (x) => A.updateSpans(x, ['t'], bloklariOnar(spans as never) as never, spanAyari()));
         try {
           const basliklar = A.getHeads(yeni);
           if (JSON.stringify([...basliklar].sort()) === JSON.stringify([...simdiki].sort())) return null;

@@ -6,12 +6,12 @@
 // çıkarmaz (K1): yalnız yazarın kurduğu işaretler ve ilişkiler taşınır.
 import { EditorState } from 'prosemirror-state';
 import type { Node as PmNode } from 'prosemirror-model';
-import { pmDocFromSpans, pmNodeToSpans } from '@automerge/prosemirror';
+import { pmNodeToSpans } from '@automerge/prosemirror';
 import type { IslemGirdisi } from '../alan/islem';
 import { kodGecerliMi, yeniKod } from '../alan/kod';
 import { araKonum } from '../alan/sira';
 import { kelimeSay } from '../alan/kelime';
-import { baglantilar, isaretYerleri, metinSemasi } from '../alan/metin-sema';
+import { baglantilar, isaretYerleri, metinSemasi, spanlardanBelge } from '../alan/metin-sema';
 import type { BirlesmeGeri, BolmeOnizlemesi, SahneBirlesmeOnizlemesi, Spans } from '../veri/api';
 import type { EvrenVt } from './evren-vt';
 import { cocuklar } from './anlati';
@@ -26,7 +26,7 @@ export interface CerrahiBaglami {
   kayitGirdileri(kod: string, v: { ad: string; tur: string; karar: string; ozet: string; spans?: Spans }): IslemGirdisi[];
 }
 
-const belge = (spans: Spans): PmNode => pmDocFromSpans(metinSemasi, spans as never);
+const belge = (spans: Spans): PmNode => spanlardanBelge(spans);
 const parcalar = (d: PmNode): Spans => pmNodeToSpans(metinSemasi, d) as Spans;
 const ayniSurum = (a: string[], b: string[]) => JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
 

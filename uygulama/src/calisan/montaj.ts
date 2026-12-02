@@ -3,6 +3,7 @@
 // zayıflatır ya da açıklar. Gerçek seçeneği destekleyen işaret ipucu, başka seçeneği destekleyen yanıltmacadır.
 // Uyarı yalnızca yazarın o soru için seçtiği hedefe (sürpriz ya da gerilim) göre verilir. Program okurun zihnini
 // ölçmez, edebî kalite puanı vermez.
+import { sahnePlanlari } from './plan';
 import type { IslemGirdisi } from '../alan/islem';
 import { kodGecerliMi } from '../alan/kod';
 import type { KisaKayit, KitapSonuAciklar, KurguMontaji, MontajHedefi, OlayOrgusu, SahneNiyeti } from '../veri/api';
@@ -248,6 +249,7 @@ export function olayOrgusu(e: EvrenVt, kapsam: string): OlayOrgusu {
 
   const etiket = new Map(sec(`SELECT kod, etiketler FROM kayitlar WHERE kod IN (${yer})`).map((r) => [r.kod as string, JSON.parse(r.etiketler as string) as string[]]));
   const calisma = new Map(sec(`SELECT kayit, deger FROM alan_degerleri WHERE alan='calisma' AND kayit IN (${yer})`).map((r) => [r.kayit as string, JSON.parse(r.deger as string) as string]));
+  const plan = sahnePlanlari(e, kodlar);
   const metinli = new Set(sec(`SELECT DISTINCT kayit FROM metinler WHERE alan='govde' AND length(trim(duz))>0 AND kayit IN (${yer})`).map((r) => r.kayit as string));
   const olaylar = new Map<string, KisaKayit[]>();
   for (const r of sec(`SELECT i.a, i.b FROM iliskiler i JOIN kayitlar k ON k.kod=i.a WHERE i.tur='anlatir' AND i.b IN (${yer}) AND ${ETKIN} AND k.silindi IS NULL ORDER BY k.ad`)) {
@@ -295,7 +297,7 @@ export function olayOrgusu(e: EvrenVt, kapsam: string): OlayOrgusu {
     kapsam: kisa(e, kapsam),
     sutunlar: sahneler.map((s, i) => ({
       kod: s.kod, ad: s.ad, sira: i + 1, tarih: s.tarih, eser: eserAdi.get(s.eser)!, ust: s.ust, bolum: s.bolum, calisma: calisma.get(s.kod) ?? null, metinVar: metinli.has(s.kod),
-      donum: donumMu(s.kod), olaylar: olaylar.get(s.kod) ?? [],
+      donum: donumMu(s.kod), olaylar: olaylar.get(s.kod) ?? [], gerilim: plan.gerilim.get(s.kod) ?? null, amac: plan.amac.get(s.kod) ?? '',
     })),
     hatlar, sorular, karakterler,
   };

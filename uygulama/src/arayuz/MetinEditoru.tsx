@@ -9,8 +9,8 @@ import { history, undo, redo } from 'prosemirror-history';
 import { keymap } from 'prosemirror-keymap';
 import { baseKeymap, toggleMark, setBlockType, wrapIn, lift } from 'prosemirror-commands';
 import { Slice, type Node as PmNode } from 'prosemirror-model';
-import { pmDocFromSpans, pmNodeToSpans } from '@automerge/prosemirror';
-import { duzMetindenSpans, metinSemasi, isaretKodlari, isaretKodu } from '../alan/metin-sema';
+import { pmNodeToSpans } from '@automerge/prosemirror';
+import { duzMetindenSpans, metinSemasi, isaretKodlari, isaretKodu, spanlardanBelge } from '../alan/metin-sema';
 import { saatYaz } from '../alan/islem-metni';
 import { kelimeSay } from '../alan/kelime';
 import type { Istemci } from '../veri/istemci';
@@ -48,7 +48,7 @@ const taslakDeposu = (istemci: Istemci): TaslakDeposu => ({
   sil: async (anahtar) => { await istemci.iste('taslakSil', { anahtar }); },
 });
 
-export const belgeYap = (spans: Spans): PmNode => pmDocFromSpans(metinSemasi, spans as never);
+export const belgeYap = (spans: Spans): PmNode => spanlardanBelge(spans);
 const isaretTuru = sema.marks.isaret;
 
 /** İmlecin bulunduğu yerdeki işaret kodları. */

@@ -213,10 +213,13 @@ export const SAHNE_CALISMA: Secenek[] = [
   { kod: 'planlandi', ad: 'Planlandı' }, { kod: 'ilk_taslak', ad: 'İlk taslak' }, { kod: 'duzenleniyor', ad: 'Düzenleniyor' }, { kod: 'gozden_gecirildi', ad: 'Gözden geçirildi' },
 ];
 
+/** Sahnenin elle verilen gerilim puanı (K46). */
+export const GERILIM: Secenek[] = Array.from({ length: 11 }, (_, i) => ({ kod: String(i), ad: String(i) }));
+
 /** Notun türü ve durumu (K28, §4.6). Notun durumu kaydın karar durumundan ayrıdır. */
 export const NOT_TURLERI: Secenek[] = [
   { kod: 'sahne_fikri', ad: 'Sahne fikri' }, { kod: 'diyalog', ad: 'Diyalog' }, { kod: 'dunya_kurali', ad: 'Dünya kuralı' },
-  { kod: 'karakter_fikri', ad: 'Karakter fikri' }, { kod: 'arastirma', ad: 'Araştırma' }, { kod: 'celiski', ad: 'Çelişki / kontrol' }, { kod: 'diger', ad: 'Diğer' },
+  { kod: 'karakter_fikri', ad: 'Karakter fikri' }, { kod: 'arastirma', ad: 'Araştırma' }, { kod: 'celiski', ad: 'Çelişki / kontrol' }, { kod: 'plan', ad: 'Plan belgesi' }, { kod: 'diger', ad: 'Diğer' },
 ];
 export const NOT_DURUMLARI: Secenek[] = [
   { kod: 'fikir', ad: 'Fikir' }, { kod: 'gelisiyor', ad: 'Geliştiriliyor' }, { kod: 'kontrol', ad: 'Kontrol edilecek' },
@@ -255,8 +258,22 @@ const VARSAYILANLAR: Record<string, Sablon> = {
   dil: { alanlar: [], sorular: sorular('dil') },
   // Çalışma durumu (K27) karar durumundan ayrıdır: kesinleşmiş bir eser hâlâ ilk taslak olabilir. Evren tarihini etkilemez.
   eser: { alanlar: [{ kod: 'calisma', ad: 'Çalışma durumu', tur: 'secim', secenekler: ESER_CALISMA, ipucu: 'Yazım aşaması; karar durumundan ayrıdır' }], sorular: sorular('cekirdek', 'eser') },
-  bolum: { alanlar: [{ kod: 'bolum_turu', ad: 'Bölümün türü', tur: 'secim', secenekler: BOLUM_TURLERI, ipucu: 'Önsöz ve sonsöz kitapta numarasız çıkar' }], sorular: [] },
-  sahne: { alanlar: [{ kod: 'calisma', ad: 'Çalışma durumu', tur: 'secim', secenekler: SAHNE_CALISMA, ipucu: 'Aynı eserde sahnelerin farklı durumda olması olağandır' }], sorular: sorular('sahne_plani') },
+  bolum: {
+    alanlar: [
+      { kod: 'bolum_turu', ad: 'Bölümün türü', tur: 'secim', secenekler: BOLUM_TURLERI, ipucu: 'Önsöz ve sonsöz kitapta numarasız çıkar' },
+      { kod: 'amac', ad: 'Amacı', tur: 'metin', ipucu: 'Bu bölüm ne yapıyor? Mantar panoda kartın üstünde görünür' },
+      { kod: 'calisma', ad: 'Çalışma durumu', tur: 'secim', secenekler: SAHNE_CALISMA },
+    ],
+    sorular: [],
+  },
+  sahne: {
+    alanlar: [
+      { kod: 'calisma', ad: 'Çalışma durumu', tur: 'secim', secenekler: SAHNE_CALISMA, ipucu: 'Aynı eserde sahnelerin farklı durumda olması olağandır' },
+      { kod: 'amac', ad: 'Amacı', tur: 'metin', ipucu: 'Bu sahne ne işe yarıyor? Olay örgüsünde okuma sırasıyla listelenir' },
+      { kod: 'gerilim', ad: 'Gerilim', tur: 'secim', secenekler: GERILIM, ipucu: '0 sakin, 10 en gergin; olay örgüsünde kitap boyunca çizgi olur' },
+    ],
+    sorular: sorular('sahne_plani'),
+  },
   kurgu_hatti: { alanlar: [], sorular: sorular('hat') },
   seri: { alanlar: [], sorular: sorular('seri') },
   not: {

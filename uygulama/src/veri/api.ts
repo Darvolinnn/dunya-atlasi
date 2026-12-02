@@ -259,11 +259,20 @@ export interface SeriPlani {
 export interface OlayOrgusu {
   /** Masanın kapsamı: bir eser ya da bir seri (seride sütunlar bütün kitapların sahneleri). */
   kapsam: KisaKayit;
-  sutunlar: { kod: string; ad: string; sira: number; tarih: EvrenTarihi | null; eser: KisaKayit; ust: string; bolum: string | null; calisma: string | null; metinVar: boolean; donum: boolean; olaylar: KisaKayit[] }[];
+  sutunlar: { kod: string; ad: string; sira: number; tarih: EvrenTarihi | null; eser: KisaKayit; ust: string; bolum: string | null; calisma: string | null; metinVar: boolean; donum: boolean; olaylar: KisaKayit[];
+    /** Yazarın elle verdiği gerilim (0–10) ve sahnenin amacı (K46). */
+    gerilim: number | null; amac: string }[];
   /** Hücre: hatta bağlı değilse null; bağlıysa rolün adı (rolsüz bağ için boş). */
   hatlar: { hat: KisaKayit; hucreler: (string | null)[] }[];
   sorular: { iddia: { kod: string; soru: string }; hucreler: ('ipucu' | 'yaniltmaca' | 'destekler' | 'zayiflatir' | 'aciklama' | null)[]; acikKaliyor: boolean }[];
   karakterler: { kisi: KisaKayit; hucreler: boolean[]; sayi: number }[];
+}
+/** Mantar pano ve bölüm nabzı (K46). Kelime sayısı boşluklarla yaklaşıktır; bakış açısı `bakis` ilişkisidir. */
+export interface PanoSahnesi { kod: string; ad: string; sira: number; kelime: number; calisma: string | null; gerilim: number | null; amac: string; bakis: KisaKayit[] }
+export interface EserPanosu {
+  eser: { kod: string; ad: string };
+  dogrudan: PanoSahnesi[];
+  bolumler: { kod: string; ad: string; sira: number; bolumTuru: 'onsoz' | 'sonsoz' | null; amac: string; calisma: string | null; kelime: number; bakis: KisaKayit[]; sahneler: PanoSahnesi[] }[];
 }
 export interface KurguMontaji {
   /** `seride`: kapsam bir seri; `eser` o zaman serinin kaydıdır, `bolum` "Kitap · Bölüm" biçimindedir. */
@@ -1470,6 +1479,9 @@ export interface Istekler {
   /** Bölmeyi geri alır: yeni bölümün sahneleri eski bölümün sonuna döner, yeni bölüm çöp kutusuna gider. */
   bolumBolGeriAl(a: { evren: string; yeni: string; eski: string }): void;
   bolumTuruYap(a: { evren: string; bolum: string; tur: 'onsoz' | 'sonsoz' | null }): void;
+  planAlaniYaz(a: { evren: string; kod: string; alan: 'gerilim' | 'amac' | 'calisma'; deger: string | number | null }): void;
+  eserPanosu(a: { evren: string; eser: string }): EserPanosu;
+  planBelgesiOlustur(a: { evren: string; sablon: string; ad?: string }): { kod: string };
   durumlar(a: { evren: string; kod: string; an?: string | null }): { durumlar: DurumSatiri[]; an: EvrenTarihi | null };
   durumEkle(a: { evren: string; kod: string; durum: DurumGirdisi }): { kod: string };
   durumDegistir(a: { evren: string; kod: string; alan: DurumAlani; deger: unknown }): void;
