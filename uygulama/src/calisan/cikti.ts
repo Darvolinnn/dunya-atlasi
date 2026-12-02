@@ -133,7 +133,7 @@ export async function markdownDosyalari(e: EvrenVt, evrenAdi: string, medyaOku: 
 }
 
 // ---------- Eser: EPUB ve yazdırılabilir sayfa ----------
-interface Bolum { baslik: string; numara: string | null; govde: string; sahneler: { id: string; ad: string }[]; /** Bölümdeki notlar; numara kitap boyunca sürer (K46). */ notlar?: KitapNotu[] }
+interface Bolum { kod?: string; baslik: string; numara: string | null; govde: string; sahneler: { id: string; ad: string }[]; /** Bölümdeki notlar; numara kitap boyunca sürer (K46). */ notlar?: KitapNotu[] }
 interface KitapNotu { no: number; metin: string }
 
 /** Notların listesi: her notta numaradan metindeki yerine dönüş bağlantısı. `onek` dönüş adresinin dosyasıdır. */
@@ -181,13 +181,16 @@ function eserBolumleri(e: EvrenVt, eser: string, sahneBasliklari: boolean, secil
     // Önsöz ve sonsöz numarasızdır; sayım olağan bölümlerle sürer (K46).
     const numarali = !b.bolumTuru && g.bolumYaziyla;
     if (!b.bolumTuru) n++;
-    bolumler.push({ baslik: b.ad, numara: numarali ? `${siraSayisi(n)} Bölüm` : null, govde: h.govde, sahneler: h.liste, notlar: h.notlar });
+    bolumler.push({ kod: b.kod, baslik: b.ad, numara: numarali ? `${siraSayisi(n)} Bölüm` : null, govde: h.govde, sahneler: h.liste, notlar: h.notlar });
   }
   return { ad: y.eser.ad, bolumler, g };
 }
 
+/** Bölüm başı; başlığın yeri (K46) başlık kutusunun sınıfıyla verilir: ayrı sayfada başlık kendi sayfasında kalır. */
 const bolumBasi = (b: Bolum, g: KitapGorunumu) =>
-  `${b.numara ? `<p class="numara">${xmlKacis(b.numara)}</p>\n` : ''}<h2>${xmlKacis(b.baslik)}</h2>\n${g.sus ? `<p class="sus">${SUS}</p>\n` : ''}`;
+  `<div class="bolum-basi baslik-${g.baslikYeri}">${b.numara ? `<p class="numara">${xmlKacis(b.numara)}</p>\n` : ''}<h2>${xmlKacis(b.baslik)}</h2>\n${g.sus ? `<p class="sus">${SUS}</p>\n` : ''}</div>`;
+/** Bölümden önce tam sayfa görsel (K46). */
+const bolumGorseliHtml = (src: string | null) => (src ? `<div class="bolum-gorseli"><img src="${src}" alt=""/></div>\n` : '');
 
 /** Kitap sonu eki: başlık, satırlar ve (haritada) görsel. */
 const ekHtml = (k: KitapEki, gorsel: string | null) => `<h2>${xmlKacis(k.baslik)}</h2>
@@ -236,7 +239,7 @@ export function eserKitabi(e: EvrenVt, eser: string, sahneBasliklari: boolean, s
     const s = sahneler(b.sahneler);
     if (secili && !s.length) continue;
     if (!b.bolumTuru) n++;
-    bolumler.push({ baslik: b.ad, sahneler: s, ...(g.bolumYaziyla && !b.bolumTuru ? { numara: `${siraSayisi(n)} Bölüm` } : {}) });
+    bolumler.push({ kod: b.kod, baslik: b.ad, sahneler: s, ...(g.bolumYaziyla && !b.bolumTuru ? { numara: `${siraSayisi(n)} Bölüm` } : {}) });
   }
   if (!bolumler.some((b) => b.sahneler.length)) throw new Error(secili ? 'Seçtiğiniz sahnelerde metin yok.' : 'Eserde metni olan sahne yok.');
   return { ad: y.eser.ad, bolumler, gorunum: g, sahneKodlari: kodlar };
@@ -281,7 +284,11 @@ export function haritaGorseli(e: EvrenVt, harita: string): { ad: string; gorsel:
   return r && g ? { ad: r.ad as string, gorsel: g } : null;
 }
 
-const STIL = `a.not-no { font-size: 0.7em; vertical-align: super; line-height: 0; text-decoration: none; }
+const STIL = `div.baslik-asagi { margin-top: 30%; }
+div.baslik-ayri { margin-top: 40%; page-break-after: always; break-after: page; }
+div.bolum-gorseli { text-align: center; page-break-after: always; break-after: page; margin: 0; }
+div.bolum-gorseli img { max-width: 100%; max-height: 95vh; }
+a.not-no { font-size: 0.7em; vertical-align: super; line-height: 0; text-decoration: none; }
 section.dipnotlar { margin-top: 2em; border-top: 1px solid #999; padding-top: 0.5em; font-size: 0.85em; }
 aside.not p { text-indent: 0; text-align: left; margin: 0.3em 0; }
 body { font-family: Georgia, "Times New Roman", serif; line-height: 1.55; margin: 0 5%; }
@@ -314,13 +321,17 @@ ${govde}
 </html>
 `;
 
-export interface KitapEkVerisi { kapak: KitapGorseli | null; ekler: KitapEki[] }
+export interface KitapEkVerisi { kapak: KitapGorseli | null; ekler: KitapEki[]; /** Bölüm kodu → bölümden önceki tam sayfa görsel (K46). */ bolumGorselleri?: Map<string, KitapGorseli> }
 const UZ = (g: KitapGorseli) => (g.tur === 'image/png' ? 'png' : 'jpg');
 
 export function epubDosyalari(e: EvrenVt, eser: string, sahneBasliklari: boolean, zaman = new Date(), secili?: ReadonlySet<string>, ek: KitapEkVerisi = { kapak: null, ekler: [] }): { ad: string; dosyalar: ZipDosyasi[] } {
   const { ad, bolumler, g } = eserBolumleri(e, eser, sahneBasliklari, secili);
   if (!bolumler.length) throw new Error(secili ? 'Seçtiğiniz sahnelerde metin yok.' : 'Eserde metni olan sahne yok.');
-  const sayfalar = bolumler.map((b, i) => ({ dosya: `bolum-${String(i + 1).padStart(3, '0')}.xhtml`, ...b }));
+  const sayfalar = bolumler.map((b, i) => {
+    const gorsel = b.kod ? ek.bolumGorselleri?.get(b.kod) ?? null : null;
+    const no = String(i + 1).padStart(3, '0');
+    return { dosya: `bolum-${no}.xhtml`, ...b, gorsel, gorselDosyasi: gorsel ? `bolum-${no}.${UZ(gorsel)}` : null };
+  });
   // Son not kipinde notlar kitabın sonunda ayrı sayfadadır; metindeki numaralar oraya gider.
   const sonNot = g.notlar === 'sonnot' && sayfalar.some((s) => s.notlar?.length);
   if (sonNot) for (const s of sayfalar) s.govde = s.govde.replace(/href="#dn(\d+)"/g, 'href="notlar.xhtml#dn$1"');
@@ -340,7 +351,7 @@ export function epubDosyalari(e: EvrenVt, eser: string, sahneBasliklari: boolean
     <item id="nav" href="icindekiler.xhtml" media-type="application/xhtml+xml" properties="nav"/>
     <item id="stil" href="stil.css" media-type="text/css"/>
     <item id="kapak" href="kapak.xhtml" media-type="application/xhtml+xml"/>
-${kapakDosyasi ? `    <item id="kapak-gorseli" href="${kapakDosyasi}" media-type="${ek.kapak!.tur}" properties="cover-image"/>\n` : ''}${sayfalar.map((s, i) => `    <item id="b${i + 1}" href="${s.dosya}" media-type="application/xhtml+xml"/>`).join('\n')}
+${kapakDosyasi ? `    <item id="kapak-gorseli" href="${kapakDosyasi}" media-type="${ek.kapak!.tur}" properties="cover-image"/>\n` : ''}${sayfalar.map((s, i) => `    <item id="b${i + 1}" href="${s.dosya}" media-type="application/xhtml+xml"/>${s.gorselDosyasi ? `\n    <item id="bg${i + 1}" href="${s.gorselDosyasi}" media-type="${s.gorsel!.tur}"/>` : ''}`).join('\n')}
 ${sonNot ? '    <item id="notlar" href="notlar.xhtml" media-type="application/xhtml+xml"/>\n' : ''}${ekSayfalari.map((x, i) => `    <item id="e${i + 1}" href="${x.dosya}" media-type="application/xhtml+xml"/>${x.gorsel ? `\n    <item id="eg${i + 1}" href="${x.gorsel}" media-type="${x.k.gorsel!.tur}"/>` : ''}`).join('\n')}
   </manifest>
   <spine>
@@ -371,7 +382,8 @@ ${sonNot ? '<li><a href="notlar.xhtml">Notlar</a></li>\n' : ''}${ekSayfalari.map
     { ad: 'OEBPS/stil.css', veri: yazi(STIL) },
     { ad: 'OEBPS/kapak.xhtml', veri: yazi(xhtmlSayfa(ad, kapakGovde)) },
     ...(kapakDosyasi ? [{ ad: `OEBPS/${kapakDosyasi}`, veri: ek.kapak!.veri, sikistirma: false }] : []),
-    ...sayfalar.map((s) => ({ ad: `OEBPS/${s.dosya}`, veri: yazi(xhtmlSayfa(s.baslik, `<section epub:type="chapter">${bolumBasi(s, g)}${s.govde}${bolumNotlari(s, g)}</section>`)) })),
+    ...sayfalar.flatMap((s) => s.gorselDosyasi ? [{ ad: `OEBPS/${s.gorselDosyasi}`, veri: s.gorsel!.veri, sikistirma: false }] : []),
+    ...sayfalar.map((s) => ({ ad: `OEBPS/${s.dosya}`, veri: yazi(xhtmlSayfa(s.baslik, `${bolumGorseliHtml(s.gorselDosyasi)}<section epub:type="chapter">${bolumBasi(s, g)}${s.govde}${bolumNotlari(s, g)}</section>`)) })),
     ...(sonNot ? [{ ad: 'OEBPS/notlar.xhtml', veri: yazi(xhtmlSayfa('Notlar', sonNotlarHtml(sayfalar))) }] : []),
     ...ekSayfalari.flatMap((x) => [
       { ad: `OEBPS/${x.dosya}`, veri: yazi(xhtmlSayfa(x.k.baslik, `<section epub:type="backmatter">${ekHtml(x.k, x.gorsel)}</section>`)) },
@@ -401,7 +413,7 @@ ol.icindekiler { list-style: none; padding: 0; } ol.icindekiler ol { list-style:
 ${ek.kapak ? `<div class="kapak-gorseli"><img src="${veriAdresi(ek.kapak)}" alt=""></div>` : ''}
 <div class="kapak"><h1>${xmlKacis(ad)}</h1></div>
 ${icindekiler}
-${bolumler.map((b) => `<section class="bolum">${bolumBasi(b, g)}${b.govde}${bolumNotlari(b, g)}</section>`).join('\n')}
+${bolumler.map((b) => { const gr = b.kod ? ek.bolumGorselleri?.get(b.kod) : null; return `${gr ? `<section class="bolum">${bolumGorseliHtml(veriAdresi(gr))}</section>` : ''}<section class="bolum">${bolumBasi(b, g)}${b.govde}${bolumNotlari(b, g)}</section>`; }).join('\n')}
 ${g.notlar === 'sonnot' && bolumler.some((b) => b.notlar?.length) ? `<section class="bolum">${sonNotlarHtml(bolumler)}</section>` : ''}
 ${ek.ekler.map((k) => `<section class="bolum">${ekHtml(k, k.gorsel ? veriAdresi(k.gorsel) : null)}</section>`).join('\n')}
 </body></html>`;

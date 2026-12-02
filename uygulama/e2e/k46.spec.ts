@@ -123,3 +123,34 @@ test('dipnot ekleme, düzenleme, kaldırma', async ({ page: p }) => {
   await p.waitForTimeout(300);
   await resim(p, '8-notlarin-yeri');
 });
+
+test('bölüm başlığının yeri ve bölümden önce görsel', async ({ page: p }) => {
+  await p.setViewportSize({ width: 1280, height: 800 });
+  await sahneAc(p, 'Liman');
+  await p.locator('.yaz-ust').getByRole('link', { name: 'Kuzey Yolu' }).click();
+  await p.getByLabel('Yeni bölümün adı').fill('Tuzlu Koy');
+  await p.getByRole('button', { name: 'Bölüm ekle' }).click();
+  const bolum = p.locator('.yapi-bolum', { hasText: 'Tuzlu Koy' });
+  await bolum.getByPlaceholder('Yeni sahnenin adı').fill('Rıhtım');
+  await bolum.getByRole('button', { name: 'Sahne ekle' }).click();
+  await bolum.getByRole('link', { name: 'Rıhtım' }).click();
+  await p.getByRole('link', { name: 'Yazma ekranında aç' }).click();
+  await editor(p).click();
+  await p.keyboard.type('Gemi sabaha karşı limana yanaştı; rıhtımda kimse yoktu.');
+  await expect(p.locator('.kayit-durumu-yazi.kayitli')).toBeVisible({ timeout: 10000 });
+  const evren = /#\/e\/([^/]+)/.exec(p.url())![1];
+  await p.goto(`/#/e/${evren}/yedek`);
+  const kg = p.locator('.kitap-gorunumu');
+  await expect(kg).toContainText('Bölüm başlığının yeri');
+  await kg.getByRole('button', { name: /üçte biri aşağıda/ }).click();
+  await expect(kg.locator('.kitap-sayfa')).toHaveClass(/baslik-asagi/);
+  const satir = kg.locator('.bolum-gorsel-satiri', { hasText: 'Tuzlu Koy' });
+  await expect(satir).toBeVisible();
+  // Dosyadan: gizli dosya seçicisine küçük bir görsel verilir (uydurma, tek renk).
+  const [secici] = await Promise.all([p.waitForEvent('filechooser'), satir.getByRole('button', { name: 'Dosyadan' }).click()]);
+  await secici.setFiles({ name: 'koy.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAB4AAAAtCAIAAAA2vEz2AAAAMElEQVR4nO3MMQEAMAgAoLlwJjGJyc3g4QcBiKx+N/7Rq1ar1Wq1Wq1Wq9VqtXpnAJ1NAYab1X6iAAAAAElFTkSuQmCC', 'base64') });
+  await expect(satir.getByRole('button', { name: 'Kaldır' })).toBeVisible();
+  await kg.getByText('Bölüm başlığının yeri').scrollIntoViewIfNeeded();
+  await p.waitForTimeout(400);
+  await resim(p, '10-bolum-acilisi');
+});

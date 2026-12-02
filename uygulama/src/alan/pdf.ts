@@ -125,6 +125,8 @@ async function olustur(k: Kitap, yt: YaziTipleri, zaman: Date, yedekGecisi: { ku
 
   let sayfa!: PDFPage, y = 0;
   const numarali: PDFPage[] = [];
+  /** Sayılır ama numarası yazılmaz (tam sayfa görsel). */
+  const numarasiz = new Set<PDFPage>();
   const icindekiler: { metin: string; girinti: number; sayfa: number }[] = [];
   // Notlar (K46): numara kitap boyunca sürer. Dipnot kipinde not, numarasının bulunduğu sayfanın altına yazılır;
   // son not kipinde kitabın sonunda "Notlar" bölümünde, bölüm adlarıyla toplanır.
@@ -188,9 +190,10 @@ async function olustur(k: Kitap, yt: YaziTipleri, zaman: Date, yedekGecisi: { ku
     else if (g.ayrac !== 'bos') ortala(sayfa, AYRAC_METNI[g.ayrac], duz, BOY, y, GEN - 2 * YAN);
     y -= SATIR * 0.5;
   };
-  const basliKoy = (baslik: string, numara?: string) => {
+  // Bölüm başlığının yeri (K46): üstte (olağan), aşağıda (sayfanın üçte biri) ya da kendi sayfasında ortada.
+  const basliKoy = (baslik: string, numara?: string, yer: 'ust' | 'asagi' | 'ayri' = 'ust') => {
     yeniSayfa();
-    y -= numara ? 24 * MM : 30 * MM;
+    y -= yer === 'asagi' ? (YUK - UST - ALT) / 3 : yer === 'ayri' ? (YUK - UST - ALT) * 0.38 : numara ? 24 * MM : 30 * MM;
     if (numara) { y -= 9 * 1.4; ortala(sayfa, aralikli(numara.toLocaleUpperCase('tr-TR')), duz, 8.5, y, GEN - 2 * YAN); y -= 3 * MM; }
     for (const satir of satirlaraBol(kelimeler([{ metin: baslik }], yaziTipi, 16), GEN - 2 * YAN, 0)) {
       y -= 16 * 1.4;
@@ -200,9 +203,12 @@ async function olustur(k: Kitap, yt: YaziTipleri, zaman: Date, yedekGecisi: { ku
 
   for (const b of k.bolumler) {
     bolumAdi = b.numara ? `${b.numara}: ${b.baslik}` : b.baslik;
-    basliKoy(b.baslik, b.numara);
+    // Bölümden önce tam sayfa görsel (K46): sayfanın kenar boşlukları içinde, oranı korunarak ortada.
+    if (b.gorsel) { const r = await resim(b.gorsel).catch(() => null); if (r) { yeniSayfa(); resimCiz(sayfa, r, YAN, ALT, GEN - 2 * YAN, YUK - UST - ALT); numarasiz.add(sayfa); } }
+    basliKoy(b.baslik, b.numara, g.baslikYeri);
     icindekiler.push({ metin: b.numara ? `${b.numara}: ${b.baslik}` : b.baslik, girinti: 0, sayfa: numarali.length });
     if (g.sus) { y -= 9 * MM; susCiz(y); y -= 6 * MM; } else y -= 12 * MM;
+    if (g.baslikYeri === 'ayri') yeniSayfa();
     let ilk = true, bolumunIlki = true;
     b.sahneler.forEach((s, i) => {
       if (i > 0) { ayrac(); ilk = true; }
@@ -281,7 +287,7 @@ async function olustur(k: Kitap, yt: YaziTipleri, zaman: Date, yedekGecisi: { ku
       }
     }
   }
-  numarali.forEach((s, i) => ortala(s, String(i + 1), duz, 9, ALT / 2, GEN));
+  numarali.forEach((s, i) => { if (!numarasiz.has(s)) ortala(s, String(i + 1), duz, 9, ALT / 2, GEN); });
   return yedekGecisi && !yedekGecisi.gom ? null : pdf.save();
 }
 

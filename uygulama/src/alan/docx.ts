@@ -83,10 +83,15 @@ function belge(k: Kitap, gorselNo: Map<KitapGorseli, number>, n: Notlar): string
   }
   const ayrac = g.ayrac === 'bos' ? '<w:p><w:pPr><w:pStyle w:val="Ayrac"/></w:pPr></w:p>'
     : g.ayrac === 'sus' ? `<w:p><w:pPr><w:pStyle w:val="Ayrac"/></w:pPr>${SUS_RUN}</w:p>` : duz('Ayrac', AYRAC_METNI[g.ayrac].replace(/ {3}/g, ' '));
+  // Bölüm başlığının yeri (K46): üstten boşluk; "ayrı sayfa"da başlıktan sonra sayfa sonu.
+  const ustBosluk = g.baslikYeri === 'asagi' ? 4200 : g.baslikYeri === 'ayri' ? 5200 : null;
   for (const b of k.bolumler) {
-    if (b.numara) out.push(duz('BolumNumarasi', b.numara), `<w:p><w:pPr><w:pStyle w:val="Heading1"/><w:pageBreakBefore w:val="0"/><w:spacing w:before="120"/></w:pPr>${parcaXml({ metin: b.baslik })}</w:p>`);
-    else out.push(duz('Heading1', b.baslik));
+    if (b.gorsel && gorselNo.has(b.gorsel)) out.push(`<w:p><w:pPr><w:pageBreakBefore/><w:ind w:firstLine="0"/><w:jc w:val="center"/></w:pPr>${gorselXml(gorselNo.get(b.gorsel)!, b.gorsel, 16, 24)}</w:p>`);
+    const bosluk = (once: number) => `<w:spacing w:before="${ustBosluk ?? once}"/>`;
+    if (b.numara) out.push(`<w:p><w:pPr><w:pStyle w:val="BolumNumarasi"/>${ustBosluk ? bosluk(1000) : ''}</w:pPr>${parcaXml({ metin: b.numara })}</w:p>`, `<w:p><w:pPr><w:pStyle w:val="Heading1"/><w:pageBreakBefore w:val="0"/><w:spacing w:before="120"/></w:pPr>${parcaXml({ metin: b.baslik })}</w:p>`);
+    else out.push(`<w:p><w:pPr><w:pStyle w:val="Heading1"/>${ustBosluk ? bosluk(1200) : ''}</w:pPr>${parcaXml({ metin: b.baslik })}</w:p>`);
     if (g.sus) out.push(`<w:p><w:pPr><w:pStyle w:val="Ayrac"/></w:pPr>${SUS_RUN}</w:p>`);
+    if (g.baslikYeri === 'ayri') out.push(SAYFA_SONU);
     let ilk = true, bolumunIlki = true;
     b.sahneler.forEach((s, i) => {
       if (i > 0) { out.push(ayrac); ilk = true; }
@@ -142,7 +147,7 @@ const ALT = `${XML}<w:ftr ${W}><w:p><w:pPr><w:pStyle w:val="Footer"/></w:pPr><w:
 /** Eserin .docx dosyasını oluşturan dosyalar (ZIP'lenmeye hazır). */
 export function docxDosyalari(k: Kitap, zaman = new Date()): ZipDosyasi[] {
   const tarih = zaman.toISOString().replace(/\.\d+Z$/, 'Z');
-  const gorseller = [k.kapak, ...(k.ekler ?? []).map((x) => x.gorsel)].filter((x): x is KitapGorseli => !!x);
+  const gorseller = [k.kapak, ...k.bolumler.map((b) => b.gorsel), ...(k.ekler ?? []).map((x) => x.gorsel)].filter((x): x is KitapGorseli => !!x);
   const gorselNo = new Map(gorseller.map((x, i) => [x, i + 1]));
   const uz = (x: KitapGorseli) => (x.tur === 'image/png' ? 'png' : 'jpeg');
   const notlar: Notlar = { tur: k.gorunum?.notlar === 'sonnot' ? 'endnote' : 'footnote', liste: [] };
