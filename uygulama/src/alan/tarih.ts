@@ -21,7 +21,15 @@ export interface Takvim {
   /** Ay tanımlı değilse yılın gün sayısı; aylar varsa ayların toplamıdır. */
   yilGun: number;
   aylar?: Ay[]; gunBolumleri?: string[]; mevsimler?: Mevsim[]; caglar?: Cag[];
+  /** Artık yıl kuralı (K46); yalnız aylar tanımlıysa. */
+  artik?: ArtikKurali;
 }
+/**
+ * Artık yıl kuralı (K46): `her` iç içe bölenlerdir (her biri öncekinin katı): 4 yılda bir `ay`ına bir gün eklenir,
+ * 100 yılda bir eklenmez, 400 yılda bir yine eklenir. Yılı bölen en büyük sayı karar verir. Yıl 0 bütün bölenlere
+ * bölünür. `ay` sıfırdan sayılır.
+ */
+export interface ArtikKurali { ay: number; her: number[] }
 
 /** Ana takvimin yanındaki takvim (bir kültürün, kurumun ya da boyutun takvimi). */
 export interface ParalelTakvim extends Takvim {
@@ -85,13 +93,41 @@ export interface EvrenTarihi {
 /** Yaklaşık tarihin payı yazılmamışsa bu kadar yıl sayılır ve ekranda söylenir. */
 export const VARSAYILAN_PAY = 10;
 
+/** Artık olmayan bir yılın gün sayısı. */
 export const yilGunu = (t: Takvim) => (t.aylar?.length ? t.aylar.reduce((a, x) => a + x.gun, 0) : t.yilGun);
-export const yilParcasi = (t: Takvim) => yilGunu(t) * GUN_PARCA;
+const artikli = (t: Takvim) => !!(t.artik?.her.length && t.aylar?.length);
+/** Yıl artık mı (K46): yılı bölen en büyük kural sayısı; çift sıradakiler ekler, tek sıradakiler eklemez. */
+export function artikMi(t: Takvim, y: number): boolean {
+  if (!artikli(t)) return false;
+  let d = false;
+  t.artik!.her.forEach((h, i) => { if (((y % h) + h) % h === 0) d = i % 2 === 0; });
+  return d;
+}
+/** [0, y) aralığındaki artık yıl sayısı (y eksiyse [y, 0) aralığındakilerin eksi sayısı). */
+function artikSayisi(t: Takvim, y: number): number {
+  if (!artikli(t)) return 0;
+  return t.artik!.her.reduce((n, h, i) => n + (i % 2 === 0 ? 1 : -1) * (Math.floor((y - 1) / h) + 1), 0);
+}
+/** Yılın ilk gününün eksendeki gün sırası. */
+export const yilBasGunu = (t: Takvim, y: number) => y * yilGunu(t) + artikSayisi(t, y);
+/** Yılın eksendeki ilk parçası. */
+export const yilBasi = (t: Takvim, y: number) => yilBasGunu(t, y) * GUN_PARCA;
+/** O yılın gün sayısı (artık yılda bir gün fazla). */
+export const yilinGunu = (t: Takvim, y: number) => yilGunu(t) + (artikMi(t, y) ? 1 : 0);
+/** O yılın ayları; artık yılda kuralın ayı bir gün uzundur. */
+export function aylarYili(t: Takvim, y: number): Ay[] {
+  const l = t.aylar ?? [];
+  if (!artikMi(t, y)) return l;
+  return l.map((a, i) => (i === t.artik!.ay ? { ...a, gun: a.gun + 1 } : a));
+}
+/** Ortalama yıl uzunluğu (parça); süre hesapları ("80 yıl sonra", yaş) için. Artık kural yoksa yılın tam uzunluğu. */
+export const yilParcasi = (t: Takvim) =>
+  (yilGunu(t) + (artikli(t) ? t.artik!.her.reduce((n, h, i) => n + (i % 2 === 0 ? 1 : -1) / h, 0) : 0)) * GUN_PARCA;
 
 const SAYI = String.raw`(-?\d{1,7})`;
-const yilBas = (y: number, t: Takvim) => y * yilParcasi(t);
-const yilSon = (y: number, t: Takvim) => (y + 1) * yilParcasi(t) - 1;
-const ayBasGun = (t: Takvim, ay: number) => t.aylar!.slice(0, ay).reduce((a, x) => a + x.gun, 0);
+const yilBas = (y: number, t: Takvim) => yilBasi(t, y);
+const yilSon = (y: number, t: Takvim) => yilBasi(t, y + 1) - 1;
+const ayBasGun = (t: Takvim, ay: number, y = 1) => aylarYili(t, y).slice(0, ay).reduce((a, x) => a + x.gun, 0);
 const kacis = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** Ad + Türkçe ek ("Hasat'ın", "Hasatta"). Kesme işareti katlamadan önce silinir. */
@@ -138,10 +174,9 @@ function takvimliCoz(ham: string, t: Takvim, yd: (n: number) => number): { enErk
   if (kalan.length) return 'sembolik';
   yil = yd(yil);
 
-  const yp = yilParcasi(t);
   if (ay) {
-    const a = t.aylar![ay.i];
-    const ayBas = yil * yp + ayBasGun(t, ay.i) * GUN_PARCA;
+    const a = aylarYili(t, yil)[ay.i];
+    const ayBas = yilBasi(t, yil) + ayBasGun(t, ay.i, yil) * GUN_PARCA;
     if (gun === null) return bolum ? 'sembolik' : { enErken: ayBas, enGec: ayBas + a.gun * GUN_PARCA - 1, hassasiyet: 'ay' };
     if (gun < 1 || gun > a.gun) return 'sembolik';
     const gunBas = ayBas + (gun - 1) * GUN_PARCA;
@@ -151,9 +186,9 @@ function takvimliCoz(ham: string, t: Takvim, yd: (n: number) => number): { enErk
   }
   if (mevsim && !bolum && gun === null) {
     const x = t.mevsimler![mevsim.i];
-    const bas = yil * yp + ayBasGun(t, x.ilkAy) * GUN_PARCA;
+    const bas = yilBasi(t, yil) + ayBasGun(t, x.ilkAy, yil) * GUN_PARCA;
     const sonYil = x.ilkAy > x.sonAy ? yil + 1 : yil;
-    const son = sonYil * yp + (ayBasGun(t, x.sonAy) + t.aylar![x.sonAy].gun) * GUN_PARCA - 1;
+    const son = yilBasi(t, sonYil) + (ayBasGun(t, x.sonAy, sonYil) + aylarYili(t, sonYil)[x.sonAy].gun) * GUN_PARCA - 1;
     return { enErken: bas, enGec: son, hassasiyet: 'mevsim' };
   }
   // Gün bölümü ya da gün, ay olmadan yerleştirilemez.
@@ -196,8 +231,8 @@ export function gunIfadesi(t: Takvim, yil: number, ay: number, gun: number): str
 
 /** Bir ayın eksendeki ilk ve son parçası. */
 export function ayAraligi(t: Takvim, yil: number, ay: number): [number, number] {
-  const bas = yil * yilParcasi(t) + ayBasGun(t, ay) * GUN_PARCA;
-  return [bas, bas + (t.aylar?.[ay]?.gun ?? 0) * GUN_PARCA - 1];
+  const bas = yilBasi(t, yil) + ayBasGun(t, ay, yil) * GUN_PARCA;
+  return [bas, bas + (aylarYili(t, yil)[ay]?.gun ?? 0) * GUN_PARCA - 1];
 }
 
 /** Yazarın ifadesini çözer. Çözülemeyen ifade kaybolmaz: sembolik kalır (eksen yok). */
@@ -283,7 +318,7 @@ export function takvimKaymasi(p: ParalelTakvim, ana: Takvim): [number, number] |
   if (!p.cap) return null;
   const c = tekCoz(p.cap.ana, ana);
   if (!c?.eksen || c.eksen.enErken === null || c.eksen.enGec === null) return null;
-  const bas = p.cap.yil * yilParcasi(p);
+  const bas = yilBasi(p, p.cap.yil);
   return [c.eksen.enErken - bas, gunBasi(c.eksen.enGec) - bas];
 }
 const gunBasi = (x: number) => Math.floor(x / GUN_PARCA) * GUN_PARCA;
@@ -327,7 +362,7 @@ function akisCoz(ham: string, kalan: string, a: Akis, ana: Takvim): EvrenTarihi 
   const m = kalan.match(/^(\d{1,7})\s*\.?\s*(gün|yıl)\p{L}*$/u);
   const n = m ? Number(m[1]) : 0;
   if (!m || n < 1) return { ...temel, bicim: 'sembolik', hassasiyet: null, eksen: null, yerel: null };
-  const birim = m[2] === 'yıl' ? yilParcasi(ana) : GUN_PARCA;
+  const birim = m[2] === 'yıl' ? Math.round(yilParcasi(ana)) : GUN_PARCA;
   const l1 = (n - 1) * birim, l2 = n * birim - 1;
   return { ...temel, bicim: 'kesin', hassasiyet: m[2] === 'yıl' ? 'yil' : 'gun', yerel: { enErken: l1, enGec: l2 }, eksen: akisEksene(a, ana, l1, l2) };
 }
@@ -378,7 +413,7 @@ export const farkGecerli = (f: unknown): f is Fark => {
 export function farkParcasi(f: Fark, ana: Takvim): [number, number] | null {
   if (f.en === null || f.cok === null) return null;
   const u = f.birim === 'yil' ? yilParcasi(ana) : GUN_PARCA;
-  return [f.en * u, f.cok * u];
+  return [Math.round(f.en * u), Math.round(f.cok * u)];
 }
 /** Dayanağın eksenine fark uygulanır: X ∈ [a, b] iken X'ten d sonra [a+d1, b+d2]; miktarsız "sonra" (a, ∞). */
 export function kaydir(e: { enErken: number | null; enGec: number | null } | null, f: Fark, ana: Takvim): { enErken: number | null; enGec: number | null } | null {
@@ -420,15 +455,24 @@ export function gunFarki(a: EvrenTarihi | null, b: EvrenTarihi | null): { enAz: 
 }
 
 /** Eksendeki bir noktanın yılı (ana takvimde). */
-export const eksenYili = (n: number, t: TakvimYa = VARSAYILAN_TAKVIM) => Math.floor(n / yilParcasi(anaTakvim(t)));
+export function eksenYili(n: number, x: TakvimYa = VARSAYILAN_TAKVIM): number {
+  const t = anaTakvim(x);
+  if (!artikli(t)) return Math.floor(n / (yilGunu(t) * GUN_PARCA));
+  const d = Math.floor(n / GUN_PARCA);
+  let y = Math.floor(d / (yilParcasi(t) / GUN_PARCA));
+  while (yilBasGunu(t, y) > d) y--;
+  while (yilBasGunu(t, y + 1) <= d) y++;
+  return y;
+}
 
 /** Eksendeki noktanın takvimdeki yeri (ay ve gün; aylar tanımlıysa). */
 export function eksenYeri(n: number, t: Takvim) {
   const yil = eksenYili(n, t);
-  const yildaParca = n - yil * yilParcasi(t);
+  const yildaParca = n - yilBasi(t, yil);
   const gun = Math.floor(yildaParca / GUN_PARCA);
+  const aylar = aylarYili(t, yil);
   let ay = 0, kalan = gun;
-  while (t.aylar?.length && ay < t.aylar.length - 1 && kalan >= t.aylar[ay].gun) { kalan -= t.aylar[ay].gun; ay++; }
+  while (aylar.length && ay < aylar.length - 1 && kalan >= aylar[ay].gun) { kalan -= aylar[ay].gun; ay++; }
   const n2 = t.gunBolumleri?.length ?? 0;
   const bolum = n2 ? Math.min(n2 - 1, Math.floor(((yildaParca % GUN_PARCA) * n2) / GUN_PARCA)) : 0;
   return { yil, ay, gun: kalan + 1, bolum };
@@ -482,7 +526,7 @@ export function paralelYazilar(t: EvrenTarihi, z: ZamanSeti): { takvim: string; 
     if (!kay || tk.kod === t.takvim) continue;
     const l1 = a - kay[1], l2 = b - kay[0];
     const tekGun = Math.floor(l1 / GUN_PARCA) === Math.floor(l2 / GUN_PARCA);
-    const y1 = Math.floor(l1 / yilParcasi(tk)), y2 = Math.floor(l2 / yilParcasi(tk));
+    const y1 = eksenYili(l1, tk), y2 = eksenYili(l2, tk);
     const yazi = tekGun && tk.aylar?.length && t.hassasiyet !== 'yil' ? tekAciklama({ ...t, bicim: 'kesin', hassasiyet: 'gun', eksen: { enErken: l1, enGec: l2 } }, tk)
       : y1 === y2 ? yilYazisi(y1, tk) : `${yilYazisi(y1, tk)} ile ${yilYazisi(y2, tk)} arası`;
     sonuc.push({ takvim: tk === z.ana ? 'Ana takvim' : tk.ad, yazi });
@@ -548,6 +592,11 @@ export function takvimGecerli(t: unknown): t is Takvim {
   if (bolumler.some((b) => !metinMi(b, 40) || /\d/.test(b))) return false;
   if (mevsimler.length && !aylar.length) return false;
   if (mevsimler.some((m) => !metinMi(m?.ad, 40) || /\d/.test(m.ad) || !tamsayi(m.ilkAy, 0, aylar.length - 1) || !tamsayi(m.sonAy, 0, aylar.length - 1))) return false;
+  if (x.artik !== undefined) {
+    const a = x.artik;
+    if (!a || typeof a !== 'object' || !aylar.length || !tamsayi(a.ay, 0, aylar.length - 1) || !Array.isArray(a.her) || a.her.length < 1 || a.her.length > 4) return false;
+    if (a.her.some((h, i) => !tamsayi(h, 2, 100000) || (i > 0 && (h <= a.her[i - 1] || h % a.her[i - 1] !== 0)))) return false;
+  }
   const caglar = x.caglar ?? [];
   if (!Array.isArray(caglar) || caglar.length > 20) return false;
   if (caglar.some((c) => !metinMi(c?.ad, 40) || /\d/.test(c.ad) || !Number.isInteger(c.baslangic) || Math.abs(c.baslangic) > 1e7 || (c.ters !== undefined && typeof c.ters !== 'boolean'))) return false;

@@ -5,7 +5,7 @@ import { sayiGirdisi } from '../alan/nicelik';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Istemci } from '../veri/istemci';
 import type { CizelgeOgesi, KisaKayit, TakvimEtkisi, YasamSeridi } from '../veri/api';
-import { anaTakvim, cagYili, eksenYili, paralelYazilar, takvimGecerli, takvimKaymasi, tarihAciklamasi, tarihCoz, VARSAYILAN_TAKVIM, yilGunu, yilParcasi, yilYazisi,
+import { anaTakvim, cagYili, eksenYili, paralelYazilar, takvimGecerli, takvimKaymasi, tarihAciklamasi, tarihCoz, VARSAYILAN_TAKVIM, yilBasi, yilGunu, yilParcasi, yilYazisi,
   type Akis, type ParalelTakvim, type Takvim, type TakvimYa, type ZamanSeti } from '../alan/tarih';
 import { turBul } from '../alan/turler';
 import { kirikEksen, satirlaraDagit, yilAdimi } from '../alan/cizelge-eksen';
@@ -110,16 +110,17 @@ const oranYazisi = (o: Akis['oranlar'][number]) => `${o.bas ? `${o.bas} tarihind
 // ---------- Takvim düzenleyici (ana ya da paralel) ----------
 type Taslak = Takvim & { cap?: { yil: number; ana: string } | null; bagli?: string | null };
 const kopya = (t: Taslak): Taslak => ({ ...t, aylar: [...(t.aylar ?? [])].map((a) => ({ ...a })), gunBolumleri: [...(t.gunBolumleri ?? [])],
-  mevsimler: [...(t.mevsimler ?? [])].map((m) => ({ ...m })), caglar: [...(t.caglar ?? [])].map((c) => ({ ...c })), ...(t.cap !== undefined ? { cap: t.cap ? { ...t.cap } : null } : {}) });
+  mevsimler: [...(t.mevsimler ?? [])].map((m) => ({ ...m })), caglar: [...(t.caglar ?? [])].map((c) => ({ ...c })), ...(t.artik ? { artik: { ay: t.artik.ay, her: [...t.artik.her] } } : {}), ...(t.cap !== undefined ? { cap: t.cap ? { ...t.cap } : null } : {}) });
 const ozelMi = (t: Takvim) => t.kod !== VARSAYILAN_TAKVIM.kod;
 /** Karşılaştırma için takvimin içeriği (sürüm ve kod hariç). */
-const ozet = (t: Taslak) => JSON.stringify([t.ad, t.aylar?.length ? 0 : t.yilGun, t.aylar ?? [], t.gunBolumleri ?? [], t.aylar?.length ? t.mevsimler ?? [] : [], t.caglar ?? [], t.cap ?? null, t.bagli ?? null]);
+const ozet = (t: Taslak) => JSON.stringify([t.ad, t.aylar?.length ? 0 : t.yilGun, t.aylar ?? [], t.gunBolumleri ?? [], t.aylar?.length ? t.mevsimler ?? [] : [], t.caglar ?? [], t.cap ?? null, t.bagli ?? null, t.aylar?.length ? t.artik ?? null : null]);
 
 function TakvimDuzenleyici({ istemci, evren, z, takvim, paralel, yeni = false, kapat }: {
   istemci: Istemci; evren: string; z: ZamanSeti; takvim: Taslak; paralel: boolean; yeni?: boolean; kapat?: () => void;
 }) {
   const [taslak, setTaslak] = useState<Taslak>(kopya(takvim));
   const [bolumYazi, setBolumYazi] = useState((takvim.gunBolumleri ?? []).join(', '));
+  const [artikYazi, setArtikYazi] = useState((takvim.artik?.her ?? [4, 100, 400]).join(', '));
   const [etki, setEtki] = useState<{ hedef: Taslak | null; e: TakvimEtkisi } | null>(null);
   const [hata, setHata] = useState<string | null>(null);
   const [kaydedildi, setKaydedildi] = useState(false);
@@ -130,7 +131,7 @@ function TakvimDuzenleyici({ istemci, evren, z, takvim, paralel, yeni = false, k
   // Takvim başka yerden değişirse (başka cihaz) taslak yenilenir.
   useEffect(() => {
     const k = `${takvim.kod}:${takvim.surum}`;
-    if (k !== anahtar) { setAnahtar(k); setTaslak(kopya(takvim)); setBolumYazi((takvim.gunBolumleri ?? []).join(', ')); setEtki(null); }
+    if (k !== anahtar) { setAnahtar(k); setTaslak(kopya(takvim)); setBolumYazi((takvim.gunBolumleri ?? []).join(', ')); setArtikYazi((takvim.artik?.her ?? [4, 100, 400]).join(', ')); setEtki(null); }
   }, [takvim]);
   useEffect(() => {
     if (paralel && takvim.bagli) istemci.iste('kayit', { evren, kod: takvim.bagli }).then((k) => setBagli({ kod: k.kod, ad: k.ad }), () => {});
@@ -143,6 +144,8 @@ function TakvimDuzenleyici({ istemci, evren, z, takvim, paralel, yeni = false, k
     caglar: taslak.caglar!.map((c) => ({ ad: c.ad.trim(), baslangic: Number(c.baslangic), ...(c.ters ? { ters: true } : {}) })),
     ...(paralel ? { bagli: bagli?.kod ?? null } : {}) };
   if (!hedef.caglar!.length) delete hedef.caglar;
+  if (taslak.artik && hedef.aylar!.length) hedef.artik = { ay: taslak.artik.ay, her: artikYazi.split(/[,\s]+/).filter(Boolean).map(Number) };
+  else delete hedef.artik;
   if (hedef.aylar!.length) hedef.yilGun = yilGunu(hedef);
   const gecerli = takvimGecerli({ ...hedef, ad: hedef.ad || 'X', surum: Math.max(1, hedef.surum) }) && (!paralel || !!hedef.ad);
   const ayni = !yeni && ozet(hedef) === ozet(takvim);
@@ -172,6 +175,7 @@ function TakvimDuzenleyici({ istemci, evren, z, takvim, paralel, yeni = false, k
   };
   const ayKaldir = (i: number) => guncelle((t) => {
     t.aylar!.splice(i, 1);
+    if (t.artik) t.artik = t.aylar!.length && t.artik.ay !== i ? { ...t.artik, ay: t.artik.ay > i ? t.artik.ay - 1 : t.artik.ay } : undefined;
     t.mevsimler = t.mevsimler!.filter((m) => m.ilkAy !== i && m.sonAy !== i).map((m) => ({ ...m, ilkAy: m.ilkAy > i ? m.ilkAy - 1 : m.ilkAy, sonAy: m.sonAy > i ? m.sonAy - 1 : m.sonAy }));
   });
   const ayTasi = (i: number, j: number) => guncelle((t) => {
@@ -179,6 +183,7 @@ function TakvimDuzenleyici({ istemci, evren, z, takvim, paralel, yeni = false, k
     [t.aylar![i], t.aylar![j]] = [t.aylar![j], t.aylar![i]];
     const d = (x: number) => (x === i ? j : x === j ? i : x);
     t.mevsimler = t.mevsimler!.map((m) => ({ ...m, ilkAy: d(m.ilkAy), sonAy: d(m.sonAy) }));
+    if (t.artik) t.artik = { ...t.artik, ay: d(t.artik.ay) };
   });
   const denemeSonucu = deneme.trim() ? tarihCoz(deneme, deneSet) : null;
   const capOnizleme = paralel && hedef.cap?.ana.trim() ? tarihCoz(hedef.cap.ana, z.ana) : null;
@@ -232,7 +237,24 @@ function TakvimDuzenleyici({ istemci, evren, z, takvim, paralel, yeni = false, k
         ))}
       </ul>
       <button class="dugme" onClick={() => guncelle((t) => { t.aylar!.push({ ad: '', gun: 30 }); })}>Ay ekle</button>
-      {taslak.aylar!.length > 0 && <p class="soluk kucuk">Bir yıl {yilGunu(hedef)} gün.</p>}
+      {taslak.aylar!.length > 0 && <p class="soluk kucuk">Bir yıl {yilGunu(hedef)} gün{hedef.artik ? `; artık yılda ${yilGunu(hedef) + 1} gün` : ''}.</p>}
+
+      {taslak.aylar!.length > 0 && <>
+        <h3>Artık yıl</h3>
+        <label class="satir"><input type="checkbox" checked={!!taslak.artik} onChange={(e) => guncelle((t) => { t.artik = (e.target as HTMLInputElement).checked ? { ay: t.aylar!.length - 1, her: [] } : undefined; })} /> Bazı yıllar bir gün uzun</label>
+        {taslak.artik && <>
+          <div class="satir">
+            <span class="soluk kucuk">Fazladan gün</span>
+            <select class="girdi" style="width:auto;min-width:110px" aria-label="Artık günün eklendiği ay" value={taslak.artik.ay} onChange={(e) => guncelle((t) => { t.artik!.ay = Number((e.target as HTMLSelectElement).value); })}>
+              {taslak.aylar!.map((a, j) => <option value={j}>{a.ad || `${j + 1}. ay`}</option>)}
+            </select>
+            <span class="soluk kucuk">ayının sonuna eklenir; her</span>
+            <input class="girdi" style="width:140px" aria-label="Artık yıl aralıkları" value={artikYazi} placeholder="4, 100, 400" onInput={(e) => { setArtikYazi((e.target as HTMLInputElement).value); setEtki(null); setKaydedildi(false); }} />
+            <span class="soluk kucuk">yılda bir</span>
+          </div>
+          <p class="soluk kucuk">Tek sayı: o kadar yılda bir artık yıl. Birden çok sayı sırayla “eklenir, eklenmez, eklenir” demektir: 4, 100, 400 yazarsanız 4 yılda bir eklenir, 100 yılda bir eklenmez, 400 yılda bir yine eklenir. Her sayı bir öncekinin katı olmalı.</p>
+        </>}
+      </>}
 
       <h3>Gün bölümleri</h3>
       <label class="alan genis"><span class="alan-adi">Virgülle ayırarak, günün başından sonuna doğru</span>
@@ -284,7 +306,7 @@ function TakvimDuzenleyici({ istemci, evren, z, takvim, paralel, yeni = false, k
         <span class="soluk kucuk">{denemeSonucu ? tarihAciklamasi(denemeSonucu, deneSet) : ' '}</span>
         {denemeSonucu && paralelYazilar(denemeSonucu, deneSet).map((p) => <span class="soluk kucuk">{p.takvim}: {p.yazi}</span>)}</label>
 
-      {!gecerli && <p class="hata kucuk">{paralel && !hedef.ad ? 'Yılın adını yazın. ' : ''}Her ayın, gün bölümünün, mevsimin ve çağın bir adı olmalı. Adlar birbirini tekrar etmemeli ve sayı içermemeli. Gün sayıları 1 ya da daha büyük olmalı. Geriye sayan çağ öbür çağlardan önce başlamalı.</p>}
+      {!gecerli && <p class="hata kucuk">{paralel && !hedef.ad ? 'Yılın adını yazın. ' : ''}Her ayın, gün bölümünün, mevsimin ve çağın bir adı olmalı. Adlar birbirini tekrar etmemeli ve sayı içermemeli. Gün sayıları 1 ya da daha büyük olmalı. Artık yıl sayıları 2 ya da daha büyük olmalı ve bir öncekinin katı olmalı. Geriye sayan çağ öbür çağlardan önce başlamalı.</p>}
       {hata && <p class="hata kucuk">{hata}</p>}
 
       {etki ? <TakvimEtkiPaneli evren={evren} etki={etki.e} onOnay={() => yaz(etki.hedef)} onVazgec={() => setEtki(null)} />
@@ -293,7 +315,7 @@ function TakvimDuzenleyici({ istemci, evren, z, takvim, paralel, yeni = false, k
             <button class="dugme ana" disabled={!gecerli || ayni} onClick={() => onizle(hedef)}>{yeni ? 'Takvimi ekle' : 'Kaydet'}</button>
             {!paralel && ozelMi(takvim) && <button class="dugme" onClick={() => onizle(null)}>Varsayılan takvime dön</button>}
             {paralel && !yeni && <button class="dugme tehlikeli" onClick={() => onizle(null)}>Takvimi kaldır</button>}
-            {!ayni && !yeni && <button class="dugme sade" onClick={() => { setTaslak(kopya(takvim)); setBolumYazi((takvim.gunBolumleri ?? []).join(', ')); }}>Değişikliklerden vazgeç</button>}
+            {!ayni && !yeni && <button class="dugme sade" onClick={() => { setTaslak(kopya(takvim)); setBolumYazi((takvim.gunBolumleri ?? []).join(', ')); setArtikYazi((takvim.artik?.her ?? [4, 100, 400]).join(', ')); }}>Değişikliklerden vazgeç</button>}
             {yeni && <button class="dugme sade" onClick={kapat}>Vazgeç</button>}
             {kaydedildi && ayni && <span class="soluk kucuk" role="status">Kaydedildi.</span>}
           </div>
@@ -410,12 +432,12 @@ function TakvimEtkiPaneli({ evren, etki, onOnay, onVazgec }: { evren: string; et
 // ---------- Zaman çizelgesi ----------
 /** Çağların ana eksendeki aralıkları (çizelgede arka plan şeridi). */
 function cagAraliklari(t: Takvim): { ad: string; bas: number | null; son: number | null }[] {
-  const yp = yilParcasi(t);
+  const yb = (y: number) => yilBasi(t, y);
   const ileri = (t.caglar ?? []).filter((c) => !c.ters).sort((a, b) => a.baslangic - b.baslangic);
   const ters = (t.caglar ?? []).find((c) => c.ters);
   return [
-    ...(ters ? [{ ad: ters.ad, bas: null, son: (ters.baslangic + 1) * yp - 1 }] : []),
-    ...ileri.map((c, i) => ({ ad: c.ad, bas: c.baslangic * yp, son: i + 1 < ileri.length ? ileri[i + 1].baslangic * yp - 1 : null })),
+    ...(ters ? [{ ad: ters.ad, bas: null, son: yb(ters.baslangic + 1) - 1 }] : []),
+    ...ileri.map((c, i) => ({ ad: c.ad, bas: yb(c.baslangic), son: i + 1 < ileri.length ? yb(ileri[i + 1].baslangic) - 1 : null })),
   ];
 }
 
@@ -498,7 +520,7 @@ export function ZamanCizelgesi({ istemci, evren }: { istemci: Istemci; evren: st
       return kisa ? String(cagYili(y, z.ana)?.n ?? y) : yilYazisi(y, z.ana);
     }
     const k = takvimKaymasi(olcekTakvimi, z.ana)!;
-    const y1 = Math.floor((x - k[1]) / yilParcasi(olcekTakvimi)), y2 = Math.floor((x - k[0]) / yilParcasi(olcekTakvimi));
+    const y1 = eksenYili(x - k[1], olcekTakvimi), y2 = eksenYili(x - k[0], olcekTakvimi);
     const yaz = (y: number) => (kisa ? String(cagYili(y, olcekTakvimi)?.n ?? y) : yilYazisi(y, olcekTakvimi));
     return y1 === y2 ? yaz(y1) : `${yaz(y1)}–${cagYili(y2, olcekTakvimi)?.n ?? y2}`;
   };
@@ -630,7 +652,6 @@ function SeritliCizelge({ evren, z, ogeler, seritler, omurler = {}, gen, yilYaz,
   let y = EKSEN_YUK;
   const seritY = satirlar.map((r) => { const y0 = y; y += r.yuk; return y0; });
   const yukseklik = y + 4;
-  const yp = yilParcasi(z.ana);
   const caglar = cagAraliklari(z.ana);
   // Yıl çizgileri her doğrusal parçada ayrı aralıkla.
   const cizgiler: { x: number; yazi: string }[] = [];
@@ -639,7 +660,7 @@ function SeritliCizelge({ evren, z, ogeler, seritler, omurler = {}, gen, yilYaz,
     const adim = yilAdimi(y1 - y0 + 1, p.x1 - p.x0);
     let ilk = true;
     for (let yl = Math.ceil(y0 / adim) * adim; yl <= y1; yl += adim) {
-      const t = yl * yp;
+      const t = yilBasi(z.ana, yl);
       if (t < p.bas || t > p.son) continue;
       cizgiler.push({ x: x(t), yazi: yilYaz(t, !ilk) }); ilk = false;
     }
@@ -677,7 +698,7 @@ function SeritliCizelge({ evren, z, ogeler, seritler, omurler = {}, gen, yilYaz,
           })}
           {cizgiler.map((c, i) => <g key={i} class="cizelge-yil"><line x1={c.x} x2={c.x} y1={18} y2={yukseklik} /><text x={c.x + 3} y={30}>{c.yazi}</text></g>)}
           {eksen.kiriklar.map((k, i) => {
-            const yil = Math.round((k.son - k.bas) / yp);
+            const yil = Math.round((k.son - k.bas) / yilParcasi(z.ana));
             return (
               <g key={i} class="cizelge-kirik">
                 <rect x={8 + k.x0} y={18} width={k.x1 - k.x0} height={yukseklik - 18} />
@@ -759,7 +780,6 @@ function OzetCizgisi({ ogeler, bas, son, genislik, aralik, setAralik, yilYaz }: 
 function TarihDefteri({ evren, z, ogeler, eserler, yilYaz }: {
   evren: string; z: ZamanSeti; ogeler: CizelgeOgesi[]; eserler: KisaKayit[]; yilYaz: (x: number) => string;
 }) {
-  const yp = yilParcasi(z.ana);
   const yillar = new Map<number, CizelgeOgesi[]>();
   for (const o of ogeler) { const y = eksenYili(uclari(o)[0], z.ana); yillar.set(y, [...(yillar.get(y) ?? []), o]); }
   const sirali = [...yillar.entries()].sort((a, b) => a[0] - b[0]);
@@ -779,7 +799,7 @@ function TarihDefteri({ evren, z, ogeler, eserler, yilYaz }: {
           <li key={yil}>
             {bos > 0 && <div class="defter-bosluk">— {bos.toLocaleString('tr-TR')} yıl kayıt yok —</div>}
             <div class="defter-yil">
-              <div class="defter-yil-adi">{yilYaz(yil * yp)}</div>
+              <div class="defter-yil-adi">{yilYaz(yilBasi(z.ana, yil))}</div>
               <div class="defter-kartlar">
                 {gruplar.map((g) => g.length > 1 ? (
                   <div key={g[0].kod} class="kart defter-karti">

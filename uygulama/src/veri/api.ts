@@ -378,6 +378,11 @@ export interface GokyuzuSonucu {
   aylar: { kod: string; ad: string; evreler: AyEvresi[] }[];
   mevsimler: string[]; zarf: GokyuzuZarfi;
 }
+/** Ay görünümü (K46): dizilerin her elemanı ayın bir günüdür (1. gün başta). */
+export interface GokyuzuAyi {
+  uydular: { kod: string; ad: string; evreler: AyEvresi[] }[];
+  mevsimler: (string | null)[]; okunamayan: string[];
+}
 export interface GokyuzuCakismalari {
   gunler: EvrenTarihi[]; dahaFazla: boolean; zarf: GokyuzuZarfi;
 }
@@ -1322,6 +1327,7 @@ export interface Istekler {
   gokyuzuTanimi(a: { evren: string }): GokyuzuTanimi | null;
   gokyuzuYaz(a: { evren: string; tanim: GokyuzuTanimi }): void;
   gokyuzuHesapla(a: { evren: string; tarih: string }): GokyuzuSonucu;
+  gokyuzuAyi(a: { evren: string; yil: number; ay: number }): GokyuzuAyi;
   gokyuzuCakismaAra(a: { evren: string; baslangic: string; bitis: string; kosullar: GokyuzuKosulu[]; mevsim?: string | null }): GokyuzuCakismalari;
   sozlukler(a: { evren: string; cop?: boolean }): Sozluk[];
   sozlukYaz(a: { evren: string; kod?: string | null; tanim: SozlukTanimi }): { kod: string };

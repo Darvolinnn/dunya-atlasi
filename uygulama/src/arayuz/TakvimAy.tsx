@@ -3,8 +3,9 @@
 // tanımı olmadığı için günler yedişer sıralanır; günlere ad verilmez.
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Istemci } from '../veri/istemci';
-import type { CizelgeOgesi, OlayKarti } from '../veri/api';
-import { ayAraligi, eksenYeri, eksenYili, GUN_PARCA, gunIfadesi, tarihAciklamasi, tarihCoz, yilYazisi, type ZamanSeti } from '../alan/tarih';
+import type { AyEvresi, CizelgeOgesi, GokyuzuAyi, OlayKarti } from '../veri/api';
+import { EVRELER } from '../calisan/gokyuzu';
+import { ayAraligi, aylarYili, eksenYeri, eksenYili, GUN_PARCA, gunIfadesi, tarihAciklamasi, tarihCoz, yilYazisi, type ZamanSeti } from '../alan/tarih';
 import { grupSinifi, turBul } from '../alan/turler';
 import { BaglantiSecici, type Secim } from './BaglantiSecici';
 import { KayitSec } from './KayitBolumleri';
@@ -16,6 +17,25 @@ const yerAnahtari = (evren: string) => `dunya-atlasi:takvim-ayi:${evren}`;
 const okuYerel = (a: string) => { try { return localStorage.getItem(a); } catch { return null; } };
 const yazYerel = (a: string, v: string) => { try { localStorage.setItem(a, v); } catch { /* yok */ } };
 const GUNLUK = new Set(['gun', 'bolum']);
+const evreAdi = (e: AyEvresi) => EVRELER.find((x) => x.kod === e)!.ad;
+
+/** Uydunun o günkü görünüşü: sekiz evreden biri, aydınlık yanı sağdan büyür, soldan küçülür. */
+export function AyIkonu({ evre, boy = 13 }: { evre: AyEvresi; boy?: number }) {
+  const i = EVRELER.findIndex((x) => x.kod === evre), r = 5, p = i / 8;
+  const rx = Math.abs(Math.cos(2 * Math.PI * p)) * r;
+  let d = '';
+  if (i > 0 && i !== 4) {
+    const buyur = p < 0.5, hilal = i === 1 || i === 7;
+    d = buyur ? `M0,${-r} A${r},${r} 0 0 1 0,${r} A${rx},${r} 0 0 ${hilal ? 0 : 1} 0,${-r}Z`
+      : `M0,${-r} A${r},${r} 0 0 0 0,${r} A${rx},${r} 0 0 ${hilal ? 1 : 0} 0,${-r}Z`;
+  }
+  return (
+    <svg class="ay-ikonu" width={boy} height={boy} viewBox="-6 -6 12 12" aria-hidden="true">
+      <circle r={r} class="ay-ikonu-golge" />
+      {i === 4 ? <circle r={r} class="ay-ikonu-isik" /> : d && <path d={d} class="ay-ikonu-isik" />}
+    </svg>
+  );
+}
 
 /** Bir öğenin bu aydaki ilk ve son günü (1'den); aya düşmüyorsa null. Yalnızca gün düzeyindeki tarihler günlere girer. */
 function aydakiGunler(o: CizelgeOgesi, bas: number, son: number): [number, number] | null {
@@ -41,18 +61,33 @@ export function AyGorunumu({ istemci, evren }: { istemci: Istemci; evren: string
   useGeriIleKapat(!!secim, () => setSecim(null));
   useEffect(() => istemci.dinle((d) => { if (d.evren === evren) setN((x) => x + 1); }), [evren]);
   useEffect(() => { istemci.iste('zamanCizelgesi', { evren }).then(setOgeler, () => setOgeler([])); }, [evren, n]);
-
-  if (!ogeler) return <p class="soluk">Açılıyor…</p>;
-  if (!t.aylar?.length) return <p class="soluk">Ay görünümü için takvimin ayları gerekir. “Takvim ayarları” sekmesinden ana takvime ay ekleyebilirsiniz.</p>;
+  const [gokDurum, setGok] = useState<{ yer: string; v: GokyuzuAyi | { hata: string } } | null>(null);
 
   // Açılışta: son bakılan ay; yoksa gün düzeyinde tarihi olan en son kaydın ayı; o da yoksa ilk yılın ilk ayı.
-  let simdi = yer && yer.ay < t.aylar.length ? yer : null;
-  if (!simdi) {
+  let simdi = t.aylar?.length && yer && yer.ay < t.aylar.length ? yer : null;
+  if (!simdi && ogeler && t.aylar?.length) {
     const son = [...ogeler].reverse().find((o) => GUNLUK.has(o.tarih.hassasiyet ?? '') && o.tarih.eksen?.enErken !== null && o.tarih.eksen);
     if (son) { const y = eksenYeri(son.tarih.eksen!.enErken!, t); simdi = { yil: y.yil, ay: y.ay }; } else simdi = { yil: 1, ay: 0 };
   }
+  // Uyduların evreleri (K46): gökyüzü tanımı yoksa boş gelir; çelişen seçim varsa nedeni yazılır.
+  useEffect(() => {
+    if (!simdi) return;
+    let iptal = false;
+    const yer = `${simdi.yil}:${simdi.ay}`;
+    istemci.iste('gokyuzuAyi', { evren, yil: simdi.yil, ay: simdi.ay }).then((v) => { if (!iptal) setGok({ yer, v }); }, (e) => { if (!iptal) setGok({ yer, v: { hata: (e as Error).message } }); });
+    return () => { iptal = true; };
+  }, [evren, n, simdi?.yil, simdi?.ay, t.surum]);
+
+  if (!ogeler) return <p class="soluk">Açılıyor…</p>;
+  if (!t.aylar?.length || !simdi) return <p class="soluk">Ay görünümü için takvimin ayları gerekir. “Takvim ayarları” sekmesinden ana takvime ay ekleyebilirsiniz.</p>;
   const { yil, ay } = simdi;
-  const ayTanimi = t.aylar[ay];
+  // Başka aya ait (henüz yenilenmemiş) evreler gösterilmez.
+  const gok = gokDurum?.yer === `${yil}:${ay}` ? gokDurum.v : null;
+  const uydular = gok && 'uydular' in gok ? gok.uydular.slice(0, 3) : [];
+  const gunMevsimi = (g: number) => (gok && 'mevsimler' in gok ? gok.mevsimler[g - 1] ?? null : null);
+  /** Evresinin değiştiği gün (ya da ayın ilk günü) ikon gösterilir; öbür günler aynı evrededir. */
+  const evreDegisir = (e: AyEvresi[], g: number) => g === 1 || e[g - 1] !== e[g - 2];
+  const ayTanimi = aylarYili(t, yil)[ay];
   const [bas, son] = ayAraligi(t, yil, ay);
   const gunlere: { o: CizelgeOgesi; ilk: number; son: number }[] = [];
   for (const o of ogeler) { const g = aydakiGunler(o, bas, son); if (g) gunlere.push({ o, ilk: g[0], son: g[1] }); }
@@ -82,6 +117,14 @@ export function AyGorunumu({ istemci, evren }: { istemci: Istemci; evren: string
             {ayDuzeyi.map((o, i) => <>{i > 0 && ', '}<button key={o.kod} class="baglanti-dugme" onClick={() => setSecim({ olay: o.kod })}>{o.ad}</button></>)}
           </p>
         )}
+        {uydular.length > 0 && (
+          <p class="kucuk soluk takvim-uydu-aciklama">
+            {uydular.map((u, i) => <span key={u.kod}>{i > 0 && ' · '}{uydular.length > 1 && <b class="ay-ikonu-harf">{u.ad.slice(0, 1)}</b>} {u.ad}</span>)}
+            {' '}· Uydu simgesi evresinin değiştiği günde görünür.
+          </p>
+        )}
+        {gok && 'okunamayan' in gok && gok.okunamayan.length > 0 && <p class="kucuk soluk">Başlangıç tarihi bu takvimle okunamayan uydu: {gok.okunamayan.join(', ')}.</p>}
+        {gok && 'hata' in gok && <p class="kucuk soluk">Uydular gösterilemiyor: {gok.hata}</p>}
         <div class="takvim-izgara" role="grid" aria-label={`${ayTanimi.ad} ${yilYazisi(yil, t)}`}>
           {Array.from({ length: hucreler }, (_, i) => {
             const gun = i + 1;
@@ -89,9 +132,16 @@ export function AyGorunumu({ istemci, evren }: { istemci: Istemci; evren: string
             const buGun = gunlere.filter((x) => gun >= x.ilk && gun <= x.son);
             return (
               <div key={i} role="gridcell" class={`takvim-gun${seciliGun === gun ? ' secili' : ''}`} tabIndex={0}
-                aria-label={`${gun} ${ayTanimi.ad}${buGun.length ? `, ${buGun.length} kayıt` : ''}`}
+                aria-label={`${gun} ${ayTanimi.ad}${uydular.map((u) => `, ${u.ad} ${evreAdi(u.evreler[gun - 1]).toLocaleLowerCase('tr-TR')}`).join('')}${buGun.length ? `, ${buGun.length} kayıt` : ''}`}
                 onClick={() => setSecim({ gun })} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSecim({ gun }); } }}>
-                <span class="takvim-gun-no">{gun}</span>
+                <span class="takvim-gun-ust">
+                  <span class="takvim-gun-no">{gun}</span>
+                  {uydular.filter((u) => evreDegisir(u.evreler, gun)).map((u) => (
+                    <span key={u.kod} class="takvim-uydu" title={`${u.ad}: ${evreAdi(u.evreler[gun - 1])}`}>
+                      <AyIkonu evre={u.evreler[gun - 1]} />{uydular.length > 1 && <b class="ay-ikonu-harf">{u.ad.slice(0, 1)}</b>}
+                    </span>
+                  ))}
+                </span>
                 {buGun.slice(0, 3).map((x) => (
                   <button key={x.o.kod} type="button" class={`takvim-olay ${grupSinifi(x.o.tur)}${x.ilk !== x.son ? ' uzun' : ''}${gun > x.ilk ? ' devam' : ''}${gun < x.son ? ' surer' : ''}${i % 7 === 0 ? ' hafta-basi' : ''}`}
                     title={`${x.o.ad} · ${turBul(x.o.tur).ad}`} onClick={(e) => { e.stopPropagation(); setSecim({ olay: x.o.kod }); }}>
@@ -110,6 +160,7 @@ export function AyGorunumu({ istemci, evren }: { istemci: Istemci; evren: string
           {'olay' in secim
             ? <OlayKartiGoster istemci={istemci} evren={evren} z={z} kod={secim.olay} n={n} />
             : <GunPaneli key={`${yil}-${ay}-${secim.gun}`} istemci={istemci} evren={evren} z={z} yil={yil} ay={ay} gun={secim.gun}
+                gokyuzu={[...uydular.map((u) => ({ ad: u.ad, evre: u.evreler[secim.gun - 1] as AyEvresi | null })), ...(gunMevsimi(secim.gun) ? [{ ad: 'Mevsim', evre: null, yazi: gunMevsimi(secim.gun)! }] : [])]}
                 kayitlar={gunlere.filter((x) => secim.gun >= x.ilk && secim.gun <= x.son).map((x) => x.o)}
                 ac={(kod) => setSecim({ olay: kod })} />}
         </aside>
@@ -172,8 +223,9 @@ function OlayKartiGoster({ istemci, evren, z, kod, n }: { istemci: Istemci; evre
   );
 }
 
-function GunPaneli({ istemci, evren, z, yil, ay, gun, kayitlar, ac }: {
+function GunPaneli({ istemci, evren, z, yil, ay, gun, gokyuzu, kayitlar, ac }: {
   istemci: Istemci; evren: string; z: ZamanSeti; yil: number; ay: number; gun: number; kayitlar: CizelgeOgesi[]; ac: (kod: string) => void;
+  gokyuzu: { ad: string; evre: AyEvresi | null; yazi?: string }[];
 }) {
   const t = z.ana;
   const tarih = gunIfadesi(t, yil, ay, gun)!;
@@ -185,7 +237,7 @@ function GunPaneli({ istemci, evren, z, yil, ay, gun, kayitlar, ac }: {
   const [secici, setSecici] = useState<{ left: number; top: number } | null>(null);
   const [hata, setHata] = useState('');
   const [mesgul, setMesgul] = useState(false);
-  const ileri = gun + 2 <= t.aylar![ay].gun ? gunIfadesi(t, yil, ay, gun + 2) : null;
+  const ileri = gun + 2 <= aylarYili(t, yil)[ay].gun ? gunIfadesi(t, yil, ay, gun + 2) : null;
   const ekle = async () => {
     if (!ad.trim()) { setHata('Olayın adını yazın.'); return; }
     setMesgul(true); setHata('');
@@ -197,6 +249,11 @@ function GunPaneli({ istemci, evren, z, yil, ay, gun, kayitlar, ac }: {
   return (
     <div class="gun-paneli">
       <p class="soluk kucuk">{tarih}</p>
+      {gokyuzu.length > 0 && (
+        <ul class="gun-gokyuzu kucuk">
+          {gokyuzu.map((g) => <li key={g.ad}>{g.evre && <AyIkonu evre={g.evre} boy={14} />} <span class="soluk">{g.ad}:</span> {g.evre ? evreAdi(g.evre) : g.yazi}</li>)}
+        </ul>
+      )}
       <h3>{kayitlar.length ? 'Bu tarihte' : 'Bu tarihte kayıt yok'}</h3>
       {kayitlar.length > 0 && (
         <ul class="gun-kayitlari">

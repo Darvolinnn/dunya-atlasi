@@ -2848,7 +2848,11 @@ export class Hizmet implements Omit<Istekler, 'jetonVer' | 'baglantiyiKes' | 'ye
     };
     const caglar = (t.caglar ?? []).map((c) => ({ ad: ad(c.ad), baslangic: Number(c.baslangic), ...(c.ters ? { ters: true } : {}) }));
     if (caglar.length) yeni.caglar = caglar;
+    if (t.artik && yeni.aylar!.length) yeni.artik = { ay: Number(t.artik.ay), her: (t.artik.her ?? []).map(Number) };
     if (yeni.aylar!.length) yeni.yilGun = yilGunu(yeni);
+    const h = yeni.artik?.her;
+    if (h && (!h.length || h.length > 4 || h.some((x, i) => !Number.isInteger(x) || x < 2 || x > 100000 || (i > 0 && (x <= h[i - 1] || x % h[i - 1] !== 0)))))
+      throw new Error('Artık yıl için en çok dört sayı yazın; her sayı 2 ya da daha büyük olmalı ve bir öncekinin katı olmalı (ör. 4, 100, 400).');
     if (!takvimGecerli(yeni)) {
       if (caglar.some((c) => !Number.isInteger(c.baslangic))) throw new Error('Çağın başladığı yıl bir tam sayı olmalı.');
       if (caglar.filter((c) => c.ters).length > 1) throw new Error('Geriye sayan en çok bir çağ olabilir.');
@@ -3587,6 +3591,11 @@ export class Hizmet implements Omit<Istekler, 'jetonVer' | 'baglantiyiKes' | 'ye
   gokyuzuHesapla({ evren, tarih }: { evren: string; tarih: string }) {
     const e = this.evren(evren);
     return gokyuzu.hesapla(gokyuzu.hesapTanimi(e), zamanSetiOku(e.db), tarih);
+  }
+  /** Ay görünümündeki uydu evreleri; çelişen seçim varken hesaplanmaz, sessizce boş da dönmez. */
+  gokyuzuAyi({ evren, yil, ay }: { evren: string; yil: number; ay: number }) {
+    const e = this.evren(evren), t = gokyuzu.tanimOku(e);
+    return gokyuzu.ayTakvimi(t ? gokyuzu.hesapTanimi(e) : null, zamanSetiOku(e.db), yil, ay);
   }
   gokyuzuCakismaAra({ evren, baslangic, bitis, kosullar, mevsim }: { evren: string; baslangic: string; bitis: string; kosullar: GokyuzuKosulu[]; mevsim?: string | null }) {
     const e = this.evren(evren);

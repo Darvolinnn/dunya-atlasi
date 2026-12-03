@@ -1438,6 +1438,15 @@ details.aninda::details-content { transition: none; }
 .takvim-gun.secili { outline: 2px solid var(--vurgu); outline-offset: -2px; }
 .takvim-gun.dis { background: var(--zemin); cursor: default; }
 .takvim-gun-no { font-size: 0.78rem; color: var(--metin-2); }
+.takvim-gun-ust { display: flex; align-items: center; gap: 5px; min-height: 16px; }
+.takvim-uydu { display: inline-flex; align-items: center; gap: 1px; }
+.ay-ikonu { flex: none; vertical-align: -2px; }
+.ay-ikonu-golge { fill: var(--yuzey-2); stroke: var(--metin-2); stroke-width: 0.8; }
+.ay-ikonu-isik { fill: var(--vurgu); }
+.ay-ikonu-harf { font-size: 0.66rem; text-transform: uppercase; font-weight: 600; color: var(--metin-2); }
+.takvim-uydu-aciklama { margin: 0 0 8px; }
+.gun-gokyuzu { list-style: none; padding: 0; margin: 4px 0 10px; display: grid; gap: 3px; }
+.gun-gokyuzu li { display: flex; align-items: center; gap: 5px; }
 .takvim-olay { display: block; width: calc(100% + 0px); text-align: left; font: inherit; font-size: 0.78rem; line-height: 1.35; padding: 1px 6px; border: none; border-radius: 5px; background: var(--tgz, var(--yuzey-2)); color: var(--tg, var(--metin)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
 .takvim-olay.uzun.surer { border-top-right-radius: 0; border-bottom-right-radius: 0; margin-right: -6px; width: calc(100% + 6px); }
 .takvim-olay.uzun.devam { border-top-left-radius: 0; border-bottom-left-radius: 0; margin-left: -6px; width: calc(100% + 6px); }

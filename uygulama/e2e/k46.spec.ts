@@ -354,3 +354,62 @@ test('kenar olguları', async ({ page: p }) => {
   await p.waitForTimeout(300);
   await resim(p, '22-kenar-olgulari-yazarken');
 });
+
+test('artık yıl kuralı ve takvimde uyduların evreleri', async ({ page: p }) => {
+  test.setTimeout(120_000);
+  await p.setViewportSize({ width: 1400, height: 900 });
+  const ev = await ornekEvren(p);
+  await p.goto(`/#/e/${ev}/takvim`);
+  await p.getByRole('tab', { name: 'Takvim ayarları' }).click();
+  await p.getByLabel('Bazı yıllar bir gün uzun').check();
+  await p.getByLabel('Artık günün eklendiği ay').selectOption({ label: 'Şubat' });
+  await expect(p.getByText('Bir yıl 365 gün; artık yılda 366 gün.')).toBeVisible();
+  await p.getByRole('heading', { name: 'Artık yıl' }).scrollIntoViewIfNeeded();
+  await resim(p, '23-artik-yil');
+  await p.getByRole('button', { name: 'Kaydet' }).first().click();
+  const degistir = p.getByRole('button', { name: 'Değiştir' }), tamam = p.getByRole('status').filter({ hasText: /^Kaydedildi\.$/ });
+  await expect(degistir.or(tamam).first()).toBeVisible();
+  if (await degistir.count()) { await resim(p, '23b-artik-yil-etkisi'); await degistir.click(); }
+  await expect(tamam.first()).toBeVisible();
+
+  await p.goto(`/#/e/${ev}/gokyuzu`);
+  for (const [i, ad, donem, tarih, evre] of [[0, 'Selen', '29.5', '3 Ocak 412', 'Dolunay'], [1, 'Mira', '17', '10 Ocak 412', 'Yeni ay']] as const) {
+    await p.getByRole('button', { name: 'Uydu ekle' }).click();
+    const f = p.locator('fieldset fieldset').nth(i);
+    await f.getByLabel('Uydunun adı').fill(ad);
+    await f.getByLabel('Evre döngüsü (gün)').fill(donem);
+    await f.getByLabel('Başlangıç evresinin tarihi').fill(tarih);
+    await f.getByLabel(`${i + 1}. uydunun başlangıç evresi`).selectOption({ label: evre });
+  }
+  await p.getByRole('button', { name: 'Tanımı kaydet' }).click();
+  await expect(p.getByRole('button', { name: 'Tanımı kaydet' })).toBeDisabled();
+
+  await p.goto(`/#/e/${ev}/takvim`);
+  await p.getByRole('tab', { name: 'Ay görünümü' }).click();
+  await p.getByRole('button', { name: 'Yıla git…' }).click();
+  await p.getByLabel('Yıl').fill('412');
+  await p.getByRole('button', { name: 'Git' }).click();
+  // 412 dörde bölünür: Şubat 29 gün.
+  const baslik = p.locator('.takvim-ay-adi');
+  await expect(baslik).toContainText('412');
+  for (let i = 0; i < 12 && !(await baslik.textContent())!.startsWith('Şubat'); i++) {
+    const once = await baslik.textContent();
+    await p.getByRole('button', { name: 'Sonraki ay' }).click();
+    await expect(baslik).not.toHaveText(once!);
+  }
+  await expect(baslik).toHaveText(/^Şubat .*412/);
+  await expect(p.getByRole('gridcell', { name: /^29 Şubat/ })).toHaveCount(1);
+  await expect(p.locator('.takvim-uydu-aciklama')).toContainText('Selen');
+  await expect(p.locator('.takvim-gun .takvim-uydu').first()).toBeVisible();
+  await p.getByRole('gridcell', { name: /^14 Şubat/ }).click();
+  await expect(p.locator('.gun-gokyuzu')).toContainText('Selen:');
+  await expect(p.locator('.gun-gokyuzu')).toContainText('Mira:');
+  await resim(p, '24-uydular-takvimde');
+  await p.getByRole('button', { name: 'Sonraki ay' }).click();
+  await p.getByRole('button', { name: 'Önceki ay' }).click();
+  await p.getByRole('button', { name: 'Yıla git…' }).click();
+  await p.getByLabel('Yıl').fill('413');
+  await p.getByRole('button', { name: 'Git' }).click();
+  await expect(baslik).toHaveText(/^Şubat .*413/);
+  await expect(p.getByRole('gridcell', { name: /^29 Şubat/ })).toHaveCount(0);
+});
