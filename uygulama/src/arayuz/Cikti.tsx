@@ -1,4 +1,5 @@
 // Okunabilir dışa aktarma (§10.11): evrenin Markdown klasörü; eserin PDF'i, Word dosyası, EPUB'u ve yazdırılabilir sayfası.
+import { CihazOnizlemesi } from './CihazOnizlemesi';
 import { useEffect, useState } from 'preact/hooks';
 import type { Istemci } from '../veri/istemci';
 import type { CiktiAgaci, CiktiDenetimMaddesi, CiktiSahnesi } from '../veri/api';
@@ -98,6 +99,7 @@ function CiktiDugmeleri({ istemci, evren, eser }: { istemci: Istemci; evren: str
   const [agac, setAgac] = useState<CiktiAgaci | null>(null);
   const [agacHatasi, setAgacHatasi] = useState<string | null>(null);
   const [surum, setSurum] = useState(0);
+  const [onizleme, setOnizleme] = useState(false);
   const [disarida, setDisarida] = useState<Set<string>>(() => eser ? disaridakileriOku(secimAnahtari(evren, eser)) : new Set());
   useEffect(() => {
     if (!eser) return;
@@ -186,9 +188,11 @@ function CiktiDugmeleri({ istemci, evren, eser }: { istemci: Istemci; evren: str
         <button class="dugme kucuk" onClick={docx} disabled={kapali}>{calisiyor === 'docx' ? 'Hazırlanıyor…' : 'Word (.docx) indir'}</button>
         <button class="dugme kucuk" onClick={epub} disabled={kapali}>{calisiyor === 'epub' ? 'Hazırlanıyor…' : 'EPUB indir'}</button>
         <button class="dugme kucuk" onClick={yazdirma} disabled={kapali}>Yazdır</button>
+        <button class="dugme kucuk" onClick={() => setOnizleme(true)} disabled={kapali}>Cihazda önizle</button>
         {bos && <span class="soluk kucuk">Çıktıya girecek sahne seçilmedi.</span>}
         {eser && !agac && !agacHatasi && <span class="soluk kucuk">Bölümler okunuyor…</span>}
       </div>
+      {onizleme && eser && <CihazOnizlemesi istemci={istemci} evren={evren} eser={eser} sahneBasliklari={basliklar} sahneler={sahneler} kapat={() => setOnizleme(false)} />}
       {agacHatasi && <p class="hata kucuk">Bölüm ve sahneler okunamadı, çıktı alınamıyor: {agacHatasi}</p>}
       {hata && <p class="hata kucuk" role="alert">{hata}</p>}
       {eksikHarf.length > 0 && <p class="soluk kucuk" role="status">PDF'in yazı tipinde olmayan karakterler boş çıktı: {eksikHarf.slice(0, 12).join(' ')}{eksikHarf.length > 12 ? ' …' : ''}. Word ve EPUB çıktısında görünürler.</p>}

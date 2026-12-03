@@ -74,6 +74,32 @@ export function pdfdeOlmayanlar(k: Kitap, yt: YaziTipleri): string[] {
   });
 }
 
+/** Cihaz önizlemesinin baskı provası (K46): PDF'in sayfalarına çizilenler, PDF'le birebir aynı yerlerde. */
+export type IzOgesi =
+  | { tur: 'yazi'; metin: string; x: number; y: number; boy: number; yt: YaziTipiAdi }
+  | { tur: 'cizgi'; x1: number; y1: number; x2: number; y2: number; kalinlik: number }
+  | { tur: 'yol'; yol: string; x: number; y: number; olcek: number }
+  | { tur: 'gorsel'; gorsel: number; x: number; y: number; gen: number; yuk: number };
+export type YaziTipiAdi = 'duz' | 'egik' | 'kalin' | 'kalinEgik' | 'yDuz' | 'yEgik' | 'yKalin' | 'yKalinEgik';
+export interface PdfIzi { gen: number; yuk: number; kenar: { ust: number; alt: number; yan: number }; sayfalar: IzOgesi[][]; gorseller: KitapGorseli[] }
+
+/** PDF'i kurar ve her sayfaya çizileni kaydeder (dosya üretilmez). Yazı tiplerinin hepsi kullanılabilir sayılır. */
+export async function pdfIzi(k: Kitap, yt: YaziTipleri): Promise<PdfIzi> {
+  const iz: PdfIzi = { gen: GEN, yuk: YUK, kenar: { ust: UST, alt: ALT, yan: YAN }, sayfalar: [], gorseller: [] };
+  await olustur(k, yt, new Date(0), yt.yedek ? { kullanilan: new Set([0, 1, 2, 3]), gom: true } : null, iz);
+  return iz;
+}
+
+/** Sayfanın çizim yöntemlerini, çizileni ize de yazacak biçimde sarar. */
+function izle(s: PDFPage, l: IzOgesi[], yt: Map<PDFFont, YaziTipiAdi>, gorsel: Map<PDFImage, number>) {
+  const metin = s.drawText.bind(s), cizgi = s.drawLine.bind(s), yol = s.drawSvgPath.bind(s), resim = s.drawImage.bind(s);
+  s.drawText = (t, o = {}) => { l.push({ tur: 'yazi', metin: t, x: o.x ?? 0, y: o.y ?? 0, boy: o.size ?? BOY, yt: yt.get(o.font!) ?? 'duz' }); metin(t, o); };
+  s.drawLine = (o) => { l.push({ tur: 'cizgi', x1: o.start.x, y1: o.start.y, x2: o.end.x, y2: o.end.y, kalinlik: o.thickness ?? 1 }); cizgi(o); };
+  s.drawSvgPath = (p, o = {}) => { l.push({ tur: 'yol', yol: p, x: o.x ?? 0, y: o.y ?? 0, olcek: o.scale ?? 1 }); yol(p, o); };
+  s.drawImage = (r, o = {}) => { l.push({ tur: 'gorsel', gorsel: gorsel.get(r) ?? -1, x: o.x ?? 0, y: o.y ?? 0, gen: o.width ?? r.width, yuk: o.height ?? r.height }); resim(r, o); };
+  return s;
+}
+
 export async function pdfYaz(k: Kitap, yt: YaziTipleri, zaman = new Date()): Promise<Uint8Array> {
   if (!yt.yedek) return (await olustur(k, yt, zaman, null))!;
   // Yedek yazı tipi alt kümelenemiyor (pdf-lib'in alt kümesinde Noto Serif harfleri bozuk, boş çıkıyor); bütünü
@@ -83,7 +109,7 @@ export async function pdfYaz(k: Kitap, yt: YaziTipleri, zaman = new Date()): Pro
   return (await olustur(k, yt, zaman, { kullanilan, gom: true }))!;
 }
 
-async function olustur(k: Kitap, yt: YaziTipleri, zaman: Date, yedekGecisi: { kullanilan: Set<number>; gom: boolean } | null): Promise<Uint8Array | null> {
+async function olustur(k: Kitap, yt: YaziTipleri, zaman: Date, yedekGecisi: { kullanilan: Set<number>; gom: boolean } | null, iz?: PdfIzi): Promise<Uint8Array | null> {
   const pdf = await PDFDocument.create();
   pdf.registerFontkit(fontkit);
   const [duz, egik, kalin, kalinEgik] = await Promise.all([yt.duz, yt.egik, yt.kalin, yt.kalinEgik].map((d) => pdf.embedFont(d, { subset: true })));
@@ -96,6 +122,14 @@ async function olustur(k: Kitap, yt: YaziTipleri, zaman: Date, yedekGecisi: { ku
       YEDEKLER.set(f, { kendi: new Set(f.getCharacterSet()), yedekte, yedek, bicim: i, kullanilan });
     }));
   }
+  const izYaziTipleri = new Map<PDFFont, YaziTipiAdi>([[duz, 'duz'], [egik, 'egik'], [kalin, 'kalin'], [kalinEgik, 'kalinEgik']]);
+  const izGorselleri = new Map<PDFImage, number>();
+  if (iz) {
+    for (const [f, ad] of [[duz, 'yDuz'], [egik, 'yEgik'], [kalin, 'yKalin'], [kalinEgik, 'yKalinEgik']] as const) { const y = YEDEKLER.get(f)?.yedek; if (y) izYaziTipleri.set(y, ad); }
+    // addPage de insertPage'i çağırır; yalnız insertPage sarılır.
+    const araya = pdf.insertPage.bind(pdf);
+    pdf.insertPage = (i, b) => { const l: IzOgesi[] = []; iz.sayfalar.splice(i, 0, l); return izle(araya(i, b), l, izYaziTipleri, izGorselleri); };
+  }
   const yaziTipi = (p: { kalin?: boolean; egik?: boolean }) => p.kalin ? (p.egik ? kalinEgik : kalin) : p.egik ? egik : duz;
   pdf.setTitle(k.ad, { showInWindowTitleBar: true });
   pdf.setLanguage('tr-TR');
@@ -106,7 +140,11 @@ async function olustur(k: Kitap, yt: YaziTipleri, zaman: Date, yedekGecisi: { ku
   pdf.setModificationDate(zaman);
 
   const g = k.gorunum ?? VARSAYILAN_GORUNUM;
-  const resim = (x: KitapGorseli) => (x.tur === 'image/png' ? pdf.embedPng(x.veri) : pdf.embedJpg(x.veri));
+  const resim = async (x: KitapGorseli) => {
+    const r = await (x.tur === 'image/png' ? pdf.embedPng(x.veri) : pdf.embedJpg(x.veri));
+    if (iz && !izGorselleri.has(r)) { izGorselleri.set(r, iz.gorseller.length); iz.gorseller.push(x); }
+    return r;
+  };
   /** Görseli kutuya oranını bozmadan, ortalayarak sığdırır. */
   const resimCiz = (sf: PDFPage, r: PDFImage, x: number, y: number, gen: number, yuk: number) => {
     const o = Math.min(gen / r.width, yuk / r.height);
@@ -290,7 +328,7 @@ async function olustur(k: Kitap, yt: YaziTipleri, zaman: Date, yedekGecisi: { ku
     }
   }
   numarali.forEach((s, i) => { if (!numarasiz.has(s)) ortala(s, String(i + 1), duz, 9, ALT / 2, GEN); });
-  return yedekGecisi && !yedekGecisi.gom ? null : pdf.save();
+  return iz || (yedekGecisi && !yedekGecisi.gom) ? null : pdf.save();
 }
 
 /** ❦ benzeri süs (Literata'da bu işaret yok; çizilir): 20×18'lik kutuda yaprak ve sapı. */
