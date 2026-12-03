@@ -28,16 +28,20 @@ export interface KitapGorunumu {
   bolumGorselleri: Record<string, string>;
   /** Kitabın sonuna konacak haritanın kodu. */
   harita: string | null;
+  /** Kapakta, başlık sayfasında ve kitap bilgisinde yazar adı (K46). */
+  yazar: string;
+  /** Görsellerin alternatif metni: görselin içerik adı → metin (K46). Boşsa kapakta eser adı, haritada harita adı kullanılır; bölüm görseli süs sayılır. */
+  altMetinler: Record<string, string>;
 }
 export type NotYeri = 'dipnot' | 'sonnot';
 /** ust: sayfanın üst kısmında (olağan); asagi: sayfanın üçte biri aşağıda, metin altında başlar; ayri: kendi sayfasında ortada, metin sonraki sayfada. */
 export type BaslikYeri = 'ust' | 'asagi' | 'ayri';
 export const VARSAYILAN_GORUNUM: KitapGorunumu = {
-  notlar: 'dipnot', baslikYeri: 'ust', bolumGorselleri: {}, kapak: null, basHarf: false, sus: false, bolumYaziyla: false, ayrac: 'uc-yildiz', icindekiler: 'yok', kisiler: false, terimler: false, takvim: false, harita: null,
+  notlar: 'dipnot', baslikYeri: 'ust', bolumGorselleri: {}, yazar: '', altMetinler: {}, kapak: null, basHarf: false, sus: false, bolumYaziyla: false, ayrac: 'uc-yildiz', icindekiler: 'yok', kisiler: false, terimler: false, takvim: false, harita: null,
 };
 export const AYRAC_METNI: Record<SahneAyraci, string> = { yildizlar: '⁂', 'uc-yildiz': '*   *   *', sus: '❦', bos: '' };
 export const SUS = '❦';
-export interface KitapGorseli { veri: Uint8Array; tur: 'image/png' | 'image/jpeg'; en: number; boy: number }
+export interface KitapGorseli { veri: Uint8Array; tur: 'image/png' | 'image/jpeg'; en: number; boy: number; /** Alternatif metin (K46). */ alt?: string }
 /** Kitap sonu eki: dizin, sözlük ya da takvim satırları; harita için görsel. */
 export interface KitapEki { baslik: string; girdiler: { ad: string; aciklama: string }[]; gorsel?: KitapGorseli | null; not?: string }
 
@@ -56,6 +60,10 @@ export function gorunumDuzelt(v: unknown): KitapGorunumu {
     baslikYeri: x.baslikYeri === 'asagi' || x.baslikYeri === 'ayri' ? x.baslikYeri : 'ust',
     bolumGorselleri: Object.fromEntries(Object.entries(x.bolumGorselleri && typeof x.bolumGorselleri === 'object' ? x.bolumGorselleri as Record<string, unknown> : {})
       .filter(([k, v]) => /^[0-9a-z]{1,64}$/.test(k) && typeof v === 'string' && /^[0-9a-f]{64}$/.test(v)).slice(0, 500)) as Record<string, string>,
+    yazar: typeof x.yazar === 'string' ? x.yazar.replace(/\s+/g, ' ').trim().slice(0, 120) : '',
+    altMetinler: Object.fromEntries(Object.entries(x.altMetinler && typeof x.altMetinler === 'object' ? x.altMetinler as Record<string, unknown> : {})
+      .filter(([k, v]) => /^[0-9a-f]{64}$/.test(k) && typeof v === 'string' && v.trim())
+      .map(([k, v]) => [k, (v as string).replace(/\s+/g, ' ').trim().slice(0, 300)]).slice(0, 500)),
   };
 }
 

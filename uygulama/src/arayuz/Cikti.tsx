@@ -1,7 +1,7 @@
 // Okunabilir dışa aktarma (§10.11): evrenin Markdown klasörü; eserin PDF'i, Word dosyası, EPUB'u ve yazdırılabilir sayfası.
 import { useEffect, useState } from 'preact/hooks';
 import type { Istemci } from '../veri/istemci';
-import type { CiktiAgaci, CiktiSahnesi } from '../veri/api';
+import type { CiktiAgaci, CiktiDenetimMaddesi, CiktiSahnesi } from '../veri/api';
 import { SAHNE_CALISMA } from '../alan/sablon';
 import { KitapGorunumuAyarlari } from './KitapGorunumu';
 
@@ -58,6 +58,37 @@ function disaridakileriOku(a: string): Set<string> {
 const durumAdi = (k: string | null) => SAHNE_CALISMA.find((d) => d.kod === k)?.ad ?? null;
 
 /** Eserin PDF, Word, EPUB ve yazdırma düğmeleri, girecek sahnelerin seçimiyle; eserin sayfasında ve Yedek sekmesinde aynı. */
+const IMLER: Record<CiktiDenetimMaddesi['tur'], [string, string]> = { tamam: ['✓', 'Tamam'], uyari: ['!', 'Bakılmalı'], bilgi: ['i', 'Bilgi'] };
+
+/** Çıktı öncesi denetim (K46): açılınca ve istenince yeniden denetler; indirmeyi engellemez. */
+function CiktiDenetimi({ istemci, evren, eser, sahneler }: { istemci: Istemci; evren: string; eser: string; sahneler?: string[] }) {
+  const [l, setL] = useState<CiktiDenetimMaddesi[] | null>(null);
+  const [acik, setAcik] = useState(false);
+  const [hata, setHata] = useState<string | null>(null);
+  const denetle = () => { setHata(null); istemci.iste('ciktiDenetimi', { evren, eser, sahneler }).then(setL, (e) => setHata((e as Error).message)); };
+  const anahtar = sahneler?.join(',') ?? '';
+  useEffect(() => { if (acik) denetle(); else setL(null); }, [acik, evren, eser, anahtar]);
+  const uyari = l?.filter((x) => x.tur === 'uyari').length ?? 0;
+  return (
+    <details class="cikti-denetimi" onToggle={(e) => setAcik((e.currentTarget as HTMLDetailsElement).open)}>
+      <summary class="kucuk"><strong>Çıktıdan önce denetle</strong> <span class="soluk">{l ? (uyari ? `${uyari} madde bakılmalı` : 'bakılacak madde yok') : 'yazar adı, kapak, alternatif metin, boş bölüm, dizgi'}</span></summary>
+      {hata && <p class="hata kucuk">{hata}</p>}
+      {l && (
+        <ul class="cikti-denetim-listesi">
+          {l.map((x, i) => (
+            <li key={i} class={`denetim-${x.tur}`}>
+              <span class="denetim-imi" role="img" aria-label={IMLER[x.tur][1]}>{IMLER[x.tur][0]}</span>
+              <span><strong class="kucuk">{x.baslik}</strong>{x.aciklama && <span class="soluk kucuk"> · {x.aciklama}</span>}
+                {x.bag === 'metin-denetimi' && <> <a class="kucuk" href={`#/e/${evren}/metin-denetimi`}>Metin denetimini aç</a></>}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {l && <button type="button" class="dugme sade kucuk" onClick={denetle}>Yeniden denetle</button>}
+    </details>
+  );
+}
+
 function CiktiDugmeleri({ istemci, evren, eser }: { istemci: Istemci; evren: string; eser: string | null }) {
   const [basliklar, setBasliklar] = useState(false);
   const [hata, setHata] = useState<string | null>(null);
@@ -146,6 +177,7 @@ function CiktiDugmeleri({ istemci, evren, eser }: { istemci: Istemci; evren: str
         </details>
       )}
       {eser && agac && tum.length > 0 && !bos && <KitapGorunumuAyarlari istemci={istemci} evren={evren} eser={eser} sahneler={sahneler} />}
+      {eser && agac && tum.length > 0 && !bos && <CiktiDenetimi istemci={istemci} evren={evren} eser={eser} sahneler={sahneler} />}
       <div class="satir">
         <label class="kucuk"><input type="checkbox" checked={basliklar} onChange={(e) => setBasliklar((e.target as HTMLInputElement).checked)} /> Sahne adlarını başlık olarak yaz</label>
       </div>

@@ -127,7 +127,7 @@ import * as kaliciIz from './kalici-iz';
 import type { KaliciIzTuru } from '../veri/api';
 import * as olcekli from './olcekli';
 import type { OlcekliAraziGirdisi, OlcekliHizKurali, OlcekliOlcekTanimi } from '../veri/api';
-import type { BenzerAd, MetinDenetimiSonucu, MetinOlcumu, OlcumKarsilastirmasi, KitapSonuDurumu, MetinEslesmesi, OkumaParcasi, YapiSahnesi } from '../veri/api';
+import type { CiktiDenetimMaddesi, BenzerAd, MetinDenetimiSonucu, MetinOlcumu, OlcumKarsilastirmasi, KitapSonuDurumu, MetinEslesmesi, OkumaParcasi, YapiSahnesi } from '../veri/api';
 import { sayiDegeriMi, sayiGirdisi, sayiMetni } from '../alan/nicelik';
 import { kullaniciIletisi } from './ileti';
 
@@ -3755,8 +3755,10 @@ export class Hizmet implements Omit<Istekler, 'jetonVer' | 'baglantiyiKes' | 'ye
     }
     if (g.takvim) ekler.push(cikti.takvimEki(e));
     const h = g.harita ? cikti.haritaGorseli(e, g.harita) : null;
-    if (h) { const gorsel = await this.kitapGorseli(e, h.gorsel); if (gorsel) ekler.push({ baslik: h.ad, girdiler: [], gorsel }); }
-    return { kapak: await this.kitapGorseli(e, g.kapak), ekler };
+    if (h) { const gorsel = await this.kitapGorseli(e, h.gorsel); if (gorsel) ekler.push({ baslik: h.ad, girdiler: [], gorsel: { ...gorsel, alt: g.altMetinler[h.gorsel] || h.ad } }); }
+    const kapak = await this.kitapGorseli(e, g.kapak);
+    if (kapak && g.kapak) kapak.alt = g.altMetinler[g.kapak] ?? '';
+    return { kapak, ekler };
   }
   private async kitapHazirla(evren: string, eser: string, sahneBasliklari: boolean, sahneler?: string[]): Promise<Kitap> {
     const e = this.evren(evren);
@@ -3764,7 +3766,10 @@ export class Hizmet implements Omit<Istekler, 'jetonVer' | 'baglantiyiKes' | 'ye
     const { sahneKodlari, ...kitap } = cikti.eserKitabi(e, eser, sahneBasliklari, this.ciktiSecimi(sahneler));
     // Bölümden önceki tam sayfa görseller (K46).
     const bg = kitap.gorunum!.bolumGorselleri;
-    for (const b of kitap.bolumler) if (b.kod && bg[b.kod]) b.gorsel = await this.kitapGorseli(e, bg[b.kod]);
+    for (const b of kitap.bolumler) if (b.kod && bg[b.kod]) {
+      b.gorsel = await this.kitapGorseli(e, bg[b.kod]);
+      if (b.gorsel) b.gorsel.alt = kitap.gorunum!.altMetinler[bg[b.kod]] ?? '';
+    }
     return { ...kitap, ...(await this.kitapEkleri(e, kitap.gorunum!, sahneKodlari)) };
   }
   async epubYaz({ evren, eser, sahneBasliklari = false, sahneler }: { evren: string; eser: string; sahneBasliklari?: boolean; sahneler?: string[] }) {
@@ -3795,9 +3800,56 @@ export class Hizmet implements Omit<Istekler, 'jetonVer' | 'baglantiyiKes' | 'ye
       .map((r) => ({ kayit: r.kod as string, ad: r.ad as string, gorsel: r.gorsel as string }));
     return {
       gorunum: cikti.gorunumOku(e, eser), gorseller,
-      haritalar: e.db.selectObjects('SELECT kod, ad FROM haritalar WHERE silindi IS NULL ORDER BY ad').map((r) => ({ kod: r.kod as string, ad: r.ad as string })),
+      haritalar: e.db.selectObjects('SELECT kod, ad FROM haritalar WHERE silindi IS NULL ORDER BY ad').map((r) => ({ kod: r.kod as string, ad: r.ad as string, gorsel: cikti.haritaGorseli(e, r.kod as string)?.gorsel ?? null })),
       sayilar, takvimVar: !!takvimOku(e.db).aylar?.length,
     };
+  }
+  /** Çıktı öncesi denetim (K46, öneri 19): mağaza ve e-kitap okuyucuların istediği bilgiler, görsellerin alternatif metni
+   *  ve çözünürlüğü, boş bölüm, dizgi bulguları, gözden geçirilmemiş sahneler. Metne dokunmaz. */
+  ciktiDenetimi({ evren, eser, sahneler }: { evren: string; eser: string; sahneler?: string[] }): CiktiDenetimMaddesi[] {
+    const e = this.evren(evren);
+    this.eserKontrol(e, eser);
+    const g = cikti.gorunumOku(e, eser);
+    const secili = sahneler ? new Set(sahneler) : null;
+    const l: CiktiDenetimMaddesi[] = [];
+    const boyut = (ad: string) => { const r = e.db.selectObject('SELECT en, boy FROM medya WHERE ad=?', [ad]); return r ? { en: Number(r.en) || 0, boy: Number(r.boy) || 0 } : null; };
+    l.push(g.yazar ? { tur: 'tamam', baslik: `Yazar adı: ${g.yazar}` } : { tur: 'uyari', baslik: 'Yazar adı yok', aciklama: 'Mağazalar ve e-kitap okuyucuları yazar adını ister. Kitap görünümünde yazın.' });
+    if (!g.kapak) l.push({ tur: 'uyari', baslik: 'Kapak görseli yok', aciklama: 'Mağazalar kapak görseli ister; seçilmezse yalnız ad yazılı sade kapak çıkar.' });
+    else {
+      const b = boyut(g.kapak);
+      if (!b || !b.en) l.push({ tur: 'bilgi', baslik: 'Kapağın boyutu okunamadı' });
+      else if (b.en < 1600 || b.boy < 2560) l.push({ tur: 'uyari', baslik: `Kapak ${b.en} × ${b.boy} piksel`, aciklama: 'Mağazaların çoğu en az 1600 × 2560 piksel ister (en ile boy oranı 1 : 1,6).' });
+      else if (Math.abs(b.boy / b.en - 1.6) > 0.15) l.push({ tur: 'bilgi', baslik: `Kapak ${b.en} × ${b.boy} piksel`, aciklama: 'Boyutu yeterli; mağazaların önerdiği oran 1 : 1,6, kapağınız farklı.' });
+      else l.push({ tur: 'tamam', baslik: `Kapak ${b.en} × ${b.boy} piksel` });
+    }
+    const agac = cikti.ciktiAgaci(e, eser);
+    const bolumAdi = new Map(agac.bolumler.map((b) => [b.kod, b.ad]));
+    const girenBolumler = agac.bolumler.filter((b) => !secili || b.sahneler.some((s) => secili.has(s.kod)));
+    const gorseller: { ad: string; gorsel: string }[] = [];
+    if (g.kapak) gorseller.push({ ad: 'Kapak', gorsel: g.kapak });
+    for (const b of girenBolumler) if (g.bolumGorselleri[b.kod]) gorseller.push({ ad: `“${bolumAdi.get(b.kod)}” bölüm görseli`, gorsel: g.bolumGorselleri[b.kod] });
+    const h = g.harita ? cikti.haritaGorseli(e, g.harita) : null;
+    if (h) gorseller.push({ ad: `Harita: ${h.ad}`, gorsel: h.gorsel });
+    const altsiz = gorseller.filter((x) => !g.altMetinler[x.gorsel]);
+    if (gorseller.length) l.push(altsiz.length
+      ? { tur: 'uyari', baslik: `${altsiz.length} görselin alternatif metni yok`, aciklama: `${altsiz.map((x) => x.ad).join(', ')}. Görmeyen okurlar için ekran okuyucu bu metni okur; yazılmazsa kapakta eser adı, haritada harita adı kullanılır, bölüm görseli süs sayılır.` }
+      : { tur: 'tamam', baslik: `${gorseller.length} görselin hepsinin alternatif metni var` });
+    const dusuk = gorseller.slice(g.kapak ? 1 : 0).filter((x) => { const b = boyut(x.gorsel); return b && b.en > 0 && b.en < 1000; });
+    if (dusuk.length) l.push({ tur: 'uyari', baslik: `${dusuk.length} görsel 1000 pikselden dar`, aciklama: `${dusuk.map((x) => x.ad).join(', ')}: tam sayfada ve baskıda bulanık görünebilir.` });
+    const tumSahneler = [...agac.dogrudan, ...agac.bolumler.flatMap((b) => b.sahneler)].filter((s) => !secili || secili.has(s.kod));
+    const metinsiz = tumSahneler.filter((s) => !s.metinli);
+    if (metinsiz.length) l.push({ tur: 'bilgi', baslik: `${metinsiz.length} sahnenin metni yok`, aciklama: `${metinsiz.slice(0, 8).map((s) => s.ad).join(', ')}${metinsiz.length > 8 ? '…' : ''}: çıktıya girmez.` });
+    const bos = girenBolumler.filter((b) => !b.sahneler.some((s) => s.metinli && (!secili || secili.has(s.kod))));
+    if (bos.length) l.push({ tur: 'uyari', baslik: `${bos.length} bölümün metni yok`, aciklama: `${bos.map((b) => b.ad).join(', ')}: bölüm başlığı boş sayfayla çıkar.` });
+    const gozden = tumSahneler.filter((s) => s.metinli && s.calisma !== 'gozden_gecirildi');
+    if (gozden.length) l.push({ tur: 'bilgi', baslik: `${gozden.length} sahne henüz “Gözden geçirildi” değil`, aciklama: `${gozden.slice(0, 8).map((s) => s.ad).join(', ')}${gozden.length > 8 ? '…' : ''}.` });
+    let d: MetinDenetimiSonucu;
+    try { d = this.metinDenetimi({ evren, kapsam: eser }); } catch { return l; }
+    const dizgi = d.bulgular.filter((b) => (b.tur === 'dizgi' || b.tur === 'ek' || b.tur === 'karar') && b.karar?.durum !== 'kabul' && (!secili || secili.has(b.sahne.kod)));
+    l.push(dizgi.length
+      ? { tur: 'uyari', baslik: `${dizgi.length} dizgi ve yazım bulgusu`, aciklama: 'Çift boşluk, kapanmamış tırnak, özel ad ekleri, yazım kararlarınız. Araçlar › Metin denetimi sayfasında bakın.', bag: 'metin-denetimi' }
+      : { tur: 'tamam', baslik: 'Dizgi ve yazım bulgusu yok' });
+    return l;
   }
   kitapGorunumuYaz({ evren, eser, gorunum }: { evren: string; eser: string; gorunum: KitapGorunumu }) {
     const e = this.evren(evren);

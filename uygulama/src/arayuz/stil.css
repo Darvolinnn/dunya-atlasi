@@ -2052,3 +2052,11 @@ html.yalniz-diyalog .yaz-kagidi .ProseMirror > .diyalog-paragrafi { opacity: 1; 
 .olcum-farki { font-variant-numeric: tabular-nums; }
 .olcum-kiyasi h4, .olcum-kiyasi p { margin: 0; }
 .olcum-kiyasi .tablo-kap { margin-top: 0.3rem; }
+.cikti-denetimi { margin: 0.5rem 0; }
+.cikti-denetim-listesi { list-style: none; padding: 0; margin: 0.5rem 0; display: grid; gap: 0.35rem; }
+.cikti-denetim-listesi li { display: flex; gap: 0.5rem; align-items: baseline; }
+.denetim-imi { flex: none; width: 1.3rem; height: 1.3rem; border-radius: 50%; display: inline-grid; place-items: center; font-size: 0.75rem; font-weight: 700; background: var(--yuzey-2, rgba(127,127,127,.15)); }
+.denetim-tamam .denetim-imi { color: var(--basari, #3d8b5a); }
+.denetim-uyari .denetim-imi { color: var(--vurgu, #b07a1a); }
+.denetim-bilgi .denetim-imi { color: var(--soluk, #888); }
+input.alt-metin { width: 100%; margin-top: 0.35rem; font-size: 0.85rem; }

@@ -299,3 +299,24 @@ test('taslakla ölçüm karşılaştırması', async ({ page: p }) => {
   await kiyas.scrollIntoViewIfNeeded();
   await resim(p, '19-taslak-kiyasi');
 });
+
+test('yazar adı ve çıktı öncesi denetim', async ({ page: p }) => {
+  test.setTimeout(120_000);
+  await p.setViewportSize({ width: 1400, height: 900 });
+  const ev = await ornekEvren(p);
+  await p.goto(`/#/e/${ev}/yedek`);
+  const kg = p.locator('.kitap-gorunumu');
+  await expect(kg).toContainText('Kitap görünümü');
+  if (!(await kg.evaluate((d) => (d as HTMLDetailsElement).open))) await kg.locator('summary').click();
+  const den = p.locator('.cikti-denetimi');
+  await den.locator('summary').click();
+  await expect(den.locator('li', { hasText: 'Yazar adı yok' })).toBeVisible();
+  await kg.getByLabel('Yazar adı').fill('Ada Kaya');
+  await kg.getByLabel('Yazar adı').press('Tab');
+  await den.getByRole('button', { name: 'Yeniden denetle' }).click();
+  await expect(den.locator('li', { hasText: 'Yazar adı: Ada Kaya' })).toBeVisible();
+  await kg.locator('summary').click();
+  await den.scrollIntoViewIfNeeded();
+  await p.waitForTimeout(300);
+  await resim(p, '20-cikti-denetimi');
+});

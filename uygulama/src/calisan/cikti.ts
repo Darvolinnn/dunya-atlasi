@@ -190,11 +190,13 @@ function eserBolumleri(e: EvrenVt, eser: string, sahneBasliklari: boolean, secil
 const bolumBasi = (b: Bolum, g: KitapGorunumu) =>
   `<div class="bolum-basi baslik-${g.baslikYeri}">${b.numara ? `<p class="numara">${xmlKacis(b.numara)}</p>\n` : ''}<h2>${xmlKacis(b.baslik)}</h2>\n${g.sus ? `<p class="sus">${SUS}</p>\n` : ''}</div>`;
 /** Bölümden önce tam sayfa görsel (K46). */
-const bolumGorseliHtml = (src: string | null) => (src ? `<div class="bolum-gorseli"><img src="${src}" alt=""/></div>\n` : '');
+const bolumGorseliHtml = (src: string | null, alt = '') => (src ? `<div class="bolum-gorseli"><img src="${src}" alt="${xmlKacis(alt)}"/></div>\n` : '');
+/** Başlık sayfasında yazar adı (K46). */
+const yazarHtml = (g: KitapGorunumu) => (g.yazar ? `<p class="yazar">${xmlKacis(g.yazar)}</p>` : '');
 
 /** Kitap sonu eki: başlık, satırlar ve (haritada) görsel. */
 const ekHtml = (k: KitapEki, gorsel: string | null) => `<h2>${xmlKacis(k.baslik)}</h2>
-${gorsel ? `<p class="gorsel"><img src="${gorsel}" alt="${xmlKacis(k.baslik)}"/></p>` : ''}
+${gorsel ? `<p class="gorsel"><img src="${gorsel}" alt="${xmlKacis(k.gorsel?.alt ?? k.baslik)}"/></p>` : ''}
 ${k.girdiler.length ? `<dl>${k.girdiler.map((x) => `<dt>${xmlKacis(x.ad)}</dt><dd>${xmlKacis(x.aciklama) || '&#160;'}</dd>`).join('\n')}</dl>` : ''}
 ${k.not ? `<p class="not">${xmlKacis(k.not)}</p>` : ''}`;
 
@@ -284,7 +286,8 @@ export function haritaGorseli(e: EvrenVt, harita: string): { ad: string; gorsel:
   return r && g ? { ad: r.ad as string, gorsel: g } : null;
 }
 
-const STIL = `div.baslik-asagi { margin-top: 30%; }
+const STIL = `p.yazar { text-align: center; text-indent: 0; font-style: italic; margin-top: 1.5em; }
+div.baslik-asagi { margin-top: 30%; }
 div.baslik-ayri { margin-top: 40%; page-break-after: always; break-after: page; }
 div.bolum-gorseli { text-align: center; page-break-after: always; break-after: page; margin: 0; }
 div.bolum-gorseli img { max-width: 100%; max-height: 95vh; }
@@ -345,7 +348,7 @@ export function epubDosyalari(e: EvrenVt, eser: string, sahneBasliklari: boolean
     <dc:identifier id="kimlik">urn:dunya-atlasi:${xmlKacis(eser)}</dc:identifier>
     <dc:title>${xmlKacis(ad)}</dc:title>
     <dc:language>tr</dc:language>
-    <meta property="dcterms:modified">${degisti}</meta>
+${g.yazar ? `    <dc:creator>${xmlKacis(g.yazar)}</dc:creator>\n` : ''}    <meta property="dcterms:modified">${degisti}</meta>
   </metadata>
   <manifest>
     <item id="nav" href="icindekiler.xhtml" media-type="application/xhtml+xml" properties="nav"/>
@@ -368,8 +371,8 @@ ${sayfalar.map((s) => `<li><a href="${s.dosya}">${xmlKacis(s.numara ? `${s.numar
 ${sonNot ? '<li><a href="notlar.xhtml">Notlar</a></li>\n' : ''}${ekSayfalari.map((x) => `<li><a href="${x.dosya}">${xmlKacis(x.k.baslik)}</a></li>`).join('\n')}
 </ol></nav>`);
   const kapakGovde = kapakDosyasi
-    ? `<section epub:type="cover" class="kapak-gorseli"><img src="${kapakDosyasi}" alt="${xmlKacis(ad)}"/></section>\n<section epub:type="titlepage"><h1>${xmlKacis(ad)}</h1></section>`
-    : `<section epub:type="titlepage"><h1>${xmlKacis(ad)}</h1></section>`;
+    ? `<section epub:type="cover" class="kapak-gorseli"><img src="${kapakDosyasi}" alt="${xmlKacis(ek.kapak!.alt || ad)}"/></section>\n<section epub:type="titlepage"><h1>${xmlKacis(ad)}</h1>${yazarHtml(g)}</section>`
+    : `<section epub:type="titlepage"><h1>${xmlKacis(ad)}</h1>${yazarHtml(g)}</section>`;
   const dosyalar: ZipDosyasi[] = [
     { ad: 'mimetype', veri: yazi('application/epub+zip'), sikistirma: false },
     { ad: 'META-INF/container.xml', veri: yazi(`<?xml version="1.0" encoding="utf-8"?>
@@ -383,7 +386,7 @@ ${sonNot ? '<li><a href="notlar.xhtml">Notlar</a></li>\n' : ''}${ekSayfalari.map
     { ad: 'OEBPS/kapak.xhtml', veri: yazi(xhtmlSayfa(ad, kapakGovde)) },
     ...(kapakDosyasi ? [{ ad: `OEBPS/${kapakDosyasi}`, veri: ek.kapak!.veri, sikistirma: false }] : []),
     ...sayfalar.flatMap((s) => s.gorselDosyasi ? [{ ad: `OEBPS/${s.gorselDosyasi}`, veri: s.gorsel!.veri, sikistirma: false }] : []),
-    ...sayfalar.map((s) => ({ ad: `OEBPS/${s.dosya}`, veri: yazi(xhtmlSayfa(s.baslik, `${bolumGorseliHtml(s.gorselDosyasi)}<section epub:type="chapter">${bolumBasi(s, g)}${s.govde}${bolumNotlari(s, g)}</section>`)) })),
+    ...sayfalar.map((s) => ({ ad: `OEBPS/${s.dosya}`, veri: yazi(xhtmlSayfa(s.baslik, `${bolumGorseliHtml(s.gorselDosyasi, s.gorsel?.alt)}<section epub:type="chapter">${bolumBasi(s, g)}${s.govde}${bolumNotlari(s, g)}</section>`)) })),
     ...(sonNot ? [{ ad: 'OEBPS/notlar.xhtml', veri: yazi(xhtmlSayfa('Notlar', sonNotlarHtml(sayfalar))) }] : []),
     ...ekSayfalari.flatMap((x) => [
       { ad: `OEBPS/${x.dosya}`, veri: yazi(xhtmlSayfa(x.k.baslik, `<section epub:type="backmatter">${ekHtml(x.k, x.gorsel)}</section>`)) },
@@ -410,10 +413,10 @@ body { margin: 0; font-size: 11pt; }
 section.bolum { break-before: page; }
 ol.icindekiler { list-style: none; padding: 0; } ol.icindekiler ol { list-style: none; padding-left: 1.5em; }
 </style></head><body>
-${ek.kapak ? `<div class="kapak-gorseli"><img src="${veriAdresi(ek.kapak)}" alt=""></div>` : ''}
-<div class="kapak"><h1>${xmlKacis(ad)}</h1></div>
+${ek.kapak ? `<div class="kapak-gorseli"><img src="${veriAdresi(ek.kapak)}" alt="${xmlKacis(ek.kapak.alt || ad)}"></div>` : ''}
+<div class="kapak"><div><h1>${xmlKacis(ad)}</h1>${yazarHtml(g)}</div></div>
 ${icindekiler}
-${bolumler.map((b) => { const gr = b.kod ? ek.bolumGorselleri?.get(b.kod) : null; return `${gr ? `<section class="bolum">${bolumGorseliHtml(veriAdresi(gr))}</section>` : ''}<section class="bolum">${bolumBasi(b, g)}${b.govde}${bolumNotlari(b, g)}</section>`; }).join('\n')}
+${bolumler.map((b) => { const gr = b.kod ? ek.bolumGorselleri?.get(b.kod) : null; return `${gr ? `<section class="bolum">${bolumGorseliHtml(veriAdresi(gr), gr.alt)}</section>` : ''}<section class="bolum">${bolumBasi(b, g)}${b.govde}${bolumNotlari(b, g)}</section>`; }).join('\n')}
 ${g.notlar === 'sonnot' && bolumler.some((b) => b.notlar?.length) ? `<section class="bolum">${sonNotlarHtml(bolumler)}</section>` : ''}
 ${ek.ekler.map((k) => `<section class="bolum">${ekHtml(k, k.gorsel ? veriAdresi(k.gorsel) : null)}</section>`).join('\n')}
 </body></html>`;

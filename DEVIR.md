@@ -482,7 +482,8 @@ Kullanıcı (2 Aralık) bilgisayarındaki Alhora 1.44.0 programının denenmesin
   - Sınama: `test/k46-plan.test.ts` (4), `e2e/k46.spec.ts` (gerilim/pano, plan belgesi, başlığın korunması).
 - [ ] **Paket C, inceleme:** (15) ek metin ölçümleri (Türkçeye uyarlanmış; İngilizceye özgü -ly zarf ve İngilizce okunabilirlik formülü yerine Türkçe karşılıkları) · (16) bulgu inceleme akışı · (17) taslakları ölçümle karşılaştırma · (18) yazım kararları listesi · (19) alternatif metin ve çıktı öncesi denetim · (29) kenar olguları.
   - [x] (15) ölçümler, (16) inceleme akışı, (18) yazım kararları kodlandı (2 Aralık; `alan/metin-olcumu.ts`, `alan/yazim-kararlari.ts`, `MetinDenetimi.tsx`; resimler taslaklar/k46/17-18). 
-  - [x] (17) taslakla ölçüm karşılaştırması (`metinOlcumuKarsilastir`, adlandırılmış sürümle; resim 19). Kalan: (19), (29).
+  - [x] (17) taslakla ölçüm karşılaştırması (`metinOlcumuKarsilastir`, adlandırılmış sürümle; resim 19). 
+  - [x] (19) yazar adı, görsellerde alternatif metin, çıktıdan önce denetim (`ciktiDenetimi`; resim 20). Kalan: (29).
 - [ ] **Paket D, dünya:** (26) artık yıl kuralı, aylar takvimde · (24) dil atölyesi eksikleri · (27) dünya tablosu · (28) bağ zinciri ve ağı resim olarak kaydetme · (25) elle çizilen alfabe ve yazı tipi.
 - [ ] **Paket E, çıktı ve kişisel:** (43) yazma istatistiği · (33) cihaz önizlemesi · (36) kapak açılımı ve eksik sayfa uyarısı · (35) basılı kitap modeli ve QR · (40) yazarlık kanıtı.
 - [ ] **Paket F, 3B harita:** önce teknik deney (tablette ve Windows'ta 3B çizim hızı, bellek; depo dışında, §14.3), sonra (21) arazi üretimi ve fırçalar, (22) görünüş biçimleri, (23) yolculuk süresi, yükselti profili, canlandırma. Var olan harita (görsel yükle, işaretle, ölçek, rota) korunur; 3B harita yeni bir harita türüdür.

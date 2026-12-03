@@ -974,6 +974,8 @@ export interface MetinEslesmesi { sahne: KisaKayit; anahtar: string; once: strin
 export interface YapiSahnesi { kod: string; ad: string; tur: string; karar: string; tarih: EvrenTarihi | null; sira: number; calisma?: string | null; kelime?: number }
 export interface YapiBolumu { kod: string; ad: string; karar: string; sira: number; sahneler: YapiSahnesi[]; /** Önsöz ya da sonsöz (K46); olağan bölümde null. */ bolumTuru?: 'onsoz' | 'sonsoz' | null }
 /** Çıktıda seçilebilecek sahne (§10.11): çalışma durumu ve metni olup olmadığı. */
+/** Çıktı öncesi denetimin bir maddesi (K46). bag: ilgili araç sayfası. */
+export interface CiktiDenetimMaddesi { tur: 'tamam' | 'uyari' | 'bilgi'; baslik: string; aciklama?: string; bag?: 'metin-denetimi' }
 export interface CiktiSahnesi { kod: string; ad: string; calisma: string | null; metinli: boolean }
 export interface CiktiAgaci { dogrudan: CiktiSahnesi[]; bolumler: { kod: string; ad: string; sahneler: CiktiSahnesi[] }[] }
 /** Bölümün ağaçtaki etiketi: "3. bölüm", "Önsöz" ya da "Sonsöz" (K46). */
@@ -1639,10 +1641,11 @@ export interface Istekler {
   epubYaz(a: { evren: string; eser: string; sahneBasliklari?: boolean; sahneler?: string[] }): Promise<{ dosyaAdi: string; veri: Uint8Array }>;
   eserBaskiSayfasi(a: { evren: string; eser: string; sahneBasliklari?: boolean; sahneler?: string[] }): Promise<{ html: string }>;
   eserKitabi(a: { evren: string; eser: string; sahneBasliklari?: boolean; sahneler?: string[] }): Promise<{ dosyaKoku: string; kitap: Kitap }>;
-  kitapGorunumu(a: { evren: string; eser: string; sahneler?: string[] }): { gorunum: KitapGorunumu; gorseller: { kayit: string; ad: string; gorsel: string }[]; haritalar: { kod: string; ad: string }[]; sayilar: { kisiler: number; terimler: number }; takvimVar: boolean };
+  kitapGorunumu(a: { evren: string; eser: string; sahneler?: string[] }): { gorunum: KitapGorunumu; gorseller: { kayit: string; ad: string; gorsel: string }[]; haritalar: { kod: string; ad: string; gorsel: string | null }[]; sayilar: { kisiler: number; terimler: number }; takvimVar: boolean };
   kitapGorunumuYaz(a: { evren: string; eser: string; gorunum: KitapGorunumu }): void;
   docxYaz(a: { evren: string; eser: string; sahneBasliklari?: boolean; sahneler?: string[] }): Promise<{ dosyaAdi: string; veri: Uint8Array }>;
   ciktiAgaci(a: { evren: string; eser: string }): CiktiAgaci;
+  ciktiDenetimi(a: { evren: string; eser: string; sahneler?: string[] }): CiktiDenetimMaddesi[];
   belgeSunumu(a: { evren: string; kod: string }): { sunum: BelgeSunumu; adlar: Record<string, string> };
   belgeSunumuYaz(a: { evren: string; kod: string; sunum: BelgeSunumu }): void;
   okurYayini(a: { evren: string; eser: string }): OkurYayini;
