@@ -32,18 +32,68 @@ export interface KitapGorunumu {
   yazar: string;
   /** Görsellerin alternatif metni: görselin içerik adı → metin (K46). Boşsa kapakta eser adı, haritada harita adı kullanılır; bölüm görseli süs sayılır. */
   altMetinler: Record<string, string>;
+  /** Künye (telif) sayfası: başlık sayfasının ardında (K46). Hepsi boşsa sayfa çıkmaz. */
+  kunye: Kunye;
+  /** Kitabın sonunda "Yazar Hakkında" sayfası (K46); boşsa çıkmaz. */
+  yazarHakkinda: string;
+  /** Basılı kitabın kapak açılımı (K46): arka kapak yazısı, arka kapak ve sırt rengi, kâğıt türü. */
+  arkaKapak: string;
+  kapakRengi: string;
+  kagit: KagitTuru;
 }
+export interface Kunye { yayinevi: string; isbn: string; baski: string; telif: string }
+export type KagitTuru = 'kitap-60' | 'hamur-70' | 'hamur-80' | 'kuse-90';
+/** Kâğıt türleri ve bir yaprağın (iki sayfa) yaklaşık kalınlığı, mm. Matbaanın verdiği ölçü esastır. */
+export const KAGITLAR: [KagitTuru, string, number][] = [
+  ['kitap-60', 'Kitap kâğıdı 60 g (krem, kabarık)', 0.1], ['hamur-70', '2. hamur 70 g', 0.085], ['hamur-80', '1. hamur 80 g', 0.1], ['kuse-90', 'Kuşe 90 g', 0.075],
+];
+/** Kapağın sırtı dışındaki payı (karton), mm. */
+export const KAPAK_KARTONU = 0.6;
+/** Sırt kalınlığı (mm): yaprak sayısı × kâğıt kalınlığı + kapak kartonu. */
+export function sirtKalinligi(sayfa: number, kagit: KagitTuru): number {
+  const k = KAGITLAR.find((x) => x[0] === kagit)?.[2] ?? 0.1;
+  return Math.round((Math.ceil(sayfa / 2) * k + KAPAK_KARTONU) * 10) / 10;
+}
+/** Matbaada sayfa sayısı çift olur; tek sayıda bir boş sayfa eklenir. */
+export const baskiSayfaSayisi = (n: number) => n + (n % 2);
+const RAKAMLAR = (s: string) => s.replace(/[^0-9Xx]/g, '').toUpperCase();
+/** ISBN-10 ya da ISBN-13 denetim basamağıyla doğru mu? Boşsa null. */
+export function isbnGecerli(s: string): boolean | null {
+  const r = RAKAMLAR(s);
+  if (!r) return null;
+  if (r.length === 13 && /^\d{13}$/.test(r)) return [...r].reduce((t, c, i) => t + Number(c) * (i % 2 ? 3 : 1), 0) % 10 === 0;
+  if (r.length === 10 && /^\d{9}[\dX]$/.test(r)) return [...r].reduce((t, c, i) => t + (c === 'X' ? 10 : Number(c)) * (10 - i), 0) % 11 === 0;
+  return false;
+}
+/** ISBN-13 rakamları (ISBN-10 ise 978 ile çevrilir); geçersizse null. Barkod için. */
+export function isbn13(s: string): string | null {
+  if (!isbnGecerli(s)) return null;
+  const r = RAKAMLAR(s);
+  if (r.length === 13) return r;
+  const g = '978' + r.slice(0, 9);
+  const d = (10 - ([...g].reduce((t, c, i) => t + Number(c) * (i % 2 ? 3 : 1), 0) % 10)) % 10;
+  return g + d;
+}
+/** Künye sayfasının satırları; hiçbiri yoksa boş. */
+export function kunyeSatirlari(k: { ad: string; gorunum?: KitapGorunumu }): string[] {
+  const g = k.gorunum; if (!g) return [];
+  const u = g.kunye;
+  if (!u.yayinevi && !u.isbn && !u.baski && !u.telif) return [];
+  return [k.ad + (g.yazar ? ` · ${g.yazar}` : ''), u.telif, u.baski, u.yayinevi, u.isbn ? `ISBN ${u.isbn}` : ''].filter(Boolean);
+}
+const RENK = /^#[0-9a-f]{6}$/;
 export type NotYeri = 'dipnot' | 'sonnot';
 /** ust: sayfanın üst kısmında (olağan); asagi: sayfanın üçte biri aşağıda, metin altında başlar; ayri: kendi sayfasında ortada, metin sonraki sayfada. */
 export type BaslikYeri = 'ust' | 'asagi' | 'ayri';
 export const VARSAYILAN_GORUNUM: KitapGorunumu = {
-  notlar: 'dipnot', baslikYeri: 'ust', bolumGorselleri: {}, yazar: '', altMetinler: {}, kapak: null, basHarf: false, sus: false, bolumYaziyla: false, ayrac: 'uc-yildiz', icindekiler: 'yok', kisiler: false, terimler: false, takvim: false, harita: null,
+  notlar: 'dipnot', baslikYeri: 'ust', bolumGorselleri: {}, yazar: '', altMetinler: {},
+  kunye: { yayinevi: '', isbn: '', baski: '', telif: '' }, yazarHakkinda: '', arkaKapak: '', kapakRengi: '#2f3b4a', kagit: 'kitap-60', kapak: null, basHarf: false, sus: false, bolumYaziyla: false, ayrac: 'uc-yildiz', icindekiler: 'yok', kisiler: false, terimler: false, takvim: false, harita: null,
 };
 export const AYRAC_METNI: Record<SahneAyraci, string> = { yildizlar: '⁂', 'uc-yildiz': '*   *   *', sus: '❦', bos: '' };
 export const SUS = '❦';
 export interface KitapGorseli { veri: Uint8Array; tur: 'image/png' | 'image/jpeg'; en: number; boy: number; /** Alternatif metin (K46). */ alt?: string }
 /** Kitap sonu eki: dizin, sözlük ya da takvim satırları; harita için görsel. */
-export interface KitapEki { baslik: string; girdiler: { ad: string; aciklama: string }[]; gorsel?: KitapGorseli | null; not?: string }
+export interface KitapEki { baslik: string; girdiler: { ad: string; aciklama: string }[]; gorsel?: KitapGorseli | null; not?: string; /** Düz paragraflar ("Yazar Hakkında", K46). */ paragraflar?: string[] }
 
 /** Gelen ayarı doğrular; tanınmayan değerler varsayılana döner. */
 export function gorunumDuzelt(v: unknown): KitapGorunumu {
@@ -64,6 +114,15 @@ export function gorunumDuzelt(v: unknown): KitapGorunumu {
     altMetinler: Object.fromEntries(Object.entries(x.altMetinler && typeof x.altMetinler === 'object' ? x.altMetinler as Record<string, unknown> : {})
       .filter(([k, v]) => /^[0-9a-f]{64}$/.test(k) && typeof v === 'string' && v.trim())
       .map(([k, v]) => [k, (v as string).replace(/\s+/g, ' ').trim().slice(0, 300)]).slice(0, 500)),
+    kunye: (() => {
+      const u = (x.kunye && typeof x.kunye === 'object' ? x.kunye : {}) as Record<string, unknown>;
+      const t = (v: unknown, n: number) => (typeof v === 'string' ? temizMetin(v).replace(/\s+/g, ' ').trim().slice(0, n) : '');
+      return { yayinevi: t(u.yayinevi, 120), isbn: t(u.isbn, 20), baski: t(u.baski, 120), telif: t(u.telif, 300) };
+    })(),
+    yazarHakkinda: typeof x.yazarHakkinda === 'string' ? temizMetin(x.yazarHakkinda).trim().slice(0, 3000) : '',
+    arkaKapak: typeof x.arkaKapak === 'string' ? temizMetin(x.arkaKapak).trim().slice(0, 1500) : '',
+    kapakRengi: typeof x.kapakRengi === 'string' && RENK.test(x.kapakRengi) ? x.kapakRengi : VARSAYILAN_GORUNUM.kapakRengi,
+    kagit: KAGITLAR.some(([k]) => k === x.kagit) ? x.kagit as KagitTuru : VARSAYILAN_GORUNUM.kagit,
   };
 }
 

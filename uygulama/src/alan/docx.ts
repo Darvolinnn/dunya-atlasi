@@ -2,7 +2,7 @@
 // gerekmez. Bölümler yeni sayfada başlar ve Word'ün gezinti bölmesinde görünür (Başlık 1); sahneler ayraçla ayrılır;
 // sayfa altında sayfa numarası vardır. Metin UTF-8'dir, dil Türkçe işaretlenir (yazım denetimi ve tireleme için).
 import { xmlKacis } from './cikti';
-import { AYRAC_METNI, SUS, VARSAYILAN_GORUNUM, type Blok, type Kitap, type KitapGorseli, type Parca } from './kitap';
+import { AYRAC_METNI, SUS, VARSAYILAN_GORUNUM, kunyeSatirlari, type Blok, type Kitap, type KitapGorseli, type Parca } from './kitap';
 import type { ZipDosyasi } from './zip';
 
 const yazi = (s: string) => new TextEncoder().encode(s);
@@ -70,6 +70,8 @@ function belge(k: Kitap, gorselNo: Map<KitapGorseli, number>, n: Notlar): string
   if (k.kapak && gorselNo.has(k.kapak)) out.push(`<w:p><w:pPr><w:jc w:val="center"/></w:pPr>${gorselXml(gorselNo.get(k.kapak)!, k.kapak, 16, 24)}</w:p>`, SAYFA_SONU);
   out.push(duz('KitapAdi', k.ad));
   if (g.yazar) out.push(duz('BolumNumarasi', g.yazar));
+  const kunye = kunyeSatirlari(k);
+  if (kunye.length) out.push(SAYFA_SONU, ...kunye.map((x) => paragraf('EkGirdisi', [{ metin: x }])));
   if (g.icindekiler !== 'yok') {
     const duzey = g.icindekiler === 'sahneler' ? '1-2' : '1-1';
     const girdiler = [
@@ -112,6 +114,7 @@ function belge(k: Kitap, gorselNo: Map<KitapGorseli, number>, n: Notlar): string
     if (ek.gorsel && gorselNo.has(ek.gorsel)) out.push(`<w:p><w:pPr><w:jc w:val="center"/></w:pPr>${gorselXml(gorselNo.get(ek.gorsel)!, ek.gorsel, 16, 22)}</w:p>`);
     for (const x of ek.girdiler) out.push(paragraf('EkGirdisi', [{ metin: x.ad, kalin: true }, ...(x.aciklama ? [{ metin: ` — ${x.aciklama}` }] : [])]));
     if (ek.not) out.push(paragraf('EkGirdisi', [{ metin: ek.not, egik: true }]));
+    (ek.paragraflar ?? []).forEach((x, i) => out.push(paragraf(i ? 'Normal' : 'IlkParagraf', [{ metin: x }])));
   }
   // A4, 2,5 cm kenar boşluğu; sayfa numarası altta ortada.
   const bolum = '<w:sectPr><w:footerReference w:type="default" r:id="rIdAlt"/><w:pgSz w:w="11906" w:h="16838"/>'

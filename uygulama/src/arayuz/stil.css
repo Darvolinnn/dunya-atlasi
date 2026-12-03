@@ -2216,3 +2216,9 @@ button.isi-hucre:hover, button.isi-hucre:focus-visible { outline: 2px solid var(
 .kitap-sayfasi.bos { background: transparent !important; box-shadow: none !important; }
 .cihaz-alt { margin: 0; text-align: center; color: #fff; }
 .cihaz-alt .soluk { color: rgb(255 255 255 / 0.7); }
+
+/* Künye ve basılı kitap kapağı (K46) */
+.kunye-alanlari { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 6px; }
+.kitap-ayari textarea.girdi { width: 100%; resize: vertical; }
+.basili-kapak input[type="color"] { width: 2.2rem; height: 1.6rem; padding: 0; border: 1px solid var(--cizgi, #ccc); border-radius: 6px; vertical-align: middle; background: none; }
+.basili-kapak-olcu { margin: 0; }

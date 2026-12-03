@@ -72,7 +72,7 @@ function CiktiDenetimi({ istemci, evren, eser, sahneler }: { istemci: Istemci; e
   const uyari = l?.filter((x) => x.tur === 'uyari').length ?? 0;
   return (
     <details class="cikti-denetimi" onToggle={(e) => setAcik((e.currentTarget as HTMLDetailsElement).open)}>
-      <summary class="kucuk"><strong>Çıktıdan önce denetle</strong> <span class="soluk">{l ? (uyari ? `${uyari} madde bakılmalı` : 'bakılacak madde yok') : 'yazar adı, kapak, alternatif metin, boş bölüm, dizgi'}</span></summary>
+      <summary class="kucuk"><strong>Çıktıdan önce denetle</strong> <span class="soluk">{l ? (uyari ? `${uyari} madde bakılmalı` : 'bakılacak madde yok') : 'yazar adı, künye, kapak, alternatif metin, boş bölüm, dizgi'}</span></summary>
       {hata && <p class="hata kucuk">{hata}</p>}
       {l && (
         <ul class="cikti-denetim-listesi">
@@ -178,7 +178,7 @@ function CiktiDugmeleri({ istemci, evren, eser }: { istemci: Istemci; evren: str
           <p class="soluk kucuk">Seçim bu cihazda bu eser için hatırlanır. Sonradan eklenen sahneler kendiliğinden seçili gelir.</p>
         </details>
       )}
-      {eser && agac && tum.length > 0 && !bos && <KitapGorunumuAyarlari istemci={istemci} evren={evren} eser={eser} sahneler={sahneler} />}
+      {eser && agac && tum.length > 0 && !bos && <KitapGorunumuAyarlari istemci={istemci} evren={evren} eser={eser} sahneler={sahneler} sahneBasliklari={basliklar} />}
       {eser && agac && tum.length > 0 && !bos && <CiktiDenetimi istemci={istemci} evren={evren} eser={eser} sahneler={sahneler} />}
       <div class="satir">
         <label class="kucuk"><input type="checkbox" checked={basliklar} onChange={(e) => setBasliklar((e.target as HTMLInputElement).checked)} /> Sahne adlarını başlık olarak yaz</label>

@@ -4,7 +4,7 @@
 // iki yana yaslı paragraflar, sahneler arasında ayraç, altta sayfa numarası.
 import { PDFDocument, rgb, type PDFFont, type PDFImage, type PDFPage } from 'pdf-lib';
 import fontkit from '@pdf-lib/fontkit';
-import { AYRAC_METNI, VARSAYILAN_GORUNUM, type Blok, type Kitap, type KitapGorseli, type Parca } from './kitap';
+import { AYRAC_METNI, VARSAYILAN_GORUNUM, kunyeSatirlari, type Blok, type Kitap, type KitapGorseli, type Parca } from './kitap';
 
 /** Gömülecek yazı tiplerinin dosyaları (TrueType). `yedek`: ana yazı tipinde olmayan harfler (ses yazısı
  *  işaretleri, ※ gibi) için ikinci yazı tipi (Noto Serif); yalnız kitapta böyle bir harf varsa yüklenir. */
@@ -162,6 +162,14 @@ async function olustur(k: Kitap, yt: YaziTipleri, zaman: Date, yedekGecisi: { ku
   onSayfa++;
   ortala(kapak, k.ad, duz, 22, YUK * 0.6, GEN - 2 * YAN);
   if (g.yazar) ortala(kapak, g.yazar, duz, 13, YUK * 0.6 - 40, GEN - 2 * YAN);
+  // Künye (K46): başlık sayfasının arkasında, sayfanın altında küçük yazıyla.
+  const kunye = kunyeSatirlari(k);
+  if (kunye.length) {
+    const kp = pdf.addPage([GEN, YUK]);
+    onSayfa++;
+    let yy = ALT + kunye.length * NOT_SATIR;
+    for (const x of kunye) { yaz(kp, kirp(x, duz, NOT_BOY, GEN - 2 * YAN), duz, NOT_BOY, YAN, yy); yy -= NOT_SATIR; }
+  }
 
   let sayfa!: PDFPage, y = 0;
   const numarali: PDFPage[] = [];
@@ -306,6 +314,7 @@ async function olustur(k: Kitap, yt: YaziTipleri, zaman: Date, yedekGecisi: { ku
       y -= SATIR * 0.35;
     }
     if (ek.not) { y -= SATIR * 0.5; blokYaz([{ metin: ek.not }], { girinti: 0, sol: 0, sag: 0, egik: true, yasla: false }); }
+    (ek.paragraflar ?? []).forEach((x, i) => blokYaz([{ metin: x }], { girinti: i ? GIRINTI : 0, sol: 0, sag: 0, yasla: true }));
   }
 
   notlariBas();

@@ -6,7 +6,7 @@ import { iliskiTuruBul, rolAdi } from '../alan/iliski-turleri';
 import { KARARLAR, turBul } from '../alan/turler';
 import { A } from '../alan/automerge';
 import type { ZipDosyasi } from '../alan/zip';
-import { AYRAC_METNI, SUS, bloklaraCevir, gorunumDuzelt, siraSayisi, type Kitap, type KitapEki, type KitapGorseli, type KitapGorunumu, type KitapSahnesi } from '../alan/kitap';
+import { AYRAC_METNI, SUS, bloklaraCevir, gorunumDuzelt, kunyeSatirlari, siraSayisi, type Kitap, type KitapEki, type KitapGorseli, type KitapGorunumu, type KitapSahnesi } from '../alan/kitap';
 import { bagsizAdlar, type AranacakAd } from '../alan/bagsiz-ad';
 import { turkceKarsilastir } from '../alan/turkce';
 import { sozlukKayitlari } from './terim-sozlugu';
@@ -198,7 +198,10 @@ const yazarHtml = (g: KitapGorunumu) => (g.yazar ? `<p class="yazar">${xmlKacis(
 const ekHtml = (k: KitapEki, gorsel: string | null) => `<h2>${xmlKacis(k.baslik)}</h2>
 ${gorsel ? `<p class="gorsel"><img src="${gorsel}" alt="${xmlKacis(k.gorsel?.alt ?? k.baslik)}"/></p>` : ''}
 ${k.girdiler.length ? `<dl>${k.girdiler.map((x) => `<dt>${xmlKacis(x.ad)}</dt><dd>${xmlKacis(x.aciklama) || '&#160;'}</dd>`).join('\n')}</dl>` : ''}
-${k.not ? `<p class="not">${xmlKacis(k.not)}</p>` : ''}`;
+${k.not ? `<p class="not">${xmlKacis(k.not)}</p>` : ''}
+${(k.paragraflar ?? []).map((x) => `<p>${xmlKacis(x)}</p>`).join('\n')}`;
+/** Künye (telif) sayfası (K46): başlık sayfasının ardında, sayfanın altında küçük yazıyla. */
+const kunyeHtml = (ad: string, g: KitapGorunumu) => { const l = kunyeSatirlari({ ad, gorunum: g }); return l.length ? `<section class="kunye" epub:type="copyright-page">${l.map((x) => `<p>${xmlKacis(x)}</p>`).join('')}</section>` : ''; };
 
 /** Çıktıda seçilebilecek bölüm ve sahneler (vazgeçilmişler hariç), sahnenin çalışma durumuyla (§10.11). */
 export function ciktiAgaci(e: EvrenVt, eser: string): CiktiAgaci {
@@ -287,6 +290,8 @@ export function haritaGorseli(e: EvrenVt, harita: string): { ad: string; gorsel:
 }
 
 const STIL = `p.yazar { text-align: center; text-indent: 0; font-style: italic; margin-top: 1.5em; }
+section.kunye { margin-top: 60%; font-size: 0.8em; page-break-before: always; break-before: page; }
+section.kunye p { text-indent: 0; text-align: left; margin: 0.2em 0; }
 div.baslik-asagi { margin-top: 30%; }
 div.baslik-ayri { margin-top: 40%; page-break-after: always; break-after: page; }
 div.bolum-gorseli { text-align: center; page-break-after: always; break-after: page; margin: 0; }
@@ -371,8 +376,8 @@ ${sayfalar.map((s) => `<li><a href="${s.dosya}">${xmlKacis(s.numara ? `${s.numar
 ${sonNot ? '<li><a href="notlar.xhtml">Notlar</a></li>\n' : ''}${ekSayfalari.map((x) => `<li><a href="${x.dosya}">${xmlKacis(x.k.baslik)}</a></li>`).join('\n')}
 </ol></nav>`);
   const kapakGovde = kapakDosyasi
-    ? `<section epub:type="cover" class="kapak-gorseli"><img src="${kapakDosyasi}" alt="${xmlKacis(ek.kapak!.alt || ad)}"/></section>\n<section epub:type="titlepage"><h1>${xmlKacis(ad)}</h1>${yazarHtml(g)}</section>`
-    : `<section epub:type="titlepage"><h1>${xmlKacis(ad)}</h1>${yazarHtml(g)}</section>`;
+    ? `<section epub:type="cover" class="kapak-gorseli"><img src="${kapakDosyasi}" alt="${xmlKacis(ek.kapak!.alt || ad)}"/></section>\n<section epub:type="titlepage"><h1>${xmlKacis(ad)}</h1>${yazarHtml(g)}</section>${kunyeHtml(ad, g)}`
+    : `<section epub:type="titlepage"><h1>${xmlKacis(ad)}</h1>${yazarHtml(g)}</section>${kunyeHtml(ad, g)}`;
   const dosyalar: ZipDosyasi[] = [
     { ad: 'mimetype', veri: yazi('application/epub+zip'), sikistirma: false },
     { ad: 'META-INF/container.xml', veri: yazi(`<?xml version="1.0" encoding="utf-8"?>
@@ -415,6 +420,7 @@ ol.icindekiler { list-style: none; padding: 0; } ol.icindekiler ol { list-style:
 </style></head><body>
 ${ek.kapak ? `<div class="kapak-gorseli"><img src="${veriAdresi(ek.kapak)}" alt="${xmlKacis(ek.kapak.alt || ad)}"></div>` : ''}
 <div class="kapak"><div><h1>${xmlKacis(ad)}</h1>${yazarHtml(g)}</div></div>
+${kunyeHtml(ad, g).replace('class="kunye" epub:type="copyright-page"', 'class="kunye"')}
 ${icindekiler}
 ${bolumler.map((b) => { const gr = b.kod ? ek.bolumGorselleri?.get(b.kod) : null; return `${gr ? `<section class="bolum">${bolumGorseliHtml(veriAdresi(gr), gr.alt)}</section>` : ''}<section class="bolum">${bolumBasi(b, g)}${b.govde}${bolumNotlari(b, g)}</section>`; }).join('\n')}
 ${g.notlar === 'sonnot' && bolumler.some((b) => b.notlar?.length) ? `<section class="bolum">${sonNotlarHtml(bolumler)}</section>` : ''}
