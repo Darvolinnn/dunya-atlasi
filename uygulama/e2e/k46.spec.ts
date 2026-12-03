@@ -5,6 +5,11 @@ import { editor, sahneAc } from './yardimci';
 
 const RESIM = process.env.RESIM;
 const resim = async (p: Page, ad: string) => { if (RESIM) await p.screenshot({ path: `${RESIM}/${ad}.png` }); };
+// CI'da sayfanın hataları ve uyarıları günlüğe yazılır; yalnız orada görülen hatalar izlenebilsin.
+if (process.env.CI) test.beforeEach(({ page }) => {
+  page.on('pageerror', (e) => console.log('SAYFA HATASI', e.message));
+  page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') console.log('KONSOL', m.type(), m.text()); });
+});
 
 test('kıvrık tırnak, yapıştırma temizliği, süreli yazma ve ortam sesi', async ({ page: p }) => {
   await p.setViewportSize({ width: 1280, height: 800 });
@@ -183,6 +188,7 @@ test('gerilim, sahne amacı, mantar pano ve bölüm nabzı', async ({ page: p })
   const satir = p.locator('.amac-satiri', { hasText: 'Başkâtip' });
   await satir.getByRole('textbox').fill('Orhun\'u ve Divan\'ın sınırını tanıtır.');
   await satir.getByRole('textbox').press('Enter');
+  if (process.env.CI) console.log('AMAÇ', await p.locator('.sahne-amaclari').innerText());
   await expect(p.locator('.amac-satiri', { hasText: 'Başkâtip' }).getByRole('textbox')).toHaveValue('Orhun\'u ve Divan\'ın sınırını tanıtır.');
   await resim(p, '13-sahne-amaclari');
 
