@@ -186,7 +186,10 @@ test('gerilim, sahne amacı, mantar pano ve bölüm nabzı', async ({ page: p })
 
   await p.getByRole('button', { name: 'Sahne amaçları' }).click();
   const satir = p.locator('.amac-satiri', { hasText: 'Başkâtip' });
+  const tani = async (ne: string) => { if (process.env.CI) console.log(ne, await p.evaluate(() => { const a = document.activeElement; const g = document.querySelector('.amac-satiri input[aria-label^="Başkâtip"]') as HTMLInputElement | null; return JSON.stringify({ odak: a ? `${a.tagName}.${a.className}[${a.getAttribute('aria-label')}]` : null, deger: g?.value, diyalog: [...document.querySelectorAll('[role=dialog],[role=alertdialog],.uyari-seridi,.ipucu')].map((x) => (x as HTMLElement).innerText.slice(0, 80)) }); })); };
+  await tani('ÖNCE');
   await satir.getByRole('textbox').fill('Orhun\'u ve Divan\'ın sınırını tanıtır.');
+  await tani('SONRA');
   await satir.getByRole('textbox').press('Enter');
   if (process.env.CI) console.log('AMAÇ', await p.locator('.sahne-amaclari').innerText());
   await expect(p.locator('.amac-satiri', { hasText: 'Başkâtip' }).getByRole('textbox')).toHaveValue('Orhun\'u ve Divan\'ın sınırını tanıtır.');
