@@ -17,6 +17,7 @@ import { AgGorunumu, BolumMatrisiGorunumu, DurumGecmisiSekmesi, KurguHatlariGoru
 import { IncelemeKuyrugu } from './Inceleme';
 import { KarsilastirmaSekmesi, SiradanGunSekmesi } from './Gundelik';
 import { GokyuzuSekmesi } from './Gokyuzu';
+import { DunyaTablosuSayfasi } from './DunyaTablosu';
 import { YogunlukSekmesi } from './Yogunluk';
 import { DerlemeSekmesi } from './Derleme';
 import { SozlukSekmesi } from './Sozluk';
@@ -84,6 +85,7 @@ export function EvrenEkrani({ istemci, kod, sekme, alt = null }: { istemci: Iste
           : sekme === 'orgu' ? <OlayOrgusuGorunumu istemci={istemci} evren={kod} eser={alt} />
           : sekme === 'matris' ? <BolumMatrisiGorunumu istemci={istemci} evren={kod} eser={alt} />
           : sekme === 'gun' ? <SiradanGunSekmesi istemci={istemci} evren={kod} surum={surum} />
+          : sekme === 'tablo' ? <DunyaTablosuSayfasi key={kod} istemci={istemci} evren={kod} />
           : sekme === 'gokyuzu' ? <GokyuzuSekmesi key={kod} istemci={istemci} evren={kod} surum={surum} />
           : sekme === 'yogunluk' ? <YogunlukSekmesi key={kod} istemci={istemci} evren={kod} surum={surum} />
           : sekme === 'karsilastir' ? <KarsilastirmaSekmesi istemci={istemci} evren={kod} surum={surum} />

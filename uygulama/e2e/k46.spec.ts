@@ -457,3 +457,69 @@ test('dil sözlüğü: kelime türü, birden çok anlam, örnek cümle; üretile
   await p.waitForTimeout(300);
   await resim(p, '26-uretilen-ad-sozluge');
 });
+
+test('dünya tablosu: hücrede düzenleme, hesaplanan sütun, yan yana karşılaştırma, tablo yapıştırma', async ({ page: p }) => {
+  test.setTimeout(150_000);
+  await p.setViewportSize({ width: 1400, height: 900 });
+  const ev = await ornekEvren(p);
+  // Mekân şablonuna iki sayı alanı.
+  await p.goto(`/#/e/${ev}/sablonlar/mekan`);
+  for (const [ad, nicelik, birim] of [['Nüfus', 'Miktar (sayı)', 'kişi'], ['Yüzölçümü', 'Diğer', 'km²']]) {
+    await p.getByRole('button', { name: 'Alan ekle' }).click();
+    await p.getByLabel('Alanın adı').last().fill(ad);
+    await p.getByLabel('Alanın türü').last().selectOption({ label: 'Birimli sayı' });
+    await p.getByLabel(`${ad}: ne ölçülüyor`).selectOption({ label: nicelik });
+    await p.getByLabel(`${ad}: birim`).fill(birim);
+  }
+  await p.getByRole('button', { name: 'Şablonu kaydet' }).click();
+  await expect(p.getByText('Kaydedildi.', { exact: true })).toBeVisible();
+
+  await p.goto(`/#/e/${ev}/tablo`);
+  await p.getByLabel('Hangi kayıtlar').selectOption({ label: 'Mekân' });
+  const tablo = p.locator('.dunya-tablosu > .dunya-tablosu-kap table');
+  await expect(tablo.locator('tbody tr')).toHaveCount(3);
+  const hucre = async (kayit: string, sutun: string, deger: string) => {
+    await tablo.getByRole('button', { name: new RegExp(`^${kayit}, ${sutun}:`) }).click();
+    const g = tablo.locator('td.duzenleniyor .girdi');
+    await g.fill(deger); await g.press('Enter');
+    await expect(tablo.locator('td.duzenleniyor')).toHaveCount(0);
+  };
+  await hucre('Başkent Arşivi', 'Nüfus', '120');
+  await hucre('Başkent Arşivi', 'Yüzölçümü', '2');
+  await hucre('Kuzey Çarşısı', 'Nüfus', '800–1.000');
+  await hucre('Kuzey Çarşısı', 'Yüzölçümü', '4');
+  await hucre('Divan Sarayı', 'Kısa özet', 'Başkentte; Divan toplanır, halka kapalı');
+  await expect(tablo.getByRole('button', { name: /^Kuzey Çarşısı, Nüfus: 800–1000 kişi/ })).toBeVisible();
+
+  await p.getByRole('button', { name: 'Hesaplanan sütunlar' }).click();
+  await p.getByLabel('1. sütunun adı').fill('Yoğunluk');
+  await p.getByLabel('1. sütunun formülü').fill('{Nüfus} / {Yüzölçümü}');
+  await p.getByRole('region', { name: 'Hesaplanan sütunlar' }).getByRole('button', { name: 'Kaydet' }).click();
+  await expect(tablo.locator('td.hesap-sutunu')).toHaveText(['60', '—', '200–250']);
+  await expect(tablo.locator('tfoot')).toContainText('920–1.120 kişi · ort. 460–560');
+  await expect(tablo.locator('tfoot td.sayi-sutunu').last()).toHaveText('ort. 130–155');
+  await tablo.getByRole('button', { name: /Yoğunluk/ }).click();
+  await expect(tablo.locator('tbody tr').first()).toContainText('Başkent Arşivi');
+  await resim(p, '27-dunya-tablosu');
+
+  await tablo.getByLabel('Başkent Arşivi: seç').check();
+  await tablo.getByLabel('Kuzey Çarşısı: seç').check();
+  await p.getByRole('button', { name: 'Yan yana karşılaştır (2)' }).click();
+  const yan = p.getByRole('region', { name: 'Yan yana karşılaştırma' });
+  await expect(yan.locator('tr.farkli')).toHaveCount(4);
+  await resim(p, '28-yan-yana');
+  await yan.getByRole('button', { name: 'Kapat' }).click();
+
+  await p.getByRole('button', { name: 'Tablo yapıştır' }).click();
+  await p.getByLabel('Yapıştırılacak tablo').fill('Ad\tKısa özet\tNüfus\tRenk\nLiman Hanı\tKıyıda eski bir han\t40\tmavi\nBaşkent Arşivi\t\t150\t\nKule\t\tçok\t');
+  await p.getByLabel(/Aynı adlı kayıt varsa/).check();
+  await p.getByRole('button', { name: 'Önizle' }).click();
+  const yap = p.getByRole('region', { name: 'Tablo yapıştır' });
+  await expect(yap).toContainText('1 yeni · 1 güncellenecek · 0 atlanacak · 1 alınamaz');
+  await expect(yap).toContainText('Renk → alınmaz');
+  await resim(p, '29-tablo-yapistir');
+  await yap.getByRole('button', { name: '2 kaydı yaz' }).click();
+  await expect(yap).toContainText('1 kayıt eklendi, 1 kayıt güncellendi.');
+  await expect(tablo.locator('tbody tr')).toHaveCount(4);
+  await expect(tablo.getByRole('button', { name: /^Başkent Arşivi, Nüfus: 150 kişi/ })).toBeVisible();
+});

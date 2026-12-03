@@ -1,6 +1,7 @@
 // İşlemlerin görünen tablolara uygulanması. Her işlem türünün tek uygulayıcısı buradadır.
 // Uygulayıcılar belirlenimcidir: aynı günlük her cihazda aynı tabloları üretir.
 import { kararlarDuzelt } from '../alan/yazim-kararlari';
+import { hesaplarDuzelt } from '../alan/dunya-tablosu';
 import { olgulariDuzelt } from '../alan/kenar-olgulari';
 import { dizinKokleri } from '../alan/arama-dizini';
 import type { Database } from '@sqlite.org/sqlite-wasm';
@@ -1246,6 +1247,14 @@ export const UYGULAYICILAR: Record<string, Uygulayici> = {
     const l = olgulariDuzelt(i.veri.olgular);
     if (l.length) evrenAlani(db, `kenar_olgulari:${kod}`, JSON.stringify(l));
     else db.exec({ sql: 'DELETE FROM evren WHERE k=?', bind: [`kenar_olgulari:${kod}`] });
+  },
+  // Dünya tablosunun hesaplanan sütunları (K46), tür başına; sonra gelen geçerlidir.
+  tablo_hesaplari_yaz(db, i) {
+    const tur = String(i.veri.tur ?? '');
+    if (!/^[a-z_]{1,40}$/.test(tur)) return;
+    const l = hesaplarDuzelt(i.veri.sutunlar);
+    if (l.length) evrenAlani(db, `tablo_hesap:${tur}`, JSON.stringify(l));
+    else db.exec({ sql: 'DELETE FROM evren WHERE k=?', bind: [`tablo_hesap:${tur}`] });
   },
   yazim_kararlari_yaz(db, i) {
     const k = kararlarDuzelt(i.veri.liste);

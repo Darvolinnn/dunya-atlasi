@@ -2090,3 +2090,41 @@ input.alt-metin { width: 100%; margin-top: 0.35rem; font-size: 0.85rem; }
 .olgu-uyarisi p { margin: 0.15rem 0; }
 .olgu-ozeti { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.2rem; }
 .olgu-uyarisi mark { background: color-mix(in srgb, var(--vurgu) 35%, transparent); color: inherit; border-radius: 3px; padding: 0 2px; }
+
+/* Dünya tablosu (K46) */
+.dunya-tablosu-ust { gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.dunya-tablosu-ust .dugme[aria-pressed="true"] { background: var(--vurgu-zemin); border-color: var(--vurgu); }
+.dunya-tablosu-kap { overflow: auto; max-height: calc(100vh - 240px); border: 1px solid var(--cizgi); border-radius: var(--yaricap); background: var(--yuzey); }
+.dunya-tablosu-kap.kisa { max-height: 260px; }
+.dunya-tablosu-tablo { border-collapse: separate; border-spacing: 0; width: max-content; min-width: 100%; font-size: 0.88rem; }
+.dunya-tablosu-tablo th, .dunya-tablosu-tablo td { border-bottom: 1px solid var(--cizgi); border-right: 1px solid var(--cizgi); padding: 0; text-align: left; vertical-align: top; max-width: 280px; }
+.dunya-tablosu-tablo thead th { position: sticky; top: 0; z-index: 2; background: var(--yuzey-2); font-weight: 600; }
+.dunya-tablosu-tablo tfoot td { position: sticky; bottom: 0; background: var(--yuzey-2); padding: 6px 8px; font-size: 0.8rem; }
+.dunya-tablosu-tablo th:first-child, .dunya-tablosu-tablo td:first-child { position: sticky; left: 0; z-index: 1; background: var(--yuzey); }
+.dunya-tablosu-tablo thead th:first-child { z-index: 3; background: var(--yuzey-2); }
+.dunya-tablosu-tablo .secim-sutunu { width: 34px; min-width: 34px; max-width: 34px; box-sizing: border-box; text-align: center; padding: 6px 0; }
+.dunya-tablosu-tablo .sayi-sutunu, .dunya-tablosu-tablo .hesap-sutunu { text-align: right; }
+.dunya-tablosu-tablo td.hesap-sutunu { padding: 6px 8px; background: color-mix(in srgb, var(--vurgu-zemin) 50%, transparent); }
+.dunya-tablosu-tablo tr.secili td { background: var(--vurgu-zemin); }
+.dunya-tablosu-tablo .baslik-dugmesi { all: unset; display: block; box-sizing: border-box; width: 100%; padding: 7px 8px; cursor: pointer; white-space: nowrap; }
+.dunya-tablosu-tablo .baslik-dugmesi:focus-visible { outline: 2px solid var(--vurgu); outline-offset: -2px; }
+.dunya-tablosu-tablo .hucre { all: unset; box-sizing: border-box; display: block; width: 100%; min-height: 30px; padding: 6px 8px; cursor: text; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dunya-tablosu-tablo .hucre:hover { background: var(--vurgu-zemin); }
+.dunya-tablosu-tablo .hucre:focus-visible { outline: 2px solid var(--vurgu); outline-offset: -2px; }
+.dunya-tablosu-tablo > tbody > tr > td:nth-child(2), .dunya-tablosu-tablo > thead > tr > th:nth-child(2) { position: sticky; left: 34px; z-index: 1; background: var(--yuzey); min-width: 160px; box-shadow: 1px 0 0 var(--cizgi); }
+.dunya-tablosu-tablo > thead > tr > th:nth-child(2) { z-index: 3; background: var(--yuzey-2); }
+.dunya-tablosu-tablo > tfoot > tr > td:nth-child(2) { position: sticky; left: 34px; z-index: 2; box-shadow: 1px 0 0 var(--cizgi); }
+.dunya-tablosu-tablo > tfoot > tr > td:first-child { z-index: 2; background: var(--yuzey-2); }
+.dunya-tablosu-tablo tr.secili > td:nth-child(2) { background: var(--vurgu-zemin); }
+.karsilastirma-tablosu > tbody > tr > td:nth-child(2), .karsilastirma-tablosu > thead > tr > th:nth-child(2) { position: static; box-shadow: none; }
+.dunya-tablosu-tablo .hucre-ac { position: absolute; right: 4px; top: 6px; text-decoration: none; }
+.dunya-tablosu-tablo td.duzenleniyor { padding: 2px; min-width: 180px; }
+.dunya-tablosu-tablo td.duzenleniyor .girdi { width: 100%; min-height: 0; padding: 4px 6px; }
+.dunya-tablosu-panel { margin-bottom: 12px; display: grid; gap: 8px; }
+.dunya-tablosu-panel h3 { margin: 0; }
+.karsilastirma-tablosu th, .karsilastirma-tablosu td { padding: 6px 10px; white-space: normal; }
+.karsilastirma-tablosu tbody th { font-weight: 500; color: var(--metin-2); }
+.karsilastirma-tablosu tr.farkli td { background: color-mix(in srgb, var(--vurgu-zemin) 70%, transparent); font-weight: 500; }
+.dunya-tablosu-tablo tr.aktarim-hatali td { color: var(--tehlike); }
+.dunya-tablosu-tablo tr.aktarim-atlandi td { color: var(--metin-2); }
+.dunya-tablosu-panel .dunya-tablosu-tablo td { padding: 4px 8px; }

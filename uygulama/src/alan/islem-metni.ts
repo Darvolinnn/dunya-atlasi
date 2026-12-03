@@ -16,6 +16,7 @@ const ACIKLAMALAR: Record<string, Aciklayici> = {
     : (v.deger ? 'Bir bağlantısız ad önerisi geçildi' : 'Geçilen bir bağlantısız ad önerisi geri alındı'),
   kesilen_parca: (v) => v.sil ? 'Kesilen bir parça çekmeceden çıkarıldı' : 'Kesilen bir parça çekmeceye kondu',
   yazim_kararlari_yaz: () => 'Yazım kararları güncellendi',
+  tablo_hesaplari_yaz: () => 'Dünya tablosunun hesaplanan sütunları değişti',
   kenar_olgulari_yaz: (v) => `Kenar olguları güncellendi${v.ad ? `: ${v.ad}` : ''}`,
   surum_adi: (v) => v.ad ? `Metnin bir hâline ad verildi: “${v.ad}”` : 'Metnin bir hâlinin adı kaldırıldı',
   gorsel_odak: (v) => v.odak ? 'Görselin küçük resim odağı değişti' : 'Görselin küçük resim odağı ortaya döndü',

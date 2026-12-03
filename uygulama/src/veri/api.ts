@@ -388,6 +388,17 @@ export interface GokyuzuAyi {
   uydular: { kod: string; ad: string; evreler: AyEvresi[] }[];
   mevsimler: (string | null)[]; okunamayan: string[];
 }
+/** Dünya tablosu (K46): bir türün kayıtları; değerler şablon alanlarının saklanan biçimiyledir. */
+export interface DunyaTablosu {
+  tur: string; alanlar: import('../alan/sablon').SablonAlani[];
+  satirlar: { kod: string; ad: string; karar: string; ozet: string; degerler: Record<string, unknown> }[];
+  hesaplar: import('../alan/dunya-tablosu').HesapSutunu[];
+}
+export interface TabloAktarimi {
+  sutunlar: { baslik: string; alan: string | null; ad: string | null }[];
+  satirlar: { sira: number; ad: string; durum: 'yeni' | 'guncellenecek' | 'atlandi' | 'hatali'; hata: string | null }[];
+  yeni: number; guncellenen: number; atlanan: number; hatali: number;
+}
 export interface GokyuzuCakismalari {
   gunler: EvrenTarihi[]; dahaFazla: boolean; zarf: GokyuzuZarfi;
 }
@@ -1333,6 +1344,9 @@ export interface Istekler {
   gokyuzuYaz(a: { evren: string; tanim: GokyuzuTanimi }): void;
   gokyuzuHesapla(a: { evren: string; tarih: string }): GokyuzuSonucu;
   gokyuzuAyi(a: { evren: string; yil: number; ay: number }): GokyuzuAyi;
+  dunyaTablosu(a: { evren: string; tur: string }): DunyaTablosu;
+  tabloHesaplariYaz(a: { evren: string; tur: string; sutunlar: import('../alan/dunya-tablosu').HesapSutunu[] }): void;
+  tabloAktar(a: { evren: string; tur: string; satirlar: string[][]; guncelle: boolean; dene: boolean }): TabloAktarimi;
   gokyuzuCakismaAra(a: { evren: string; baslangic: string; bitis: string; kosullar: GokyuzuKosulu[]; mevsim?: string | null }): GokyuzuCakismalari;
   sozlukler(a: { evren: string; cop?: boolean }): Sozluk[];
   sozlukYaz(a: { evren: string; kod?: string | null; tanim: SozlukTanimi }): { kod: string };
