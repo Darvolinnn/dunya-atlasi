@@ -2046,3 +2046,9 @@ html.yalniz-diyalog .yaz-kagidi .ProseMirror > .diyalog-paragrafi { opacity: 1; 
 .karar-formu { flex-wrap: wrap; gap: 6px; margin: 6px 0 10px; }
 .karar-formu .girdi { flex: 1; min-width: 150px; }
 .sik-kelimeler .etiket { display: inline-flex; gap: 4px; padding: 1px 8px; border: 1px solid var(--cizgi); border-radius: 999px; font-size: 0.85rem; background: var(--yuzey); }
+.olcum-kiyasi { margin-top: 0.9rem; display: grid; gap: 0.4rem; }
+.olcum-kiyasi .satir { flex-wrap: wrap; gap: 0.5rem; align-items: end; }
+.olcum-kiyasi input.girdi { flex: 1 1 12rem; min-width: 0; }
+.olcum-farki { font-variant-numeric: tabular-nums; }
+.olcum-kiyasi h4, .olcum-kiyasi p { margin: 0; }
+.olcum-kiyasi .tablo-kap { margin-top: 0.3rem; }

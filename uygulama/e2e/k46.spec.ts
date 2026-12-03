@@ -270,3 +270,32 @@ test('metin ölçümleri, bulgu inceleme ve yazım kararları', async ({ page: p
   await p.getByRole('button', { name: /^Hepsi/ }).click();
   await resim(p, '18-inceleme');
 });
+
+test('taslakla ölçüm karşılaştırması', async ({ page: p }) => {
+  test.setTimeout(120_000);
+  await p.setViewportSize({ width: 1400, height: 900 });
+  const ev = await ornekEvren(p);
+  await p.goto(`/#/e/${ev}/araclar`);
+  await p.getByRole('link', { name: 'Metin denetimi' }).click();
+  await p.getByRole('button', { name: 'Denetle', exact: true }).click();
+  const kiyas = p.locator('.olcum-kiyasi');
+  await kiyas.getByLabel('Yeni sürümün adı').fill('İlk taslak');
+  await kiyas.getByRole('button', { name: 'Bugünkü hâli sakla' }).click();
+  await expect(kiyas.locator('tbody tr').first()).toContainText('aynı');
+  const sahne = p.locator('.olcum-tablosu').first().locator('tbody tr th a').first();
+  await sahne.click();
+  const ed = editor(p);
+  await ed.click();
+  await p.keyboard.press('Control+End');
+  await p.keyboard.press('Enter');
+  await p.keyboard.type('Rüzgâr döndü. Kimse konuşmadı. Liman sustu ve gece uzadı.');
+  await expect(p.locator('.kayit-durumu-yazi.kayitli')).toBeVisible({ timeout: 10_000 });
+  await p.goto(`/#/e/${ev}/araclar`);
+  await p.getByRole('link', { name: 'Metin denetimi' }).click();
+  await p.getByRole('button', { name: 'Denetle', exact: true }).click();
+  const deger = await kiyas.locator('option', { hasText: 'İlk taslak' }).getAttribute('value');
+  await kiyas.locator('select').selectOption(deger!);
+  await expect(kiyas.locator('tbody tr', { hasText: 'Cümle' }).first()).toContainText('+3');
+  await kiyas.scrollIntoViewIfNeeded();
+  await resim(p, '19-taslak-kiyasi');
+});

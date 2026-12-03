@@ -3,7 +3,7 @@
 // ki uzun liste sayfayı aşağı itmesin.
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Istemci } from '../veri/istemci';
-import type { EserYapisi, KisaKayit, MetinBulgusu, MetinDenetimiSonucu, MetinOlcumu, YazimKararlari } from '../veri/api';
+import type { EserYapisi, EvrenSurumu, KisaKayit, MetinBulgusu, MetinDenetimiSonucu, MetinOlcumu, OlcumKarsilastirmasi, YazimKararlari } from '../veri/api';
 import { DAGILIM_ETIKETLERI, UZUN_CUMLE } from '../alan/metin-olcumu';
 
 const GRUPLAR: [MetinBulgusu['tur'], string, string][] = [
@@ -92,7 +92,9 @@ export function MetinDenetimiSekmesi({ istemci, evren, surum }: { istemci: Istem
             {v.kesildi && ' (ilk 1.500 bulgu gösteriliyor)'}
             {sonuc.surum !== surum && !bekleyen.current && <span class="soluk"> · metin değişti, yeniden denetleyin</span>}
           </p>
-          <Olcumler o={v.olcum} evren={evren} />
+          <Olcumler o={v.olcum} evren={evren}>
+            <SurumKarsilastirmasi istemci={istemci} evren={evren} kapsam={sonuc.kapsam} surum={surum} oncesi={() => { bekleyen.current = true; }} />
+          </Olcumler>
           {toplam > 0 && (
             <div class="inceleme-ilerleme">
               <div class="satir">
@@ -124,7 +126,7 @@ export function MetinDenetimiSekmesi({ istemci, evren, surum }: { istemci: Istem
   );
 }
 
-function Olcumler({ o, evren }: { o: MetinOlcumu; evren: string }) {
+function Olcumler({ o, evren, children }: { o: MetinOlcumu; evren: string; children?: preact.ComponentChildren }) {
   const enCok = Math.max(1, ...o.dagilim);
   const kutular: [string, string, string?][] = [
     ['Ortalama cümle', `${sayiYaz(o.ortCumle)} kelime`, `En uzunu ${sayiYaz(o.enUzunCumle)}`],
@@ -166,7 +168,75 @@ function Olcumler({ o, evren }: { o: MetinOlcumu; evren: string }) {
           </table>
         </div>
       )}
+      {children}
     </details>
+  );
+}
+
+const KIYAS: [string, (o: MetinOlcumu) => number | null, (n: number) => string, boolean?][] = [
+  ['Kelime', (o) => o.kelime, sayiYaz],
+  ['Cümle', (o) => o.cumle, sayiYaz],
+  ['Ortalama cümle (kelime)', (o) => o.ortCumle, sayiYaz],
+  ['En uzun cümle (kelime)', (o) => o.enUzunCumle, sayiYaz],
+  ['Ritmin çeşitliliği (sapma)', (o) => o.sapma, sayiYaz],
+  ['Diyalog', (o) => o.diyalog, yuzde, true],
+  ['Okunabilirlik', (o) => o.okunabilirlik, sayiYaz],
+  ['Kelime çeşitliliği', (o) => o.cesitlilik, yuzde, true],
+  ['Dolgu sözcükleri (binde)', (o) => o.dolguBinde, sayiYaz],
+];
+const tarihYaz = (t: number) => new Date(t).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' });
+
+/** Taslakları ölçümle karşılaştırma (K46, öneri 17): adlandırılmış sürümle bugünkü metin. */
+function SurumKarsilastirmasi({ istemci, evren, kapsam, surum, oncesi }: { istemci: Istemci; evren: string; kapsam: string; surum: number; oncesi: () => void }) {
+  const [surumler, setSurumler] = useState<EvrenSurumu[] | null>(null);
+  const [secili, setSecili] = useState('');
+  const [k, setK] = useState<OlcumKarsilastirmasi | null>(null);
+  const [ad, setAd] = useState('');
+  const [hata, setHata] = useState('');
+  useEffect(() => { istemci.iste('surumler', { evren }).then(setSurumler, () => setSurumler(null)); }, [evren, surum]);
+  useEffect(() => {
+    setK(null); setHata('');
+    if (secili) istemci.iste('metinOlcumuKarsilastir', { evren, kapsam, surum: secili }).then(setK, (e) => setHata(String(e?.message ?? e)));
+  }, [secili, kapsam, surum]);
+  if (!surumler) return null;
+  const sakla = async () => {
+    setHata('');
+    oncesi();
+    try { const r = await istemci.iste('surumOlustur', { evren, ad: ad.trim() || `Taslak, ${tarihYaz(Date.now())}` }); setAd(''); setSecili(r.kod); }
+    catch (e) { setHata(String((e as Error)?.message ?? e)); }
+  };
+  return (
+    <div class="olcum-kiyasi">
+      <h4 class="kucuk">Taslakla karşılaştır</h4>
+      <p class="soluk kucuk">Düzeltmeye başlamadan önce bugünkü hâli adlandırılmış sürüm olarak saklayın; sonra o sürümü seçip ölçümlerin nasıl değiştiğini görün.</p>
+      <div class="satir">
+        <label class="kucuk">Sürüm{' '}
+          <select class="girdi" value={secili} onChange={(e) => setSecili(e.currentTarget.value)}>
+            <option value="">Seçin</option>
+            {surumler.map((s) => <option key={s.kod} value={s.kod}>{s.ad} · {tarihYaz(s.olusturma)}</option>)}
+          </select>
+        </label>
+        <input class="girdi" value={ad} placeholder="Sürüm adı (ör. İlk taslak)" maxLength={120} aria-label="Yeni sürümün adı" onInput={(e) => setAd(e.currentTarget.value)} />
+        <button type="button" class="dugme" onClick={sakla}>Bugünkü hâli sakla</button>
+      </div>
+      {hata && <p class="hata" role="alert">{hata}</p>}
+      {k && !k.once && <p class="soluk kucuk">Bu eser ya da bölüm “{k.surum.ad}” sürümünde yok.</p>}
+      {k?.once && (
+        <div class="tablo-kap">
+          <table class="matris olcum-tablosu">
+            <thead><tr><th scope="col">Ölçüm</th><th scope="col">{k.surum.ad}</th><th scope="col">Bugün</th><th scope="col">Değişim</th></tr></thead>
+            <tbody>{KIYAS.map(([etiket, al, yaz, oran]) => {
+              const a = al(k.once!), b = al(k.simdi);
+              const f = a === null || b === null ? null : Math.round((b - a) * (oran ? 1000 : 10)) / (oran ? 1000 : 10);
+              return (
+                <tr key={etiket}><th scope="row">{etiket}</th><td>{a === null ? '–' : yaz(a)}</td><td>{b === null ? '–' : yaz(b)}</td>
+                  <td class={f ? 'olcum-farki' : 'soluk'}>{f === null ? '–' : f === 0 ? 'aynı' : `${f > 0 ? '+' : '−'}${oran ? `${sayiYaz(Math.round(Math.abs(f) * 1000) / 10)} puan` : sayiYaz(Math.abs(f))}`}</td></tr>
+              );
+            })}</tbody>
+          </table>
+        </div>
+      )}
+    </div>
   );
 }
 

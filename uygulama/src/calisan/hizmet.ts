@@ -7,6 +7,7 @@ import type { IslemGirdisi } from '../alan/islem';
 import { A } from '../alan/automerge';
 import { baglantilar, bloklariOnar, duzMetin, duzMetindenSpans, spanAyari, spanlardanBelge } from '../alan/metin-sema';
 import { metniDenetle } from '../alan/metin-denetimi';
+import { metniOlc } from '../alan/metin-olcumu';
 import { kararlarDuzelt, type YazimKararlari } from '../alan/yazim-kararlari';
 import { benzerAdlar } from '../alan/ad-benzerligi';
 import { akisGecerli, eksenAraligi, farkCoz, farkGecerli, farkYazisi, goreliTarih, karsilastir, paralelGecerli, siraAnahtari, tarihAciklamasi, tarihCoz, takvimGecerli, VARSAYILAN_TAKVIM, yilGunu, type Akis, type EvrenTarihi, type Kisit, type ParalelTakvim, type Takvim, type ZamanSeti } from '../alan/tarih';
@@ -126,7 +127,7 @@ import * as kaliciIz from './kalici-iz';
 import type { KaliciIzTuru } from '../veri/api';
 import * as olcekli from './olcekli';
 import type { OlcekliAraziGirdisi, OlcekliHizKurali, OlcekliOlcekTanimi } from '../veri/api';
-import type { BenzerAd, MetinDenetimiSonucu, KitapSonuDurumu, MetinEslesmesi, OkumaParcasi, YapiSahnesi } from '../veri/api';
+import type { BenzerAd, MetinDenetimiSonucu, MetinOlcumu, OlcumKarsilastirmasi, KitapSonuDurumu, MetinEslesmesi, OkumaParcasi, YapiSahnesi } from '../veri/api';
 import { sayiDegeriMi, sayiGirdisi, sayiMetni } from '../alan/nicelik';
 import { kullaniciIletisi } from './ileti';
 
@@ -2252,10 +2253,7 @@ export class Hizmet implements Omit<Istekler, 'jetonVer' | 'baglantiyiKes' | 'ye
     const e = this.evren(evren);
     this.kayitVarMi(e, kapsam);
     const p = Math.max(20, Math.min(500, Math.round(Number(pencere) || 100)));
-    const sahneler = this.kapsamSahneleri(e, kapsam).map((s) => {
-      const d = metinBelgesi(e.db, s.kod, 'govde');
-      return { kod: s.kod, ad: s.ad, paragraflar: d ? duzMetin(A.spans(d, ['t']) as never).split('\n') : [] };
-    });
+    const sahneler = this.kapsamMetinleri(e, kapsam);
     const adlar = e.db.selectObjects(`SELECT kod, ad, okunus FROM kayitlar WHERE silindi IS NULL AND tur NOT IN (${ANLATI_DISI_ADLAR})`)
       .map((r) => ({ kod: r.kod as string, ad: r.ad as string, okunus: (r.okunus as string) ?? '' }));
     const sonuc = metniDenetle(sahneler, adlar, p, this.yazimKararlariOku(e));
@@ -2263,6 +2261,25 @@ export class Hizmet implements Omit<Istekler, 'jetonVer' | 'baglantiyiKes' | 'ye
       .map((r) => [r.anahtar as string, { durum: r.durum as 'kabul' | 'ertelendi', not: (r.gerekce as string) ?? '' }]));
     for (const b of sonuc.bulgular) b.karar = (b.anahtar && kararlar.get(b.anahtar)) || null;
     return sonuc;
+  }
+  private kapsamMetinleri(e: EvrenVt, kapsam: string) {
+    return this.kapsamSahneleri(e, kapsam).map((s) => {
+      const d = metinBelgesi(e.db, s.kod, 'govde');
+      return { kod: s.kod, ad: s.ad, paragraflar: d ? duzMetin(A.spans(d, ['t']) as never).split('\n') : [] };
+    });
+  }
+  /** Taslakları ölçümle karşılaştırma (K46): eserin ya da bölümün adlandırılmış sürümdeki ve bugünkü ölçümleri.
+   *  Kapsam o sürümde yoksa `once` boştur. */
+  metinOlcumuKarsilastir({ evren, kapsam, surum }: { evren: string; kapsam: string; surum: string }): OlcumKarsilastirmasi {
+    const e = this.anaEvren(evren);
+    this.kayitVarMi(e, kapsam);
+    const r = this.surumBul(e, surum);
+    const s = this.evren(surum);
+    let once: MetinOlcumu | null = null;
+    if (s.db.selectValue("SELECT 1 FROM kayitlar WHERE kod=? AND silindi IS NULL AND tur IN ('eser','bolum')", [kapsam]) !== undefined) {
+      try { once = metniOlc(this.kapsamMetinleri(s, kapsam)); } catch { once = null; }
+    }
+    return { surum: { kod: surum, ad: r.ad as string, olusturma: Number(r.olusturma) }, once, simdi: metniOlc(this.kapsamMetinleri(e, kapsam)) };
   }
   private yazimKararlariOku(e: EvrenVt): YazimKararlari {
     const v = e.db.selectValue("SELECT v FROM evren WHERE k='yazim_kararlari'") as string | undefined;

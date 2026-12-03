@@ -74,6 +74,26 @@ describe('bulgu inceleme ve yazım kararları (K46)', () => {
     expect(d.olcum.kelime).toBe(10);
   });
 
+  it('taslak sürümle ölçümler karşılaştırılır (17)', () => {
+    const dosyalar = new Map<string, Database>();
+    const ac = (d: string) => { let x = dosyalar.get(d); if (!x) { x = new sqlite3.oo1.DB(':memory:'); dosyalar.set(d, x); } return x; };
+    const h = new Hizmet(ac, 'Deneme', 'x');
+    const { kod: evren } = h.evrenOlustur({ ad: 'Kuzey' });
+    const eser = h.kayitOlustur({ evren, ad: 'Kitap', tur: 'eser' }).kod;
+    const s = h.anlatiOlustur({ evren, ust: eser, ad: 'Liman', tur: 'sahne' }).kod;
+    const yaz = (t: string) => h.metinKaydet({ evren, kayit: s, alan: 'govde', temel: h.metinAc({ evren, kayit: s, alan: 'govde' }).basliklar,
+      spans: pmNodeToSpans(metinSemasi, sm.node('doc', null, [sm.node('paragraph', null, [sm.text(t)])])) as never });
+    yaz('Ada uzun uzun denize baktı ve hiç konuşmadı. Nur geldi.');
+    const { kod: surum } = h.surumOlustur({ evren, ad: 'İlk taslak' });
+    yaz('Ada denize baktı. Nur geldi. Rüzgâr döndü.');
+    const k = h.metinOlcumuKarsilastir({ evren, kapsam: eser, surum });
+    expect(k.surum.ad).toBe('İlk taslak');
+    expect(k.once).toMatchObject({ kelime: 10, cumle: 2 });
+    expect(k.simdi).toMatchObject({ kelime: 7, cumle: 3 });
+    const yeniEser = h.kayitOlustur({ evren, ad: 'İkinci', tur: 'eser' }).kod;
+    expect(h.metinOlcumuKarsilastir({ evren, kapsam: yeniEser, surum }).once).toBeNull();
+  });
+
   it('bozuk liste düzeltilir', () => {
     expect(kararlarDuzelt({ kararlar: [{ dogru: ' ', yanlislar: [] }, { dogru: 'x', yanlislar: 'y' }, { dogru: 'X', yanlislar: [] }], serbest: [1, ' Ada '] }))
       .toEqual({ kararlar: [{ dogru: 'x', yanlislar: [], not: '' }], serbest: ['ada'] });

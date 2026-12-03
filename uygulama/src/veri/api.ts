@@ -240,6 +240,9 @@ import type { MetinDenetimiSonucu } from '../alan/metin-denetimi';
 import type { YazimKararlari } from '../alan/yazim-kararlari';
 export type { YazimKarari, YazimKararlari } from '../alan/yazim-kararlari';
 export type { MetinOlcumu } from '../alan/metin-olcumu';
+import type { MetinOlcumu as MetinOlcumu_ } from '../alan/metin-olcumu';
+/** Adlandırılmış sürümdeki ve bugünkü ölçümler (K46). */
+export interface OlcumKarsilastirmasi { surum: { kod: string; ad: string; olusturma: number }; once: MetinOlcumu_ | null; simdi: MetinOlcumu_ }
 import type { BenzerAd } from '../alan/ad-benzerligi';
 export interface OkumaParcasi { sahne: KisaKayit; bolum: { kod: string; ad: string; sira: number; bolumTuru?: 'onsoz' | 'sonsoz' | null } | null; spans: Spans }
 /** Kitap sonunda durum (K39): eserin son sahnesinin tarihinde kayıtlı olanlar. */
@@ -1364,6 +1367,7 @@ export interface Istekler {
   okumaMetni(a: { evren: string; kapsam: string }): OkumaParcasi[];
   /** Metin denetimi (K45): eserin ya da bölümün metninde ek uyumu, dizgi ve yakın tekrar; anlam çıkarılmaz (K1). */
   metinDenetimi(a: { evren: string; kapsam: string; pencere?: number }): MetinDenetimiSonucu;
+  metinOlcumuKarsilastir(a: { evren: string; kapsam: string; surum: string }): OlcumKarsilastirmasi;
   yazimKararlari(a: { evren: string }): YazimKararlari;
   yazimKararlariYaz(a: { evren: string; liste: YazimKararlari }): void;
   metinBulguKarari(a: { evren: string; anahtar: string; durum: 'kabul' | 'ertelendi' | null; not?: string; baslik?: string }): void;
