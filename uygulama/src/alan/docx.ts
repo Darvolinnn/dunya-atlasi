@@ -45,7 +45,7 @@ function gorselXml(no: number, g: KitapGorseli, enCm: number, boyCm: number): st
   const en = g.en || 1, boy = g.boy || 1;
   const o = Math.min((enCm * 360000) / (en * EMU), (boyCm * 360000) / (boy * EMU));
   const cx = Math.round(en * EMU * o), cy = Math.round(boy * EMU * o);
-  return `<w:r><w:drawing><wp:inline xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${no}" name="Görsel ${no}"/>`
+  return `<w:r><w:drawing><wp:inline xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${no}" name="Görsel ${no}"${g.alt ? ` descr="${xmlKacis(g.alt)}"` : ''}/>`
     + `<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">`
     + `<pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="${no}" name="gorsel${no}"/><pic:cNvPicPr/></pic:nvPicPr>`
     + `<pic:blipFill><a:blip r:embed="rIdGorsel${no}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>`
@@ -69,6 +69,7 @@ function belge(k: Kitap, gorselNo: Map<KitapGorseli, number>, n: Notlar): string
   const out: string[] = [];
   if (k.kapak && gorselNo.has(k.kapak)) out.push(`<w:p><w:pPr><w:jc w:val="center"/></w:pPr>${gorselXml(gorselNo.get(k.kapak)!, k.kapak, 16, 24)}</w:p>`, SAYFA_SONU);
   out.push(duz('KitapAdi', k.ad));
+  if (g.yazar) out.push(duz('BolumNumarasi', g.yazar));
   if (g.icindekiler !== 'yok') {
     const duzey = g.icindekiler === 'sahneler' ? '1-2' : '1-1';
     const girdiler = [
@@ -172,7 +173,7 @@ ${notVar ? `<Override PartName="/word/${nt}s.xml" ContentType="application/vnd.o
 <Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties" Target="docProps/app.xml"/>
 </Relationships>`) },
     { ad: 'docProps/core.xml', veri: yazi(`${XML}<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
-<dc:title>${xmlKacis(k.ad)}</dc:title><dc:language>tr-TR</dc:language>
+<dc:title>${xmlKacis(k.ad)}</dc:title>${k.gorunum?.yazar ? `<dc:creator>${xmlKacis(k.gorunum.yazar)}</dc:creator>` : ''}<dc:language>tr-TR</dc:language>
 <dcterms:created xsi:type="dcterms:W3CDTF">${tarih}</dcterms:created><dcterms:modified xsi:type="dcterms:W3CDTF">${tarih}</dcterms:modified>
 </cp:coreProperties>`) },
     { ad: 'docProps/app.xml', veri: yazi(`${XML}<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><Application>Dünya Atlası</Application></Properties>`) },

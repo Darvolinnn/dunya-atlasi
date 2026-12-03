@@ -2017,3 +2017,57 @@ html.yalniz-diyalog .yaz-kagidi .ProseMirror > .diyalog-paragrafi { opacity: 1; 
 .gerilim-izi { width: 100%; height: 24px; }
 .gerilim-izi path { fill: none; stroke: var(--vurgu); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 .plan-belgeleri { gap: 4px; flex-wrap: wrap; margin-bottom: 10px; }
+
+/* İnceleme araçları (K46): ölçümler, bulgu inceleme akışı, yazım kararları. */
+.olcum-kutulari { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; margin: 8px 0; }
+.olcum-kutusu { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border: 1px solid var(--cizgi); border-radius: var(--yaricap); background: var(--yuzey); }
+.olcum-kutusu strong { font-size: 1.15rem; }
+.olcum-ikili { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin: 8px 0; }
+.olcum-ikili h4 { margin: 4px 0 6px; }
+.dagilim-satiri { display: grid; grid-template-columns: 3.5em 1fr 3em; gap: 8px; align-items: center; margin: 3px 0; }
+.dagilim-cubugu { height: 10px; border-radius: 5px; background: var(--yuzey-2); overflow: hidden; }
+.dagilim-cubugu span { display: block; height: 100%; background: var(--vurgu); border-radius: 5px; }
+.sik-kelimeler { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 8px; }
+.olcum-tablosu td { text-align: right; }
+.inceleme-ilerleme { margin: 10px 0; display: flex; flex-direction: column; gap: 6px; }
+.inceleme-ilerleme .satir { gap: 6px 10px; flex-wrap: wrap; }
+.ilerleme-cubugu { height: 6px; border-radius: 3px; background: var(--yuzey-2); overflow: hidden; }
+.ilerleme-cubugu span { display: block; height: 100%; background: var(--vurgu); }
+.bulgu-eylemleri { flex-wrap: wrap; gap: 2px 4px; margin-top: 2px; }
+.bulgu-eylemleri .dugme { min-height: 28px; padding: 2px 8px; }
+.karar-cipi.karar-kabul { background: color-mix(in srgb, var(--bag-yesil) 18%, transparent); }
+.karar-cipi.karar-ertelendi { background: color-mix(in srgb, var(--bag-mavi) 18%, transparent); }
+.denetim-bulgusu.karar-kabul > span:first-child { opacity: 0.65; }
+.bulgu-notu { color: var(--metin-2); font-style: italic; }
+.bulgu-not-formu { gap: 6px; }
+.bulgu-not-formu .girdi { flex: 1; min-width: 200px; }
+.karar-listesi { list-style: none; padding: 0; margin: 6px 0; }
+.karar-listesi li { gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--cizgi); flex-wrap: wrap; }
+.karar-formu { flex-wrap: wrap; gap: 6px; margin: 6px 0 10px; }
+.karar-formu .girdi { flex: 1; min-width: 150px; }
+.sik-kelimeler .etiket { display: inline-flex; gap: 4px; padding: 1px 8px; border: 1px solid var(--cizgi); border-radius: 999px; font-size: 0.85rem; background: var(--yuzey); }
+.olcum-kiyasi { margin-top: 0.9rem; display: grid; gap: 0.4rem; }
+.olcum-kiyasi .satir { flex-wrap: wrap; gap: 0.5rem; align-items: end; }
+.olcum-kiyasi input.girdi { flex: 1 1 12rem; min-width: 0; }
+.olcum-farki { font-variant-numeric: tabular-nums; }
+.olcum-kiyasi h4, .olcum-kiyasi p { margin: 0; }
+.olcum-kiyasi .tablo-kap { margin-top: 0.3rem; }
+.cikti-denetimi { margin: 0.5rem 0; }
+.cikti-denetim-listesi { list-style: none; padding: 0; margin: 0.5rem 0; display: grid; gap: 0.35rem; }
+.cikti-denetim-listesi li { display: flex; gap: 0.5rem; align-items: baseline; }
+.denetim-imi { flex: none; width: 1.3rem; height: 1.3rem; border-radius: 50%; display: inline-grid; place-items: center; font-size: 0.75rem; font-weight: 700; background: var(--yuzey-2, rgba(127,127,127,.15)); }
+.denetim-tamam .denetim-imi { color: var(--basari, #3d8b5a); }
+.denetim-uyari .denetim-imi { color: var(--vurgu, #b07a1a); }
+.denetim-bilgi .denetim-imi { color: var(--soluk, #888); }
+input.alt-metin { width: 100%; margin-top: 0.35rem; font-size: 0.85rem; }
+.kenar-olgulari .olgu-listesi { list-style: none; padding: 0; margin: 0.4rem 0; display: grid; gap: 0.3rem; }
+.kenar-olgulari .olgu-listesi li { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: baseline; }
+.olgu-formu { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; margin-top: 0.4rem; }
+.olgu-formu .girdi { flex: 1 1 9rem; min-width: 0; }
+.olgu-formu .genis-girdi { flex: 2 1 16rem; }
+.sahne-olgulari { margin: 0.8rem 0; display: grid; gap: 0.4rem; }
+.sahne-olgulari h4 { margin: 0; }
+.olgu-uyarisi { border-left: 3px solid var(--vurgu); padding: 0.3rem 0.6rem; background: var(--vurgu-zemin); border-radius: 6px; }
+.olgu-uyarisi p { margin: 0.15rem 0; }
+.olgu-ozeti { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.2rem; }
+.olgu-uyarisi mark { background: color-mix(in srgb, var(--vurgu) 35%, transparent); color: inherit; border-radius: 3px; padding: 0 2px; }

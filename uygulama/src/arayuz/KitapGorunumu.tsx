@@ -5,11 +5,16 @@ import type { Istemci } from '../veri/istemci';
 import { AYRAC_METNI, SUS, siraSayisi, type BaslikYeri, type IcindekilerDerinligi, type Kitap, type KitapGorunumu, type SahneAyraci } from '../alan/kitap';
 import { Gorsel } from './gorsel';
 
-type Secenekler = { gorseller: { kayit: string; ad: string; gorsel: string }[]; haritalar: { kod: string; ad: string }[]; sayilar: { kisiler: number; terimler: number }; takvimVar: boolean };
+type Secenekler = { gorseller: { kayit: string; ad: string; gorsel: string }[]; haritalar: { kod: string; ad: string; gorsel: string | null }[]; sayilar: { kisiler: number; terimler: number }; takvimVar: boolean };
 
 const AYRACLAR: [SahneAyraci, string, string][] = [['yildizlar', '⁂', 'Üç yıldız, üçgen'], ['uc-yildiz', '* * *', 'Üç yıldız, yan yana'], ['sus', SUS, 'Süs'], ['bos', 'Boş satır', 'Boş satır']];
 const BASLIK_YERLERI: [BaslikYeri, string, string][] = [['ust', 'Üstte', 'Başlık sayfanın üst kısmında, metin hemen altında'], ['asagi', 'Aşağıda', 'Başlık sayfanın üçte biri aşağıda, metin altında başlar'], ['ayri', 'Ayrı sayfada', 'Başlık kendi sayfasında ortada, metin sonraki sayfada başlar']];
 const ICINDEKILER: [IcindekilerDerinligi, string][] = [['bolumler', 'Bölümler'], ['sahneler', 'Bölümler ve sahneler'], ['yok', 'Yok']];
+
+/** Görselin alternatif metni (K46): yazılınca değil, kutudan çıkınca saklanır. */
+function AltMetin({ deger, etiket, ipucu, yaz }: { deger: string; etiket: string; ipucu: string; yaz: (v: string) => void }) {
+  return <input class="girdi alt-metin" value={deger} maxLength={300} aria-label={etiket} placeholder={ipucu} onChange={(e) => yaz(e.currentTarget.value)} />;
+}
 
 function Secim({ secili, onClick, children, baslik }: { secili: boolean; onClick: () => void; children: preact.ComponentChildren; baslik?: string }) {
   return <button type="button" class={`cip kitap-cipi${secili ? ' aktif' : ''}`} aria-pressed={secili} title={baslik} aria-label={baslik} onClick={onClick}>{children}</button>;
@@ -48,6 +53,11 @@ export function KitapGorunumuAyarlari({ istemci, evren, eser, sahneler }: { iste
       else { degis({ kapak: r.ad }); setKapakSecimi(false); }
     } catch (e) { setHata((e as Error).message); }
   };
+  const altYaz = (gorsel: string, v: string) => {
+    const { [gorsel]: _, ...kalan } = g.altMetinler;
+    degis({ altMetinler: v.trim() ? { ...kalan, [gorsel]: v.trim() } : kalan });
+  };
+  const haritaGorseli = g.harita ? s.haritalar.find((h) => h.kod === g.harita)?.gorsel ?? null : null;
   const tekGorseller = s.gorseller.filter((x, i, l) => l.findIndex((y) => y.gorsel === x.gorsel) === i);
 
   // Önizleme: ilk bölümün adı ve ilk iki sahnesinin başı.
@@ -62,6 +72,10 @@ export function KitapGorunumuAyarlari({ istemci, evren, eser, sahneler }: { iste
       <div class="kitap-gorunumu-ic">
         <div class="kitap-ayarlari">
           <div class="kitap-ayari">
+            <label class="alan-adi" for="kitap-yazari">Yazar adı</label>
+            <input id="kitap-yazari" class="girdi" value={g.yazar} maxLength={120} placeholder="Kapakta ve kitap bilgisinde görünür" onChange={(e) => degis({ yazar: e.currentTarget.value })} />
+          </div>
+          <div class="kitap-ayari">
             <span class="alan-adi">Kapak görseli</span>
             <div class="satir">
               <button type="button" class="dugme kucuk" aria-expanded={kapakSecimi} onClick={() => setKapakSecimi(!kapakSecimi)} disabled={!tekGorseller.length}>Kayıtların görsellerinden seç</button>
@@ -70,6 +84,7 @@ export function KitapGorunumuAyarlari({ istemci, evren, eser, sahneler }: { iste
               {g.kapak ? <button type="button" class="dugme sade kucuk" onClick={() => degis({ kapak: null })}>Kapak görselini kaldır</button>
                 : <span class="soluk kucuk">Seçilmezse yalnız ad ve yazar yazılı sade kapak</span>}
             </div>
+            {g.kapak && <AltMetin deger={g.altMetinler[g.kapak] ?? ''} etiket="Kapağın alternatif metni" ipucu={`Alternatif metin: kapakta ne görünüyor? (yazılmazsa “${kitapAdi}”)`} yaz={(v) => altYaz(g.kapak!, v)} />}
             {kapakSecimi && (
               <div class="kapak-secenekleri" role="listbox" aria-label="Kapak görseli">
                 {tekGorseller.map((x) => (
@@ -105,6 +120,7 @@ export function KitapGorunumuAyarlari({ istemci, evren, eser, sahneler }: { iste
                   <button type="button" class="dugme sade kucuk" onClick={() => { dosyaHedefi.current = b.kod!; dosya.current?.click(); }}>Dosyadan</button>
                   {gr && <button type="button" class="dugme sade kucuk" onClick={() => { const { [b.kod!]: _, ...kalan } = g.bolumGorselleri; degis({ bolumGorselleri: kalan }); }}>Kaldır</button>}
                 </div>
+                {gr && <AltMetin deger={g.altMetinler[gr] ?? ''} etiket={`${b.baslik}: görselin alternatif metni`} ipucu="Alternatif metin (yazılmazsa süs sayılır)" yaz={(v) => altYaz(gr, v)} />}
                 {bolumSecimi === b.kod && (
                   <div class="kapak-secenekleri" role="listbox" aria-label={`${b.baslik}: görsel`}>
                     {tekGorseller.map((x) => (
@@ -146,6 +162,7 @@ export function KitapGorunumuAyarlari({ istemci, evren, eser, sahneler }: { iste
                 </select>
               ) : <span class="soluk">harita yok</span>}
             </div>
+            {haritaGorseli && <AltMetin deger={g.altMetinler[haritaGorseli] ?? ''} etiket="Haritanın alternatif metni" ipucu="Haritanın alternatif metni (yazılmazsa harita adı)" yaz={(v) => altYaz(haritaGorseli, v)} />}
             <p class="soluk kucuk">Ekler yalnız çıktıya giren sahnelerde geçen kayıtlarla kitabın sonuna eklenir.</p>
           </div>
           {hata && <p class="hata kucuk" role="alert">{hata}</p>}

@@ -6,7 +6,10 @@ import { araKonum } from '../alan/sira';
 import type { IslemGirdisi } from '../alan/islem';
 import { A } from '../alan/automerge';
 import { baglantilar, bloklariOnar, duzMetin, duzMetindenSpans, spanAyari, spanlardanBelge } from '../alan/metin-sema';
-import { metniDenetle } from '../alan/metin-denetimi';
+import { bulguAnahtari, metniDenetle } from '../alan/metin-denetimi';
+import { olguDenetimi, olgulariDuzelt, type KenarOlgusu, type OlguluKayit } from '../alan/kenar-olgulari';
+import { metniOlc } from '../alan/metin-olcumu';
+import { kararlarDuzelt, type YazimKararlari } from '../alan/yazim-kararlari';
 import { benzerAdlar } from '../alan/ad-benzerligi';
 import { akisGecerli, eksenAraligi, farkCoz, farkGecerli, farkYazisi, goreliTarih, karsilastir, paralelGecerli, siraAnahtari, tarihAciklamasi, tarihCoz, takvimGecerli, VARSAYILAN_TAKVIM, yilGunu, type Akis, type EvrenTarihi, type Kisit, type ParalelTakvim, type Takvim, type ZamanSeti } from '../alan/tarih';
 import { iliskiTuruBul, iliskiTuruGecerli, rolAdi } from '../alan/iliski-turleri';
@@ -125,7 +128,7 @@ import * as kaliciIz from './kalici-iz';
 import type { KaliciIzTuru } from '../veri/api';
 import * as olcekli from './olcekli';
 import type { OlcekliAraziGirdisi, OlcekliHizKurali, OlcekliOlcekTanimi } from '../veri/api';
-import type { BenzerAd, MetinDenetimiSonucu, KitapSonuDurumu, MetinEslesmesi, OkumaParcasi, YapiSahnesi } from '../veri/api';
+import type { SahneOlgulari, CiktiDenetimMaddesi, BenzerAd, MetinDenetimiSonucu, MetinOlcumu, OlcumKarsilastirmasi, KitapSonuDurumu, MetinEslesmesi, OkumaParcasi, YapiSahnesi } from '../veri/api';
 import { sayiDegeriMi, sayiGirdisi, sayiMetni } from '../alan/nicelik';
 import { kullaniciIletisi } from './ileti';
 
@@ -2251,13 +2254,97 @@ export class Hizmet implements Omit<Istekler, 'jetonVer' | 'baglantiyiKes' | 'ye
     const e = this.evren(evren);
     this.kayitVarMi(e, kapsam);
     const p = Math.max(20, Math.min(500, Math.round(Number(pencere) || 100)));
-    const sahneler = this.kapsamSahneleri(e, kapsam).map((s) => {
+    const sahneler = this.kapsamMetinleri(e, kapsam);
+    const adlar = e.db.selectObjects(`SELECT kod, ad, okunus FROM kayitlar WHERE silindi IS NULL AND tur NOT IN (${ANLATI_DISI_ADLAR})`)
+      .map((r) => ({ kod: r.kod as string, ad: r.ad as string, okunus: (r.okunus as string) ?? '' }));
+    const sonuc = metniDenetle(sahneler, adlar, p, this.yazimKararlariOku(e), this.olguluKayitlar(e));
+    const kararlar = new Map(e.db.selectObjects("SELECT anahtar, durum, gerekce FROM inceleme_kararlari WHERE anahtar LIKE 'metin:%'")
+      .map((r) => [r.anahtar as string, { durum: r.durum as 'kabul' | 'ertelendi', not: (r.gerekce as string) ?? '' }]));
+    for (const b of sonuc.bulgular) b.karar = (b.anahtar && kararlar.get(b.anahtar)) || null;
+    return sonuc;
+  }
+  /** Kenar olgusu yazılmış kayıtlar, adları ve lakaplarıyla (K46). */
+  private olguluKayitlar(e: EvrenVt, kodlar?: ReadonlySet<string>): OlguluKayit[] {
+    return e.db.selectObjects("SELECT k.kod, k.ad, k.tur, k.lakaplar, e.v FROM evren e JOIN kayitlar k ON k.kod = substr(e.k, 16) WHERE e.k LIKE 'kenar_olgulari:%' AND k.silindi IS NULL ORDER BY k.ad")
+      .filter((r) => !kodlar || kodlar.has(r.kod as string))
+      .map((r) => {
+        let lakap: unknown = []; try { lakap = JSON.parse(r.lakaplar as string); } catch { /* yok */ }
+        let olgular: unknown = []; try { olgular = JSON.parse(r.v as string); } catch { /* yok */ }
+        return { kod: r.kod as string, ad: r.ad as string, tur: r.tur as string, adlar: (Array.isArray(lakap) ? lakap : []).filter((x): x is string => typeof x === 'string'), olgular: olgulariDuzelt(olgular) };
+      });
+  }
+  /** Kaydın kenar olguları (K46). */
+  kenarOlgulari({ evren, kod }: { evren: string; kod: string }): KenarOlgusu[] {
+    const e = this.evren(evren);
+    this.kayitVarMi(e, kod);
+    const v = e.db.selectValue('SELECT v FROM evren WHERE k=?', [`kenar_olgulari:${kod}`]) as string | undefined;
+    try { return olgulariDuzelt(v ? JSON.parse(v) : []); } catch { return []; }
+  }
+  kenarOlgulariYaz({ evren, kod, olgular }: { evren: string; kod: string; olgular: KenarOlgusu[] }) {
+    const e = this.evren(evren);
+    this.kayitVarMi(e, kod);
+    const yeni = olgulariDuzelt(olgular);
+    if (JSON.stringify(yeni) === JSON.stringify(this.kenarOlgulari({ evren, kod }))) return;
+    const ad = e.db.selectValue('SELECT ad FROM kayitlar WHERE kod=?', [kod]) as string;
+    this.yaz(evren, [{ tur: 'kenar_olgulari_yaz', veri: { kod, olgular: yeni, ad } }], [kod]);
+  }
+  /** Yazma ekranının kenarı (K46): sahnede anılan ya da sahneye bağlı kayıtların olguları ve sahnedeki çelişkiler. */
+  sahneOlgulari({ evren, sahne }: { evren: string; sahne: string }): SahneOlgulari {
+    const e = this.evren(evren);
+    this.kayitVarMi(e, sahne);
+    const d = metinBelgesi(e.db, sahne, 'govde');
+    const s = { kod: sahne, ad: (e.db.selectValue('SELECT ad FROM kayitlar WHERE kod=?', [sahne]) as string) ?? '', paragraflar: d ? duzMetin(A.spans(d, ['t']) as never).split('\n') : [] };
+    const hepsi = this.olguluKayitlar(e);
+    if (!hepsi.length) return { kayitlar: [], bulgular: [] };
+    const bagli = new Set([
+      ...e.db.selectObjects("SELECT hedef FROM baglantilar WHERE kaynak=? AND alan='govde'", [sahne]).map((r) => r.hedef as string),
+      ...e.db.selectObjects('SELECT a FROM iliskiler WHERE b=? AND silindi IS NULL', [sahne]).map((r) => r.a as string),
+    ]);
+    const metin = katla(s.paragraflar.join('\n'));
+    const anilan = hepsi.filter((k) => bagli.has(k.kod) || [k.ad, ...k.adlar].some((a) => a.trim().length >= 2 && metin.includes(katla(a))));
+    const kararlar = new Map(e.db.selectObjects("SELECT anahtar, durum, gerekce FROM inceleme_kararlari WHERE anahtar LIKE 'metin:olgu:%'")
+      .map((r) => [r.anahtar as string, { durum: r.durum as 'kabul' | 'ertelendi', not: (r.gerekce as string) ?? '' }]));
+    const bulgular = olguDenetimi([s], anilan).map((b) => { const anahtar = bulguAnahtari(b); return { ...b, anahtar, karar: kararlar.get(anahtar) ?? null }; });
+    return { kayitlar: anilan.map(({ kod, ad, tur, olgular }) => ({ kod, ad, tur, olgular })), bulgular };
+  }
+  private kapsamMetinleri(e: EvrenVt, kapsam: string) {
+    return this.kapsamSahneleri(e, kapsam).map((s) => {
       const d = metinBelgesi(e.db, s.kod, 'govde');
       return { kod: s.kod, ad: s.ad, paragraflar: d ? duzMetin(A.spans(d, ['t']) as never).split('\n') : [] };
     });
-    const adlar = e.db.selectObjects(`SELECT kod, ad, okunus FROM kayitlar WHERE silindi IS NULL AND tur NOT IN (${ANLATI_DISI_ADLAR})`)
-      .map((r) => ({ kod: r.kod as string, ad: r.ad as string, okunus: (r.okunus as string) ?? '' }));
-    return metniDenetle(sahneler, adlar, p);
+  }
+  /** Taslakları ölçümle karşılaştırma (K46): eserin ya da bölümün adlandırılmış sürümdeki ve bugünkü ölçümleri.
+   *  Kapsam o sürümde yoksa `once` boştur. */
+  metinOlcumuKarsilastir({ evren, kapsam, surum }: { evren: string; kapsam: string; surum: string }): OlcumKarsilastirmasi {
+    const e = this.anaEvren(evren);
+    this.kayitVarMi(e, kapsam);
+    const r = this.surumBul(e, surum);
+    const s = this.evren(surum);
+    let once: MetinOlcumu | null = null;
+    if (s.db.selectValue("SELECT 1 FROM kayitlar WHERE kod=? AND silindi IS NULL AND tur IN ('eser','bolum')", [kapsam]) !== undefined) {
+      try { once = metniOlc(this.kapsamMetinleri(s, kapsam)); } catch { once = null; }
+    }
+    return { surum: { kod: surum, ad: r.ad as string, olusturma: Number(r.olusturma) }, once, simdi: metniOlc(this.kapsamMetinleri(e, kapsam)) };
+  }
+  private yazimKararlariOku(e: EvrenVt): YazimKararlari {
+    const v = e.db.selectValue("SELECT v FROM evren WHERE k='yazim_kararlari'") as string | undefined;
+    try { return kararlarDuzelt(v ? JSON.parse(v) : null); } catch { return kararlarDuzelt(null); }
+  }
+  /** Yazım kararları ve "tekrarı sorun değil" listesi (K46). */
+  yazimKararlari({ evren }: { evren: string }): YazimKararlari { return this.yazimKararlariOku(this.evren(evren)); }
+  yazimKararlariYaz({ evren, liste }: { evren: string; liste: YazimKararlari }) {
+    const e = this.evren(evren);
+    const yeni = kararlarDuzelt(liste);
+    if (JSON.stringify(yeni) === JSON.stringify(this.yazimKararlariOku(e))) return;
+    this.yaz(evren, [{ tur: 'yazim_kararlari_yaz', veri: { liste: yeni } }], []);
+  }
+  /** Metin denetimi bulgusuna yazarın kararı (K46): böyle kalsın (kabul), sonra bak (ertelendi) ya da kaldır; not isteğe bağlı. */
+  metinBulguKarari({ evren, anahtar, durum, not = '', baslik = '' }: { evren: string; anahtar: string; durum: 'kabul' | 'ertelendi' | null; not?: string; baslik?: string }) {
+    if (!/^metin:[a-z]+:[0-9a-z]+:[0-9a-z]+$/.test(String(anahtar))) throw new Error('Geçersiz bulgu.');
+    if (durum !== null && durum !== 'kabul' && durum !== 'ertelendi') throw new Error('Geçersiz karar.');
+    const g = String(not ?? '').replace(/\s+/g, ' ').trim();
+    if (g.length > 500) throw new Error('Not en çok 500 karakter olabilir (boşluklar dahil).');
+    this.yaz(evren, [{ tur: 'inceleme_karari', veri: { anahtar, durum, gerekce: g, dayanak: '', baslik: String(baslik).slice(0, 120) || 'Metin denetimi bulgusu' } }], []);
   }
   /** Ada çok yakın ya da aynı adlı kayıtlar (K45). Anlatı parçaları ve not gibi açıklayıcı adlı türler karşılaştırılmaz. */
   benzerAdlar({ evren, ad, haric = null }: { evren: string; ad: string; haric?: string | null }): BenzerAd[] {
@@ -3713,8 +3800,10 @@ export class Hizmet implements Omit<Istekler, 'jetonVer' | 'baglantiyiKes' | 'ye
     }
     if (g.takvim) ekler.push(cikti.takvimEki(e));
     const h = g.harita ? cikti.haritaGorseli(e, g.harita) : null;
-    if (h) { const gorsel = await this.kitapGorseli(e, h.gorsel); if (gorsel) ekler.push({ baslik: h.ad, girdiler: [], gorsel }); }
-    return { kapak: await this.kitapGorseli(e, g.kapak), ekler };
+    if (h) { const gorsel = await this.kitapGorseli(e, h.gorsel); if (gorsel) ekler.push({ baslik: h.ad, girdiler: [], gorsel: { ...gorsel, alt: g.altMetinler[h.gorsel] || h.ad } }); }
+    const kapak = await this.kitapGorseli(e, g.kapak);
+    if (kapak && g.kapak) kapak.alt = g.altMetinler[g.kapak] ?? '';
+    return { kapak, ekler };
   }
   private async kitapHazirla(evren: string, eser: string, sahneBasliklari: boolean, sahneler?: string[]): Promise<Kitap> {
     const e = this.evren(evren);
@@ -3722,7 +3811,10 @@ export class Hizmet implements Omit<Istekler, 'jetonVer' | 'baglantiyiKes' | 'ye
     const { sahneKodlari, ...kitap } = cikti.eserKitabi(e, eser, sahneBasliklari, this.ciktiSecimi(sahneler));
     // Bölümden önceki tam sayfa görseller (K46).
     const bg = kitap.gorunum!.bolumGorselleri;
-    for (const b of kitap.bolumler) if (b.kod && bg[b.kod]) b.gorsel = await this.kitapGorseli(e, bg[b.kod]);
+    for (const b of kitap.bolumler) if (b.kod && bg[b.kod]) {
+      b.gorsel = await this.kitapGorseli(e, bg[b.kod]);
+      if (b.gorsel) b.gorsel.alt = kitap.gorunum!.altMetinler[bg[b.kod]] ?? '';
+    }
     return { ...kitap, ...(await this.kitapEkleri(e, kitap.gorunum!, sahneKodlari)) };
   }
   async epubYaz({ evren, eser, sahneBasliklari = false, sahneler }: { evren: string; eser: string; sahneBasliklari?: boolean; sahneler?: string[] }) {
@@ -3753,9 +3845,56 @@ export class Hizmet implements Omit<Istekler, 'jetonVer' | 'baglantiyiKes' | 'ye
       .map((r) => ({ kayit: r.kod as string, ad: r.ad as string, gorsel: r.gorsel as string }));
     return {
       gorunum: cikti.gorunumOku(e, eser), gorseller,
-      haritalar: e.db.selectObjects('SELECT kod, ad FROM haritalar WHERE silindi IS NULL ORDER BY ad').map((r) => ({ kod: r.kod as string, ad: r.ad as string })),
+      haritalar: e.db.selectObjects('SELECT kod, ad FROM haritalar WHERE silindi IS NULL ORDER BY ad').map((r) => ({ kod: r.kod as string, ad: r.ad as string, gorsel: cikti.haritaGorseli(e, r.kod as string)?.gorsel ?? null })),
       sayilar, takvimVar: !!takvimOku(e.db).aylar?.length,
     };
+  }
+  /** Çıktı öncesi denetim (K46, öneri 19): mağaza ve e-kitap okuyucuların istediği bilgiler, görsellerin alternatif metni
+   *  ve çözünürlüğü, boş bölüm, dizgi bulguları, gözden geçirilmemiş sahneler. Metne dokunmaz. */
+  ciktiDenetimi({ evren, eser, sahneler }: { evren: string; eser: string; sahneler?: string[] }): CiktiDenetimMaddesi[] {
+    const e = this.evren(evren);
+    this.eserKontrol(e, eser);
+    const g = cikti.gorunumOku(e, eser);
+    const secili = sahneler ? new Set(sahneler) : null;
+    const l: CiktiDenetimMaddesi[] = [];
+    const boyut = (ad: string) => { const r = e.db.selectObject('SELECT en, boy FROM medya WHERE ad=?', [ad]); return r ? { en: Number(r.en) || 0, boy: Number(r.boy) || 0 } : null; };
+    l.push(g.yazar ? { tur: 'tamam', baslik: `Yazar adı: ${g.yazar}` } : { tur: 'uyari', baslik: 'Yazar adı yok', aciklama: 'Mağazalar ve e-kitap okuyucuları yazar adını ister. Kitap görünümünde yazın.' });
+    if (!g.kapak) l.push({ tur: 'uyari', baslik: 'Kapak görseli yok', aciklama: 'Mağazalar kapak görseli ister; seçilmezse yalnız ad yazılı sade kapak çıkar.' });
+    else {
+      const b = boyut(g.kapak);
+      if (!b || !b.en) l.push({ tur: 'bilgi', baslik: 'Kapağın boyutu okunamadı' });
+      else if (b.en < 1600 || b.boy < 2560) l.push({ tur: 'uyari', baslik: `Kapak ${b.en} × ${b.boy} piksel`, aciklama: 'Mağazaların çoğu en az 1600 × 2560 piksel ister (en ile boy oranı 1 : 1,6).' });
+      else if (Math.abs(b.boy / b.en - 1.6) > 0.15) l.push({ tur: 'bilgi', baslik: `Kapak ${b.en} × ${b.boy} piksel`, aciklama: 'Boyutu yeterli; mağazaların önerdiği oran 1 : 1,6, kapağınız farklı.' });
+      else l.push({ tur: 'tamam', baslik: `Kapak ${b.en} × ${b.boy} piksel` });
+    }
+    const agac = cikti.ciktiAgaci(e, eser);
+    const bolumAdi = new Map(agac.bolumler.map((b) => [b.kod, b.ad]));
+    const girenBolumler = agac.bolumler.filter((b) => !secili || b.sahneler.some((s) => secili.has(s.kod)));
+    const gorseller: { ad: string; gorsel: string }[] = [];
+    if (g.kapak) gorseller.push({ ad: 'Kapak', gorsel: g.kapak });
+    for (const b of girenBolumler) if (g.bolumGorselleri[b.kod]) gorseller.push({ ad: `“${bolumAdi.get(b.kod)}” bölüm görseli`, gorsel: g.bolumGorselleri[b.kod] });
+    const h = g.harita ? cikti.haritaGorseli(e, g.harita) : null;
+    if (h) gorseller.push({ ad: `Harita: ${h.ad}`, gorsel: h.gorsel });
+    const altsiz = gorseller.filter((x) => !g.altMetinler[x.gorsel]);
+    if (gorseller.length) l.push(altsiz.length
+      ? { tur: 'uyari', baslik: `${altsiz.length} görselin alternatif metni yok`, aciklama: `${altsiz.map((x) => x.ad).join(', ')}. Görmeyen okurlar için ekran okuyucu bu metni okur; yazılmazsa kapakta eser adı, haritada harita adı kullanılır, bölüm görseli süs sayılır.` }
+      : { tur: 'tamam', baslik: `${gorseller.length} görselin hepsinin alternatif metni var` });
+    const dusuk = gorseller.slice(g.kapak ? 1 : 0).filter((x) => { const b = boyut(x.gorsel); return b && b.en > 0 && b.en < 1000; });
+    if (dusuk.length) l.push({ tur: 'uyari', baslik: `${dusuk.length} görsel 1000 pikselden dar`, aciklama: `${dusuk.map((x) => x.ad).join(', ')}: tam sayfada ve baskıda bulanık görünebilir.` });
+    const tumSahneler = [...agac.dogrudan, ...agac.bolumler.flatMap((b) => b.sahneler)].filter((s) => !secili || secili.has(s.kod));
+    const metinsiz = tumSahneler.filter((s) => !s.metinli);
+    if (metinsiz.length) l.push({ tur: 'bilgi', baslik: `${metinsiz.length} sahnenin metni yok`, aciklama: `${metinsiz.slice(0, 8).map((s) => s.ad).join(', ')}${metinsiz.length > 8 ? '…' : ''}: çıktıya girmez.` });
+    const bos = girenBolumler.filter((b) => !b.sahneler.some((s) => s.metinli && (!secili || secili.has(s.kod))));
+    if (bos.length) l.push({ tur: 'uyari', baslik: `${bos.length} bölümün metni yok`, aciklama: `${bos.map((b) => b.ad).join(', ')}: bölüm başlığı boş sayfayla çıkar.` });
+    const gozden = tumSahneler.filter((s) => s.metinli && s.calisma !== 'gozden_gecirildi');
+    if (gozden.length) l.push({ tur: 'bilgi', baslik: `${gozden.length} sahne henüz “Gözden geçirildi” değil`, aciklama: `${gozden.slice(0, 8).map((s) => s.ad).join(', ')}${gozden.length > 8 ? '…' : ''}.` });
+    let d: MetinDenetimiSonucu;
+    try { d = this.metinDenetimi({ evren, kapsam: eser }); } catch { return l; }
+    const dizgi = d.bulgular.filter((b) => (b.tur === 'dizgi' || b.tur === 'ek' || b.tur === 'karar') && b.karar?.durum !== 'kabul' && (!secili || secili.has(b.sahne.kod)));
+    l.push(dizgi.length
+      ? { tur: 'uyari', baslik: `${dizgi.length} dizgi ve yazım bulgusu`, aciklama: 'Çift boşluk, kapanmamış tırnak, özel ad ekleri, yazım kararlarınız. Araçlar › Metin denetimi sayfasında bakın.', bag: 'metin-denetimi' }
+      : { tur: 'tamam', baslik: 'Dizgi ve yazım bulgusu yok' });
+    return l;
   }
   kitapGorunumuYaz({ evren, eser, gorunum }: { evren: string; eser: string; gorunum: KitapGorunumu }) {
     const e = this.evren(evren);

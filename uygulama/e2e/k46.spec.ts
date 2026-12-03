@@ -229,3 +229,128 @@ test('başlık ve alıntı sayfa yeniden açılınca korunur', async ({ page: p 
   await expect(editor(p).locator('h2')).toHaveText('Liman');
   await expect(editor(p).locator('blockquote')).toContainText('Rüzgâr döndü.');
 });
+
+test('metin ölçümleri, bulgu inceleme ve yazım kararları', async ({ page: p }) => {
+  test.setTimeout(120_000);
+  await p.setViewportSize({ width: 1400, height: 900 });
+  const ev = await ornekEvren(p);
+  await p.goto(`/#/e/${ev}/araclar`);
+  await p.getByRole('link', { name: 'Metin denetimi' }).click();
+  await p.getByRole('button', { name: 'Denetle', exact: true }).click();
+  const olcum = p.locator('details.olcumler');
+  await expect(olcum.locator('.olcum-kutusu', { hasText: 'Okunabilirlik' })).toBeVisible();
+  await expect(olcum.locator('.olcum-tablosu tbody tr')).toHaveCount(4);
+  await resim(p, '17-olcumler');
+
+  // Yazım kararı: kaçınılan yazılış bulgu olur.
+  await p.locator('summary', { hasText: 'Yazım kararlarınız' }).click();
+  await p.getByLabel('Doğru yazılış').fill('şişelik');
+  await p.getByLabel('Kaçınılan yazılışlar').fill('şişe odası');
+  await p.getByLabel('Kararın notu').fill('Arşivde böyle anılır.');
+  await p.getByRole('button', { name: 'Ekle', exact: true }).first().click();
+  await expect(p.locator('.karar-listesi')).toContainText('şişelik');
+  await p.getByRole('button', { name: 'Denetle', exact: true }).click();
+  await p.locator('summary', { hasText: /^Yazım kararları ·/ }).click();
+  await expect(p.locator('.denetim-bulgusu', { hasText: 'Yazım kararınız: “şişelik”' })).toHaveCount(1);
+
+  // İnceleme: böyle kalsın, sonra bak, not.
+  await p.locator('summary', { hasText: 'Yakın tekrar' }).click();
+  await p.locator('summary', { hasText: 'Tekdüze ritim' }).click();
+  const ilk = p.locator('.denetim-bulgusu:visible').first();
+  const metin = await ilk.locator('mark').textContent();
+  await ilk.getByRole('button', { name: 'Böyle kalsın' }).click();
+  await expect(p.locator('.denetim-bulgusu mark', { hasText: metin! })).toHaveCount(0);
+  await expect(p.locator('.inceleme-ilerleme')).toContainText(/1 \/ \d+ bulguya/);
+  const ikinci = p.locator('.denetim-bulgusu:visible').first();
+  await ikinci.getByRole('button', { name: 'Not ekle' }).click();
+  await ikinci.getByLabel('Bulguya not').fill('İkinci taslakta bakılacak.');
+  await ikinci.getByRole('button', { name: 'Kaydet' }).click();
+  await p.getByRole('button', { name: /^Sonra bakılacaklar/ }).click();
+  await expect(p.locator('.denetim-bulgusu:visible').first()).toContainText('Not: İkinci taslakta bakılacak.');
+  await p.getByRole('button', { name: /^Hepsi/ }).click();
+  await resim(p, '18-inceleme');
+});
+
+test('taslakla ölçüm karşılaştırması', async ({ page: p }) => {
+  test.setTimeout(120_000);
+  await p.setViewportSize({ width: 1400, height: 900 });
+  const ev = await ornekEvren(p);
+  await p.goto(`/#/e/${ev}/araclar`);
+  await p.getByRole('link', { name: 'Metin denetimi' }).click();
+  await p.getByRole('button', { name: 'Denetle', exact: true }).click();
+  const kiyas = p.locator('.olcum-kiyasi');
+  await kiyas.getByLabel('Yeni sürümün adı').fill('İlk taslak');
+  await kiyas.getByRole('button', { name: 'Bugünkü hâli sakla' }).click();
+  await expect(kiyas.locator('tbody tr').first()).toContainText('aynı');
+  const sahne = p.locator('.olcum-tablosu').first().locator('tbody tr th a').first();
+  await sahne.click();
+  const ed = editor(p);
+  const son = (await ed.locator('p').last().boundingBox())!;
+  await p.mouse.click(son.x + son.width - 2, son.y + son.height - 8);
+  await p.keyboard.press('Control+End');
+  await p.keyboard.press('Enter');
+  await p.keyboard.type('Rüzgâr döndü. Kimse konuşmadı. Liman sustu ve gece uzadı.');
+  await expect(p.locator('.kayit-durumu-yazi.kayitli')).toBeVisible({ timeout: 10_000 });
+  await p.goto(`/#/e/${ev}/araclar`);
+  await p.getByRole('link', { name: 'Metin denetimi' }).click();
+  await p.getByRole('button', { name: 'Denetle', exact: true }).click();
+  const deger = await kiyas.locator('option', { hasText: 'İlk taslak' }).getAttribute('value');
+  await kiyas.locator('select').selectOption(deger!);
+  await expect(kiyas.locator('tbody tr', { hasText: 'Cümle' }).first()).toContainText(/\+\d/);
+  await kiyas.scrollIntoViewIfNeeded();
+  await resim(p, '19-taslak-kiyasi');
+});
+
+test('yazar adı ve çıktı öncesi denetim', async ({ page: p }) => {
+  test.setTimeout(120_000);
+  await p.setViewportSize({ width: 1400, height: 900 });
+  const ev = await ornekEvren(p);
+  await p.goto(`/#/e/${ev}/yedek`);
+  const kg = p.locator('.kitap-gorunumu');
+  await expect(kg).toContainText('Kitap görünümü');
+  if (!(await kg.evaluate((d) => (d as HTMLDetailsElement).open))) await kg.locator('summary').click();
+  const den = p.locator('.cikti-denetimi');
+  await den.locator('summary').click();
+  await expect(den.locator('li', { hasText: 'Yazar adı yok' })).toBeVisible();
+  await kg.getByLabel('Yazar adı').fill('Ada Kaya');
+  await kg.getByLabel('Yazar adı').press('Tab');
+  await den.getByRole('button', { name: 'Yeniden denetle' }).click();
+  await expect(den.locator('li', { hasText: 'Yazar adı: Ada Kaya' })).toBeVisible();
+  await kg.locator('summary').click();
+  await den.scrollIntoViewIfNeeded();
+  await p.waitForTimeout(300);
+  await resim(p, '20-cikti-denetimi');
+});
+
+test('kenar olguları', async ({ page: p }) => {
+  test.setTimeout(120_000);
+  await p.setViewportSize({ width: 1400, height: 900 });
+  const ev = await ornekEvren(p);
+  await p.goto(`/#/e/${ev}/kayitlar`);
+  await p.getByRole('link', { name: /^Lale Karakter/ }).first().click();
+  const ko = p.locator('details.kenar-olgulari');
+  await ko.locator('summary').click();
+  await ko.getByLabel('Olgunun konusu').fill('göz');
+  await ko.getByLabel('Doğrusu').fill('yeşil');
+  await ko.getByLabel('Çelişen yazılışlar').fill('mavi, ela, kahverengi');
+  await ko.getByRole('button', { name: 'Ekle' }).click();
+  await expect(ko.locator('.olgu-listesi')).toContainText('göz: yeşil');
+  await ko.scrollIntoViewIfNeeded();
+  await resim(p, '21-kenar-olgulari-kayit');
+
+  await p.goto(`/#/e/${ev}/metin-denetimi`);
+  await p.getByRole('button', { name: 'Denetle', exact: true }).click();
+  const sahne = p.locator('.olcum-tablosu tbody tr th a').first();
+  await sahne.click();
+  const ed = editor(p);
+  const ilk = (await ed.locator('p').first().boundingBox())!;
+  await p.mouse.click(ilk.x + 2, ilk.y + 8);
+  await p.keyboard.press('Home');
+  await p.keyboard.type('Lale’nin mavi gözleri lambanın ışığında parladı.');
+  await p.keyboard.press('Enter');
+  const kenar = p.locator('.sahne-olgulari');
+  await expect(kenar.locator('.olgu-uyarisi')).toContainText('Kenar olgusu: Lale, göz: yeşil.', { timeout: 10_000 });
+  await expect(kenar.locator('mark')).toHaveText('mavi');
+  await p.waitForTimeout(300);
+  await resim(p, '22-kenar-olgulari-yazarken');
+});

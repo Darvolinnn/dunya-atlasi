@@ -237,6 +237,12 @@ export interface KitapSonuAciklar {
 export type { MetinBulgusu, MetinDenetimiSonucu } from '../alan/metin-denetimi';
 export type { BenzerAd } from '../alan/ad-benzerligi';
 import type { MetinDenetimiSonucu } from '../alan/metin-denetimi';
+import type { YazimKararlari } from '../alan/yazim-kararlari';
+export type { YazimKarari, YazimKararlari } from '../alan/yazim-kararlari';
+export type { MetinOlcumu } from '../alan/metin-olcumu';
+import type { MetinOlcumu as MetinOlcumu_ } from '../alan/metin-olcumu';
+/** Adlandırılmış sürümdeki ve bugünkü ölçümler (K46). */
+export interface OlcumKarsilastirmasi { surum: { kod: string; ad: string; olusturma: number }; once: MetinOlcumu_ | null; simdi: MetinOlcumu_ }
 import type { BenzerAd } from '../alan/ad-benzerligi';
 export interface OkumaParcasi { sahne: KisaKayit; bolum: { kod: string; ad: string; sira: number; bolumTuru?: 'onsoz' | 'sonsoz' | null } | null; spans: Spans }
 /** Kitap sonunda durum (K39): eserin son sahnesinin tarihinde kayıtlı olanlar. */
@@ -968,6 +974,12 @@ export interface MetinEslesmesi { sahne: KisaKayit; anahtar: string; once: strin
 export interface YapiSahnesi { kod: string; ad: string; tur: string; karar: string; tarih: EvrenTarihi | null; sira: number; calisma?: string | null; kelime?: number }
 export interface YapiBolumu { kod: string; ad: string; karar: string; sira: number; sahneler: YapiSahnesi[]; /** Önsöz ya da sonsöz (K46); olağan bölümde null. */ bolumTuru?: 'onsoz' | 'sonsoz' | null }
 /** Çıktıda seçilebilecek sahne (§10.11): çalışma durumu ve metni olup olmadığı. */
+export type { KenarOlgusu } from '../alan/kenar-olgulari';
+import type { KenarOlgusu as KenarOlgusu_ } from '../alan/kenar-olgulari';
+/** Yazma ekranının kenarındaki olgular ve sahnedeki çelişkiler (K46). */
+export interface SahneOlgulari { kayitlar: { kod: string; ad: string; tur?: string; olgular: KenarOlgusu_[] }[]; bulgular: import('../alan/metin-denetimi').MetinBulgusu[] }
+/** Çıktı öncesi denetimin bir maddesi (K46). bag: ilgili araç sayfası. */
+export interface CiktiDenetimMaddesi { tur: 'tamam' | 'uyari' | 'bilgi'; baslik: string; aciklama?: string; bag?: 'metin-denetimi' }
 export interface CiktiSahnesi { kod: string; ad: string; calisma: string | null; metinli: boolean }
 export interface CiktiAgaci { dogrudan: CiktiSahnesi[]; bolumler: { kod: string; ad: string; sahneler: CiktiSahnesi[] }[] }
 /** Bölümün ağaçtaki etiketi: "3. bölüm", "Önsöz" ya da "Sonsöz" (K46). */
@@ -1361,6 +1373,10 @@ export interface Istekler {
   okumaMetni(a: { evren: string; kapsam: string }): OkumaParcasi[];
   /** Metin denetimi (K45): eserin ya da bölümün metninde ek uyumu, dizgi ve yakın tekrar; anlam çıkarılmaz (K1). */
   metinDenetimi(a: { evren: string; kapsam: string; pencere?: number }): MetinDenetimiSonucu;
+  metinOlcumuKarsilastir(a: { evren: string; kapsam: string; surum: string }): OlcumKarsilastirmasi;
+  yazimKararlari(a: { evren: string }): YazimKararlari;
+  yazimKararlariYaz(a: { evren: string; liste: YazimKararlari }): void;
+  metinBulguKarari(a: { evren: string; anahtar: string; durum: 'kabul' | 'ertelendi' | null; not?: string; baslik?: string }): void;
   /** Ada çok yakın ya da aynı adlı kayıtlar (K45); `haric` adı değişen kaydın kendisi. */
   benzerAdlar(a: { evren: string; ad: string; haric?: string | null }): BenzerAd[];
   kesilenParcaEkle(a: { evren: string; sahne: string; metin: string; kod?: string | null }): { kod: string };
@@ -1629,10 +1645,14 @@ export interface Istekler {
   epubYaz(a: { evren: string; eser: string; sahneBasliklari?: boolean; sahneler?: string[] }): Promise<{ dosyaAdi: string; veri: Uint8Array }>;
   eserBaskiSayfasi(a: { evren: string; eser: string; sahneBasliklari?: boolean; sahneler?: string[] }): Promise<{ html: string }>;
   eserKitabi(a: { evren: string; eser: string; sahneBasliklari?: boolean; sahneler?: string[] }): Promise<{ dosyaKoku: string; kitap: Kitap }>;
-  kitapGorunumu(a: { evren: string; eser: string; sahneler?: string[] }): { gorunum: KitapGorunumu; gorseller: { kayit: string; ad: string; gorsel: string }[]; haritalar: { kod: string; ad: string }[]; sayilar: { kisiler: number; terimler: number }; takvimVar: boolean };
+  kitapGorunumu(a: { evren: string; eser: string; sahneler?: string[] }): { gorunum: KitapGorunumu; gorseller: { kayit: string; ad: string; gorsel: string }[]; haritalar: { kod: string; ad: string; gorsel: string | null }[]; sayilar: { kisiler: number; terimler: number }; takvimVar: boolean };
   kitapGorunumuYaz(a: { evren: string; eser: string; gorunum: KitapGorunumu }): void;
   docxYaz(a: { evren: string; eser: string; sahneBasliklari?: boolean; sahneler?: string[] }): Promise<{ dosyaAdi: string; veri: Uint8Array }>;
   ciktiAgaci(a: { evren: string; eser: string }): CiktiAgaci;
+  ciktiDenetimi(a: { evren: string; eser: string; sahneler?: string[] }): CiktiDenetimMaddesi[];
+  kenarOlgulari(a: { evren: string; kod: string }): KenarOlgusu_[];
+  kenarOlgulariYaz(a: { evren: string; kod: string; olgular: KenarOlgusu_[] }): void;
+  sahneOlgulari(a: { evren: string; sahne: string }): SahneOlgulari;
   belgeSunumu(a: { evren: string; kod: string }): { sunum: BelgeSunumu; adlar: Record<string, string> };
   belgeSunumuYaz(a: { evren: string; kod: string; sunum: BelgeSunumu }): void;
   okurYayini(a: { evren: string; eser: string }): OkurYayini;

@@ -15,6 +15,8 @@ const ACIKLAMALAR: Record<string, Aciklayici> = {
     ? (v.deger ? `“${ad(String(v.anahtar).slice(4))}” bağlantısız ad olarak artık önerilmeyecek` : `“${ad(String(v.anahtar).slice(4))}” yeniden önerilecek`)
     : (v.deger ? 'Bir bağlantısız ad önerisi geçildi' : 'Geçilen bir bağlantısız ad önerisi geri alındı'),
   kesilen_parca: (v) => v.sil ? 'Kesilen bir parça çekmeceden çıkarıldı' : 'Kesilen bir parça çekmeceye kondu',
+  yazim_kararlari_yaz: () => 'Yazım kararları güncellendi',
+  kenar_olgulari_yaz: (v) => `Kenar olguları güncellendi${v.ad ? `: ${v.ad}` : ''}`,
   surum_adi: (v) => v.ad ? `Metnin bir hâline ad verildi: “${v.ad}”` : 'Metnin bir hâlinin adı kaldırıldı',
   gorsel_odak: (v) => v.odak ? 'Görselin küçük resim odağı değişti' : 'Görselin küçük resim odağı ortaya döndü',
   bag_gorunumu: (v) => v.gorunum ? 'Bağlantı görünümü değişti' : 'Bağlantı görünümü varsayılana döndü',

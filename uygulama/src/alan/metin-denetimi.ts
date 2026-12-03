@@ -7,10 +7,13 @@
 // 3) Yakın tekrar: aynı başlangıçlı sözcüklerin (ilk beş harf) kısa bir aralıkta üç ya da daha çok kez geçmesi.
 import { katla } from './turkce';
 import { ekKalibi, ekYaz, sesBilgisi } from './turkce-ek';
+import { cumleDenetimi, kalipDenetimi, metniOlc, type MetinOlcumu } from './metin-olcumu';
+import type { YazimKararlari } from './yazim-kararlari';
+import { olguDenetimi, type OlguluKayit } from './kenar-olgulari';
 
 export interface DenetimSahnesi { kod: string; ad: string; paragraflar: string[] }
 export interface DenetimAdi { kod: string; ad: string; okunus: string }
-export type DenetimTuru = 'ek' | 'dizgi' | 'tekrar';
+export type DenetimTuru = 'ek' | 'dizgi' | 'tekrar' | 'uzun' | 'bas' | 'ritim' | 'kalip' | 'karar' | 'olgu';
 export interface MetinBulgusu {
   tur: DenetimTuru;
   sahne: { kod: string; ad: string };
@@ -20,8 +23,14 @@ export interface MetinBulgusu {
   mesaj: string;
   /** Ek bulgusunda adın kaydı (okunuşu oradan girilir). */
   kayit?: string;
+  /** Bulgunun kalıcı anahtarı (inceleme kararı buna yazılır); metin değişince bulgu yenisi sayılır. */
+  anahtar?: string;
+  /** Tekrar bulgusunda karşılaştırma anahtarı ("tekrarı sorun değil" listesine eklenir). */
+  sozcuk?: string;
+  /** Yazarın kararı (K46): böyle kalsın, sonra bak; not. */
+  karar?: { durum: 'kabul' | 'ertelendi'; not: string } | null;
 }
-export interface MetinDenetimiSonucu { bulgular: MetinBulgusu[]; sahne: number; kelime: number; kesildi: boolean }
+export interface MetinDenetimiSonucu { bulgular: MetinBulgusu[]; sahne: number; kelime: number; kesildi: boolean; olcum: MetinOlcumu }
 
 const EN_COK = 1500;
 const KELIME = /[\p{L}\p{N}]+(?:['’]\p{L}+)?/gu;
@@ -143,10 +152,12 @@ export function tekrarAnahtari(sozcuk: string): string | null {
   return SIK_ON.some((o) => a.startsWith(o)) ? null : a;
 }
 
-export function tekrarDenetimi(sahneler: readonly DenetimSahnesi[], adlar: readonly DenetimAdi[], pencere = 100, enAz = 3): MetinBulgusu[] {
+export function tekrarDenetimi(sahneler: readonly DenetimSahnesi[], adlar: readonly DenetimAdi[], pencere = 100, enAz = 3, serbest: readonly string[] = []): MetinBulgusu[] {
   const sonuc: MetinBulgusu[] = [];
   // Kayıt adları bilerek tekrarlanır (karakter, yer); onların kelimeleri sayılmaz.
   const adKelimeleri = new Set(adlar.flatMap((a) => [a.ad, a.okunus]).flatMap((x) => (katla(x).match(/\p{L}+/gu) ?? [])).map((x) => x.slice(0, 5)));
+  // Yazarın "tekrarı sorun değil" dediği sözcükler (K46).
+  for (const x of serbest) { const a = tekrarAnahtari(x); if (a) adKelimeleri.add(a); }
   for (const s of sahneler) {
     const kelimeler: { a: string; p: number; bas: number; son: number; sozcuk: string; konum: number }[] = [];
     // Pencere metindeki bütün kelimelerle ölçülür, yalnız sayılanlarla değil.
@@ -170,8 +181,8 @@ export function tekrarDenetimi(sahneler: readonly DenetimSahnesi[], adlar: reado
         if (j - i + 1 >= enAz) {
           const ilk = kelimeler[l[i]];
           const bicimler = [...new Set(l.slice(i, j + 1).map((x) => kucuk(kelimeler[x].sozcuk)))];
-          sonuc.push(bulgu('tekrar', { s, p: ilk.p, bas: ilk.bas, son: ilk.son },
-            `${j - i + 1} kez, ${kz[j] - kz[i] + 1} kelime içinde: ${bicimler.join(', ')}.`));
+          sonuc.push({ ...bulgu('tekrar', { s, p: ilk.p, bas: ilk.bas, son: ilk.son },
+            `${j - i + 1} kez, ${kz[j] - kz[i] + 1} kelime içinde: ${bicimler.join(', ')}.`), sozcuk: kucuk(ilk.sozcuk).replace(/['’].*$/u, '') });
           i = j + 1;
         } else i++;
       }
@@ -180,11 +191,31 @@ export function tekrarDenetimi(sahneler: readonly DenetimSahnesi[], adlar: reado
   return sonuc.sort((a, b) => a.sahne.kod === b.sahne.kod ? a.paragraf - b.paragraf : 0);
 }
 
-/** Üç taramanın hepsi; sahnelerin okuma sırası korunur. Çok bulgu varsa ilk `EN_COK` tanesi döner. */
-export function metniDenetle(sahneler: readonly DenetimSahnesi[], adlar: readonly DenetimAdi[], pencere = 100): MetinDenetimiSonucu {
+/** Yazım kararları (K46): kaçınılan yazılış bütün sözcük olarak geçerse bulgudur (büyük-küçük harf ayrımı yok). */
+export function kararDenetimi(sahneler: readonly DenetimSahnesi[], k: YazimKararlari): MetinBulgusu[] {
+  const sonuc: MetinBulgusu[] = [];
+  for (const karar of k.kararlar) for (const y of karar.yanlislar) {
+    const re = new RegExp(`(?<![\\p{L}\\p{N}])${kacis(y).replace(/ /g, '\\s+')}(?![\\p{L}\\p{N}])`, 'giu');
+    for (const s of sahneler) s.paragraflar.forEach((m, p) => {
+      for (const x of m.matchAll(re)) sonuc.push(bulgu('karar', { s, p, bas: x.index!, son: x.index! + x[0].length }, `Yazım kararınız: “${karar.dogru}”.${karar.not ? ` ${karar.not}` : ''}`));
+    });
+  }
+  return sonuc;
+}
+
+/** Bulgunun kalıcı anahtarı: tür, sahne ve işaretli parçanın çevresi (FNV-1a). */
+export function bulguAnahtari(b: MetinBulgusu): string {
+  let h = 0x811c9dc5;
+  for (const c of `${b.once.slice(-24)}\u0000${b.isaretli}\u0000${b.sonra.slice(0, 24)}`) { h ^= c.codePointAt(0)!; h = Math.imul(h, 0x01000193) >>> 0; }
+  return `metin:${b.tur}:${b.sahne.kod}:${h.toString(36)}`;
+}
+
+/** Bütün taramalar ve ölçümler (K45, K46); sahnelerin okuma sırası korunur. Çok bulgu varsa ilk `EN_COK` tanesi döner. */
+export function metniDenetle(sahneler: readonly DenetimSahnesi[], adlar: readonly DenetimAdi[], pencere = 100, k: YazimKararlari = { kararlar: [], serbest: [] }, olgulu: readonly OlguluKayit[] = []): MetinDenetimiSonucu {
   const sahneSirasi = new Map(sahneler.map((s, i) => [s.kod, i]));
-  const hepsi = [...ekDenetimi(sahneler, adlar), ...dizgiDenetimi(sahneler), ...tekrarDenetimi(sahneler, adlar, pencere)]
+  const hepsi = [...ekDenetimi(sahneler, adlar), ...dizgiDenetimi(sahneler), ...tekrarDenetimi(sahneler, adlar, pencere, 3, k.serbest), ...cumleDenetimi(sahneler), ...kalipDenetimi(sahneler, 3, 40, k.serbest), ...kararDenetimi(sahneler, k), ...olguDenetimi(sahneler, olgulu)]
     .sort((a, b) => (sahneSirasi.get(a.sahne.kod)! - sahneSirasi.get(b.sahne.kod)!) || a.paragraf - b.paragraf);
   const kelime = sahneler.reduce((t, s) => t + s.paragraflar.reduce((u, m) => u + (m.match(KELIME) ?? []).length, 0), 0);
-  return { bulgular: hepsi.slice(0, EN_COK), sahne: sahneler.length, kelime, kesildi: hepsi.length > EN_COK };
+  for (const b of hepsi) b.anahtar = bulguAnahtari(b);
+  return { bulgular: hepsi.slice(0, EN_COK), sahne: sahneler.length, kelime, kesildi: hepsi.length > EN_COK, olcum: metniOlc(sahneler) };
 }

@@ -59,6 +59,9 @@ import { AcilirMenu } from './AcilirMenu';
 import { BenzerAdSatiri } from './BenzerAdSatiri';
 import type { BenzerAd } from '../veri/api';
 import type { KayitDolulugu } from '../veri/api';
+import { KenarOlgulariBolumu } from './KenarOlgulari';
+/** Kenar olgusu yazılmayan türler: anlatı parçaları ve açıklayıcı kayıtlar (K46). */
+const OLGUSUZ = new Set(['sahne', 'bolum', 'eser', 'seri', 'not', 'acik_mesele', 'gerekce']);
 
 /** Durum geçmişi tutulmayan türler (anlatı parçaları ve notlar). */
 const DURUMSUZ = new Set(['sahne', 'bolum', 'eser', 'not']);
@@ -252,6 +255,7 @@ export function KayitEkrani({ istemci, evren, kod }: { istemci: Istemci; evren: 
           </div>
         </details>}
 
+        {!OLGUSUZ.has(kayit.tur) && <KenarOlgulariBolumu istemci={istemci} evren={evren} kod={kod} surum={surum} />}
         {gorselGorunur && <Gorseller istemci={istemci} evren={evren} kayit={kayit} />}
         {kipte('harita') && <KayitHaritaBolumu istemci={istemci} evren={evren} kayit={kayit} />}
         {kayit.tur === 'rota' && <RotaBolumu istemci={istemci} evren={evren} kayit={kayit} />}

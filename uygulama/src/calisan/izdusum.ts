@@ -1,5 +1,7 @@
 // İşlemlerin görünen tablolara uygulanması. Her işlem türünün tek uygulayıcısı buradadır.
 // Uygulayıcılar belirlenimcidir: aynı günlük her cihazda aynı tabloları üretir.
+import { kararlarDuzelt } from '../alan/yazim-kararlari';
+import { olgulariDuzelt } from '../alan/kenar-olgulari';
 import { dizinKokleri } from '../alan/arama-dizini';
 import type { Database } from '@sqlite.org/sqlite-wasm';
 import { gorduMu, type Islem } from '../alan/islem';
@@ -1237,6 +1239,18 @@ export const UYGULAYICILAR: Record<string, Uygulayici> = {
     evrenAlani(db, k, JSON.stringify({ metin, zaman: i.zaman }));
   },
   // Metnin bir hâline verilen ad (K39, öneri 3): günlükteki metin işleminin koduna bağlıdır; boş ad kaldırır.
+  /** Yazım kararları ve "tekrarı sorun değil" listesi (K46): evrenin tek listesi, her yazışta bütünü. */
+  kenar_olgulari_yaz(db, i) {
+    const kod = String(i.veri.kod ?? '');
+    if (!/^[0-9a-z]{1,64}$/.test(kod)) return;
+    const l = olgulariDuzelt(i.veri.olgular);
+    if (l.length) evrenAlani(db, `kenar_olgulari:${kod}`, JSON.stringify(l));
+    else db.exec({ sql: 'DELETE FROM evren WHERE k=?', bind: [`kenar_olgulari:${kod}`] });
+  },
+  yazim_kararlari_yaz(db, i) {
+    const k = kararlarDuzelt(i.veri.liste);
+    evrenAlani(db, 'yazim_kararlari', JSON.stringify(k));
+  },
   surum_adi(db, i) {
     const islem = String(i.veri.islem ?? '');
     if (!/^[0-9a-z]{10,40}$/.test(islem)) return;

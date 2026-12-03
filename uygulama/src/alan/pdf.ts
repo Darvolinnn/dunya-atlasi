@@ -100,6 +100,7 @@ async function olustur(k: Kitap, yt: YaziTipleri, zaman: Date, yedekGecisi: { ku
   pdf.setTitle(k.ad, { showInWindowTitleBar: true });
   pdf.setLanguage('tr-TR');
   pdf.setCreator('Dünya Atlası');
+  if (k.gorunum?.yazar) pdf.setAuthor(k.gorunum.yazar);
   pdf.setProducer('Dünya Atlası');
   pdf.setCreationDate(zaman);
   pdf.setModificationDate(zaman);
@@ -122,6 +123,7 @@ async function olustur(k: Kitap, yt: YaziTipleri, zaman: Date, yedekGecisi: { ku
   const kapak = pdf.addPage([GEN, YUK]);
   onSayfa++;
   ortala(kapak, k.ad, duz, 22, YUK * 0.6, GEN - 2 * YAN);
+  if (g.yazar) ortala(kapak, g.yazar, duz, 13, YUK * 0.6 - 40, GEN - 2 * YAN);
 
   let sayfa!: PDFPage, y = 0;
   const numarali: PDFPage[] = [];
