@@ -390,6 +390,15 @@ export interface GokyuzuAyi {
   mevsimler: (string | null)[]; okunamayan: string[];
 }
 /** Dünya tablosu (K46): bir türün kayıtları; değerler şablon alanlarının saklanan biçimiyledir. */
+/** Yazma istatistiği (K46, §5.10): sahne metinlerinin kayıtlarından gün gün yazılan ve silinen kelime, süre. */
+export interface YazmaIstatistigi {
+  bugun: string;
+  gunler: import('../alan/yazma-istatistigi').YazmaGunu[];
+  seri: number;
+  enUzunSeri: number;
+  adlar: Record<string, string>;
+}
+
 export interface DunyaTablosu {
   tur: string; alanlar: import('../alan/sablon').SablonAlani[];
   satirlar: { kod: string; ad: string; karar: string; ozet: string; degerler: Record<string, unknown> }[];
@@ -1348,6 +1357,7 @@ export interface Istekler {
   gokyuzuHesapla(a: { evren: string; tarih: string }): GokyuzuSonucu;
   gokyuzuAyi(a: { evren: string; yil: number; ay: number }): GokyuzuAyi;
   dunyaTablosu(a: { evren: string; tur: string }): DunyaTablosu;
+  yazmaIstatistigi(a: { evren: string }): YazmaIstatistigi;
   tabloHesaplariYaz(a: { evren: string; tur: string; sutunlar: import('../alan/dunya-tablosu').HesapSutunu[] }): void;
   tabloAktar(a: { evren: string; tur: string; satirlar: string[][]; guncelle: boolean; dene: boolean }): TabloAktarimi;
   gokyuzuCakismaAra(a: { evren: string; baslangic: string; bitis: string; kosullar: GokyuzuKosulu[]; mevsim?: string | null }): GokyuzuCakismalari;

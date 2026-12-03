@@ -2166,3 +2166,32 @@ input.alt-metin { width: 100%; margin-top: 0.35rem; font-size: 0.85rem; }
 .alfabe-deneme .girdi { max-width: 320px; }
 .alfabe-yazisi { color: var(--metin); vertical-align: middle; max-width: 100%; }
 .alfabe-eksik { fill: var(--metin-2); opacity: 0.45; }
+
+/* Yazma istatistiği (K46) */
+.yazma-istatistigi { display: flex; flex-direction: column; gap: 14px; max-width: 980px; }
+.istatistik-kartlari { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+.istatistik-karti { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; }
+.istatistik-karti strong { font-size: 1.35rem; font-weight: 650; }
+.istatistik-karti strong .kucuk { font-weight: 400; color: var(--metin-2); }
+.istatistik-seri { margin: 0; }
+.isi-haritasi-kart { padding: 14px 16px; overflow-x: auto; align-self: flex-start; max-width: 100%; }
+.isi-haritasi { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; gap: 4px 6px; width: max-content; }
+.isi-aylar { grid-column: 2; display: grid; grid-template-columns: repeat(12, 26px); gap: 4px; font-size: 0.7rem; color: var(--metin-2); white-space: nowrap; }
+.isi-gun-adlari { grid-row: 2; display: grid; grid-template-rows: repeat(7, 22px); gap: 4px; font-size: 0.72rem; color: var(--metin-2); line-height: 22px; }
+.isi-izgara { grid-row: 2; grid-column: 2; display: flex; gap: 4px; }
+.isi-sutun { display: flex; flex-direction: column; gap: 4px; }
+.isi-hucre { display: inline-block; width: 11px; height: 11px; padding: 0; border: 0; border-radius: 3px; background: color-mix(in srgb, var(--metin-2) 12%, transparent); }
+.isi-hucre.k1 { background: color-mix(in srgb, var(--vurgu) 28%, transparent); }
+.isi-hucre.k2 { background: color-mix(in srgb, var(--vurgu) 50%, transparent); }
+.isi-hucre.k3 { background: color-mix(in srgb, var(--vurgu) 75%, transparent); }
+.isi-hucre.k4 { background: var(--vurgu); }
+.isi-hucre.gelecek { background: transparent; }
+button.isi-hucre { cursor: pointer; }
+button.isi-hucre:hover, button.isi-hucre:focus-visible { outline: 2px solid var(--metin); outline-offset: 1px; }
+.isi-hucre.secili { outline: 2px solid var(--metin); outline-offset: 1px; }
+.isi-izgara .isi-hucre { width: 26px; height: 22px; border-radius: 5px; }
+.isi-anahtar { display: flex; align-items: center; gap: 3px; margin-top: 8px; justify-content: flex-end; }
+.istatistik-gunu h3 { margin: 0 0 4px; }
+.istatistik-gunu p { margin: 0 0 8px; }
+.istatistik-sahneler { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.istatistik-sahneler li { display: flex; justify-content: space-between; gap: 12px; }

@@ -1,7 +1,7 @@
 // K46: Alhora'dan alınan özellikler. Örnek adlar ve metinler uydurmadır.
 // RESIM=<klasör> verilirse ekran resimleri o klasöre yazılır (taslak onayı için; depoya konmaz).
 import { test, expect, type Page } from '@playwright/test';
-import { editor, sahneAc } from './yardimci';
+import { editor, kaydedildi, sahneAc } from './yardimci';
 
 const RESIM = process.env.RESIM;
 const resim = async (p: Page, ad: string) => { if (RESIM) await p.screenshot({ path: `${RESIM}/${ad}.png` }); };
@@ -675,4 +675,43 @@ test('sahne amacı: kutu açılır açılmaz yazılan metin, ekran geç boyansa 
   await expect(p.locator('.orgu-tablosu, .sahne-amaclari').first()).toBeVisible();
   await p.getByRole('button', { name: 'Masa' }).click();
   await expect(p.locator('.orgu-tablosu tr', { hasText: 'Amaç' })).toContainText('Hemen yazılan amaç.');
+});
+
+test('yazma istatistiği: bugün yazılan ve silinen kelime, gün serisi, 12 haftalık ısı haritası', async ({ page: p }) => {
+  await p.setViewportSize({ width: 1280, height: 800 });
+  const adres = await sahneAc(p, 'Liman');
+  const ev = /#\/e\/([^/]+)/.exec(adres)![1];
+  await editor(p).click();
+  await p.keyboard.press('Control+End');
+  await p.keyboard.type(' Uydurma rüzgâr kuleyi sardı ve kapı açıldı.');
+  await kaydedildi(p);
+  for (let i = 0; i < 'açıldı.'.length + 1; i++) await p.keyboard.press('Backspace');
+  await p.keyboard.type(' kapandı.');
+  await kaydedildi(p);
+  await p.goto(`/#/e/${ev}/istatistik`);
+  await expect(p.getByRole('heading', { name: /Yazma istatistiği/ })).toBeVisible();
+  const bugun = p.locator('.istatistik-karti').first();
+  await expect(bugun).toContainText('Bugün');
+  await expect(bugun).toContainText('8 kelime yazıldı');
+  await expect(bugun).toContainText('1 silindi');
+  await expect(p.locator('.istatistik-seri')).toContainText('1 gündür');
+  await expect(p.locator('.isi-izgara .isi-sutun')).toHaveCount(12);
+  await expect(p.locator('button.isi-hucre.secili')).toHaveCount(1);
+  await expect(p.locator('.istatistik-sahneler')).toContainText('Liman');
+  await resim(p, '35-yazma-istatistigi-ilk-gun');
+  if (RESIM && process.env.ORNEK_YEDEK) {
+    // Taslak: birkaç haftalık uydurma yazma geçmişi olan bir yedek.
+    await p.goto('/');
+    await p.getByRole('button', { name: 'Yedekten geri yükle' }).click();
+    await p.locator('input[type=file][accept*=zip]').setInputFiles(process.env.ORNEK_YEDEK);
+    await p.getByRole('button', { name: 'Geri yükle', exact: true }).click();
+    await p.getByRole('button', { name: 'Evreni aç' }).click();
+    const ev2 = /#\/e\/([^/]+)/.exec(p.url())![1];
+    await p.goto(`/#/e/${ev2}/istatistik`);
+    await expect(p.locator('.istatistik-karti')).toHaveCount(4);
+    await resim(p, '36-yazma-istatistigi-haftalar');
+    const hucre = p.locator('button.isi-hucre.k4').first();
+    await hucre.click();
+    await resim(p, '37-yazma-istatistigi-gun');
+  }
 });

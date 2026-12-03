@@ -89,6 +89,7 @@ import * as okurYayiniMod from './okur-yayini';
 import * as yogunluk from './yogunluk';
 import * as gokyuzu from './gokyuzu';
 import * as dunyaTablosu from './dunya-tablosu';
+import { yazmaIstatistigi } from './yazma-istatistigi';
 import type { HesapSutunu } from '../alan/dunya-tablosu';
 import type { Donusum, KontrolCifti } from '../alan/hizalama';
 import * as gorunum from './gorunum';
@@ -2805,6 +2806,7 @@ export class Hizmet implements Omit<Istekler, 'jetonVer' | 'baglantiyiKes' | 'ye
   sablon({ evren, tur }: { evren: string; tur: string }) { return sablonlar.sablonBilgisi(this.evren(evren), tur); }
   // ---------- Dünya tablosu (K46) ----------
   dunyaTablosu({ evren, tur }: { evren: string; tur: string }) { return dunyaTablosu.tablo(this.evren(evren), tur); }
+  yazmaIstatistigi({ evren }: { evren: string }) { return yazmaIstatistigi(this.evren(evren)); }
   tabloHesaplariYaz({ evren, tur, sutunlar }: { evren: string; tur: string; sutunlar: HesapSutunu[] }) { dunyaTablosu.hesaplarYaz(this.sablonBaglami(evren), tur, sutunlar); }
   tabloAktar({ evren, tur, satirlar, guncelle, dene }: { evren: string; tur: string; satirlar: string[][]; guncelle: boolean; dene: boolean }) {
     return dunyaTablosu.aktar(this.sablonBaglami(evren), tur, satirlar, !!guncelle, !!dene);
