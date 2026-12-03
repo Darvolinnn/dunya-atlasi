@@ -88,6 +88,8 @@ import * as akilliListe from './akilli-liste';
 import * as okurYayiniMod from './okur-yayini';
 import * as yogunluk from './yogunluk';
 import * as gokyuzu from './gokyuzu';
+import * as dunyaTablosu from './dunya-tablosu';
+import type { HesapSutunu } from '../alan/dunya-tablosu';
 import type { Donusum, KontrolCifti } from '../alan/hizalama';
 import * as gorunum from './gorunum';
 import * as bilgi from './bilgi';
@@ -2801,6 +2803,12 @@ export class Hizmet implements Omit<Istekler, 'jetonVer' | 'baglantiyiKes' | 'ye
     return { e: this.evren(evren), yaz: (g, k) => { this.yaz(evren, g, k); }, kayitGirdileri: (kod, v) => this.kayitGirdileri(kod, v) };
   }
   sablon({ evren, tur }: { evren: string; tur: string }) { return sablonlar.sablonBilgisi(this.evren(evren), tur); }
+  // ---------- Dünya tablosu (K46) ----------
+  dunyaTablosu({ evren, tur }: { evren: string; tur: string }) { return dunyaTablosu.tablo(this.evren(evren), tur); }
+  tabloHesaplariYaz({ evren, tur, sutunlar }: { evren: string; tur: string; sutunlar: HesapSutunu[] }) { dunyaTablosu.hesaplarYaz(this.sablonBaglami(evren), tur, sutunlar); }
+  tabloAktar({ evren, tur, satirlar, guncelle, dene }: { evren: string; tur: string; satirlar: string[][]; guncelle: boolean; dene: boolean }) {
+    return dunyaTablosu.aktar(this.sablonBaglami(evren), tur, satirlar, !!guncelle, !!dene);
+  }
   sablonYaz({ evren, tur, sablon }: { evren: string; tur: string; sablon: Sablon | null }) { sablonlar.sablonYaz(this.sablonBaglami(evren), tur, sablon); }
   kayitSablonu({ evren, kod }: { evren: string; kod: string }) { return sablonlar.kayitSablonu(this.evren(evren), kod); }
   kayitAlanYaz({ evren, kod, alan, deger }: { evren: string; kod: string; alan: string; deger: unknown }) {
@@ -2848,7 +2856,11 @@ export class Hizmet implements Omit<Istekler, 'jetonVer' | 'baglantiyiKes' | 'ye
     };
     const caglar = (t.caglar ?? []).map((c) => ({ ad: ad(c.ad), baslangic: Number(c.baslangic), ...(c.ters ? { ters: true } : {}) }));
     if (caglar.length) yeni.caglar = caglar;
+    if (t.artik && yeni.aylar!.length) yeni.artik = { ay: Number(t.artik.ay), her: (t.artik.her ?? []).map(Number) };
     if (yeni.aylar!.length) yeni.yilGun = yilGunu(yeni);
+    const h = yeni.artik?.her;
+    if (h && (!h.length || h.length > 4 || h.some((x, i) => !Number.isInteger(x) || x < 2 || x > 100000 || (i > 0 && (x <= h[i - 1] || x % h[i - 1] !== 0)))))
+      throw new Error('Artık yıl için en çok dört sayı yazın; her sayı 2 ya da daha büyük olmalı ve bir öncekinin katı olmalı (ör. 4, 100, 400).');
     if (!takvimGecerli(yeni)) {
       if (caglar.some((c) => !Number.isInteger(c.baslangic))) throw new Error('Çağın başladığı yıl bir tam sayı olmalı.');
       if (caglar.filter((c) => c.ters).length > 1) throw new Error('Geriye sayan en çok bir çağ olabilir.');
@@ -3112,6 +3124,7 @@ export class Hizmet implements Omit<Istekler, 'jetonVer' | 'baglantiyiKes' | 'ye
   // ---------- İnceleme görünümleri (§7) ----------
   soyAgaci({ evren, odak, an = null, bakis = null }: { evren: string; odak: string; an?: string | null; bakis?: string | null }) { return gorunum.soyAgaci(this.evren(evren), odak, an, bakis); }
   ag({ evren, ...s }: { evren: string } & gorunum.AgSecenekleri) { return gorunum.ag(this.evren(evren), s); }
+  bagZinciri({ evren, a, b, ...s }: { evren: string; a: string; b: string } & gorunum.AgSecenekleri) { return gorunum.bagZinciri(this.evren(evren), a, b, s); }
   durumGecmisi({ evren, ozellik, an = null }: { evren: string; ozellik: string; an?: string | null }) { return gorunum.durumGecmisi(this.durumBaglami(evren), ozellik, an); }
   /** Bir kaydın her özelliği ayrı şerit olarak (§3.5). */
   kayitDurumGecmisi({ evren, kod }: { evren: string; kod: string }) {
@@ -3416,6 +3429,7 @@ export class Hizmet implements Omit<Istekler, 'jetonVer' | 'baglantiyiKes' | 'ye
   private haberBaglami(evren: string): haber.HaberBaglami { return { e: this.evren(evren), yaz: (g, k) => { this.yaz(evren, g, k); } }; }
   dil({ evren, kod }: { evren: string; kod: string }) { return dilMod.dilBilgisi(this.evren(evren), kod); }
   dilYaz({ evren, kod, tanim }: { evren: string; kod: string; tanim: DilTanimi }) { dilMod.dilYaz(this.dilBaglami(evren), kod, tanim); }
+  alfabeYaz({ evren, dil, ...g }: { evren: string; dil: string; harf?: string; cizgiler?: [number, number][][]; kalinlik?: number }) { dilMod.alfabeYaz(this.dilBaglami(evren), dil, g); }
   sesDene({ evren, dil, bicim }: { evren: string; dil: string; bicim: string }) { return dilMod.sesDene(this.evren(evren), dil, bicim); }
   adTuret({ evren, dil, bicim, kayit }: { evren: string; dil: string; bicim: string; kayit?: string | null }) { return dilMod.adTuret(this.evren(evren), dil, bicim, kayit ?? null); }
   adUret({ evren, dil, kip, enAz, enCok, adet }: { evren: string; dil: string; kip: 'hece' | 'bicim'; enAz: number; enCok: number; adet: number }) {
@@ -3587,6 +3601,11 @@ export class Hizmet implements Omit<Istekler, 'jetonVer' | 'baglantiyiKes' | 'ye
   gokyuzuHesapla({ evren, tarih }: { evren: string; tarih: string }) {
     const e = this.evren(evren);
     return gokyuzu.hesapla(gokyuzu.hesapTanimi(e), zamanSetiOku(e.db), tarih);
+  }
+  /** Ay görünümündeki uydu evreleri; çelişen seçim varken hesaplanmaz, sessizce boş da dönmez. */
+  gokyuzuAyi({ evren, yil, ay }: { evren: string; yil: number; ay: number }) {
+    const e = this.evren(evren), t = gokyuzu.tanimOku(e);
+    return gokyuzu.ayTakvimi(t ? gokyuzu.hesapTanimi(e) : null, zamanSetiOku(e.db), yil, ay);
   }
   gokyuzuCakismaAra({ evren, baslangic, bitis, kosullar, mevsim }: { evren: string; baslangic: string; bitis: string; kosullar: GokyuzuKosulu[]; mevsim?: string | null }) {
     const e = this.evren(evren);

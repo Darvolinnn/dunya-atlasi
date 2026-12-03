@@ -5,6 +5,8 @@ import type { Istemci } from '../veri/istemci';
 import type { AdBicimi, DilBilgisi, DilSozcugu, DilTanimi, DilYeterliligi, KisaKayit, KisiDili, SesIzi, TuretilenBicim, UretilenAd, YeterlilikDuzeyi } from '../veri/api';
 import { geriAlinabilir } from './onay';
 import { KayitSec } from './KayitBolumleri';
+import { anlamlari, SOZCUK_SINIFLARI } from '../alan/dil-sozcugu';
+import { AlfabeBolumu, AlfabeYazisi, alfabeVar } from './Alfabe';
 
 const hataYaz = (e: unknown) => (e as Error).message;
 const bag = (evren: string, k: KisaKayit) => <a href={`#/e/${evren}/k/${k.kod}`}>{k.ad}</a>;
@@ -25,7 +27,7 @@ export function DilBolumu({ istemci, evren, kod, ad = 'Bu dil', surum }: { istem
   const [kural, setKural] = useState('');
   const [kuralNotu, setKuralNotu] = useState('');
   const [ornek, setOrnek] = useState({ kaynak: '', beklenen: '' });
-  const [soz, setSoz] = useState<DilSozcugu>({ bicim: '', anlam: '', tur: 'kok' });
+  const [duzenlenen, setDuzenlenen] = useState<number | null>(null);
   const [sinif, setSinif] = useState({ ad: '', harfler: '' });
   const [dene, setDene] = useState('');
   const [deneme, setDeneme] = useState<{ sonuc: string; iz: SesIzi[] } | null>(null);
@@ -99,19 +101,30 @@ export function DilBolumu({ istemci, evren, kod, ad = 'Bu dil', surum }: { istem
       </form>
 
       <h3>Sözlük</h3>
-      {t.sozluk.length > 0 && <ul class="toplanan-listesi">{t.sozluk.map((s, i) => (
-        <li key={i}><strong>{s.bicim}</strong> <span class="soluk kucuk">({SOZ_TURLERI.find((x) => x.kod === s.tur)!.ad})</span> {s.anlam} <button class="dugme sade kucuk" onClick={() => yaz({ sozluk: t.sozluk.filter((_, j) => j !== i) })}>Kaldır</button></li>
-      ))}</ul>}
-      <form class="satir" onSubmit={(e) => { e.preventDefault(); void yaz({ sozluk: [...t.sozluk, soz] }).then((ok) => ok && setSoz({ bicim: '', anlam: '', tur: soz.tur })); }}>
-        <input class="girdi" style="width:120px" lang="tr" aria-label="Sözcük" placeholder="kar" value={soz.bicim} onInput={(e) => setSoz({ ...soz, bicim: (e.target as HTMLInputElement).value })} />
-        <select class="girdi kucuk-secim" aria-label="Sözcüğün türü" value={soz.tur} onChange={(e) => setSoz({ ...soz, tur: (e.target as HTMLSelectElement).value as DilSozcugu['tur'] })}>
-          {SOZ_TURLERI.map((x) => <option value={x.kod}>{x.ad}</option>)}
-        </select>
-        <input class="girdi" style="flex:1;min-width:120px" lang="tr" aria-label="Anlamı" placeholder="anlamı" value={soz.anlam} onInput={(e) => setSoz({ ...soz, anlam: (e.target as HTMLInputElement).value })} />
-        <button class="dugme kucuk" type="submit" disabled={!soz.bicim.trim()}>Sözcük ekle</button>
-      </form>
+      {t.sozluk.length > 0 && <ul class="dil-sozlugu">{t.sozluk.map((s, i) => duzenlenen === i
+        ? <li key={i} class="duzenleniyor"><SozcukFormu deger={s} kaydet={(x) => yaz({ sozluk: t.sozluk.map((y, j) => (j === i ? x : y)) }).then((ok) => { if (ok) setDuzenlenen(null); return ok; })} vazgec={() => setDuzenlenen(null)} /></li>
+        : (
+          <li key={i}>
+            <div class="satir dil-sozcugu-ust">
+              <strong>{s.bicim}</strong>
+              {alfabeVar(b.alfabe) && <AlfabeYazisi metin={s.bicim} alfabe={b.alfabe} etiket={`${s.bicim}, dilin alfabesiyle`} />}
+              <span class="soluk kucuk">{[SOZ_TURLERI.find((x) => x.kod === s.tur)!.ad, SOZCUK_SINIFLARI.find((x) => x.kod === s.sinif)?.ad].filter(Boolean).join(', ')}</span>
+              <span class="bosluk" />
+              <button class="dugme sade kucuk" aria-label={`${s.bicim}: düzenle`} onClick={() => setDuzenlenen(i)}>Düzenle</button>
+              <button class="dugme sade kucuk" aria-label={`${s.bicim}: kaldır`} onClick={() => void geriAlinabilir('Sözcük kaldırıldı.', () => yaz({ sozluk: t.sozluk.filter((_, j) => j !== i) }), () => yaz({ sozluk: t.sozluk }))}>Kaldır</button>
+            </div>
+            {anlamlari(s).length > 1 ? <ol class="dil-anlamlari">{anlamlari(s).map((a, j) => <li key={j}>{a}</li>)}</ol> : s.anlam && <div>{s.anlam}</div>}
+            {s.ornek && <div class="dil-ornegi"><i lang="und">{s.ornek}</i>{s.ceviri && <span class="soluk"> · {s.ceviri}</span>}</div>}
+          </li>
+        ))}</ul>}
+      {duzenlenen === -1
+        ? <SozcukFormu deger={{ bicim: '', anlam: '', tur: 'kok' }} yeni kaydet={(x) => yaz({ sozluk: [...t.sozluk, x] })} vazgec={() => setDuzenlenen(null)} />
+        : <button class="dugme kucuk" onClick={() => setDuzenlenen(-1)}>Sözcük ekle</button>}
 
-      <AdUretici istemci={istemci} evren={evren} dil={kod} />
+      <AlfabeBolumu istemci={istemci} evren={evren} dil={kod} dilAdi={ad} alfabe={b.alfabe} ornek={t.sozluk[0]?.bicim ?? ad} />
+
+      <AdUretici istemci={istemci} evren={evren} dil={kod} sozluk={t.sozluk}
+        sozlugeAl={(x) => { const n = t.sozluk.length; return yaz({ sozluk: [...t.sozluk, x] }).then((ok) => { if (ok) setDuzenlenen(n); return ok; }); }} />
 
       <div class="koken-bolumleri">
         <KokenAgaci istemci={istemci} evren={evren} dil={kod} sozluk={t.sozluk} surum={surum} />
@@ -131,7 +144,55 @@ export function DilBolumu({ istemci, evren, kod, ad = 'Bu dil', surum }: { istem
 const yeterlilikYazisi = (y: DilYeterliligi | null) => !y ? 'yeterliliği yazılmamış'
   : BECERILER.map((b) => `${b.ad.toLocaleLowerCase('tr-TR')}: ${y[b.kod] ? DUZEY_ADLARI[y[b.kod]!] : 'bilinmiyor'}`).join(', ') + (y.not ? ` · ${y.not}` : '');
 
-function AdUretici({ istemci, evren, dil }: { istemci: Istemci; evren: string; dil: string }) {
+/** Sözcüğün bütün alanları: biçim, tür, kelime türü, anlamlar (sırayla), örnek cümle ve çevirisi. */
+function SozcukFormu({ deger, yeni = false, kaydet, vazgec }: { deger: DilSozcugu; yeni?: boolean; kaydet: (x: DilSozcugu) => Promise<boolean>; vazgec: () => void }) {
+  const [s, setS] = useState<DilSozcugu>(deger);
+  const [anlamlar, setAnlamlar] = useState<string[]>(() => { const l = anlamlari(deger); return l.length ? l : ['']; });
+  const gonder = async () => {
+    const [anlam = '', ...diger] = anlamlar.map((a) => a.trim()).filter(Boolean);
+    const x: DilSozcugu = { bicim: s.bicim, anlam, tur: s.tur };
+    if (s.sinif) x.sinif = s.sinif;
+    if (diger.length) x.anlamlar = diger;
+    if (s.ornek?.trim()) x.ornek = s.ornek;
+    if (s.ceviri?.trim()) x.ceviri = s.ceviri;
+    if (await kaydet(x) && yeni) { setS({ bicim: '', anlam: '', tur: s.tur }); setAnlamlar(['']); }
+  };
+  return (
+    <form class="kart sozcuk-formu" aria-label={yeni ? 'Yeni sözcük' : `${deger.bicim}: düzenle`} onSubmit={(e) => { e.preventDefault(); void gonder(); }}>
+      <div class="satir">
+        <input class="girdi" style="width:130px" lang="und" aria-label="Sözcük" placeholder="kar" value={s.bicim} onInput={(e) => setS({ ...s, bicim: (e.target as HTMLInputElement).value })} />
+        <select class="girdi kucuk-secim" aria-label="Kök ya da ek" value={s.tur} onChange={(e) => setS({ ...s, tur: (e.target as HTMLSelectElement).value as DilSozcugu['tur'] })}>
+          {SOZ_TURLERI.map((x) => <option value={x.kod}>{x.ad}</option>)}
+        </select>
+        <select class="girdi kucuk-secim" aria-label="Kelime türü" value={s.sinif ?? ''} onChange={(e) => { const v = (e.target as HTMLSelectElement).value; setS({ ...s, sinif: (v || undefined) as DilSozcugu['sinif'] }); }}>
+          <option value="">kelime türü yok</option>
+          {SOZCUK_SINIFLARI.map((x) => <option value={x.kod}>{x.ad}</option>)}
+        </select>
+      </div>
+      <ol class="dil-anlamlari">
+        {anlamlar.map((a, i) => (
+          <li key={i} class="satir">
+            <input class="girdi" style="flex:1;min-width:140px" lang="tr" aria-label={`${i + 1}. anlam`} placeholder={i ? 'başka anlamı' : 'anlamı'} value={a}
+              onInput={(e) => setAnlamlar(anlamlar.map((x, j) => (j === i ? (e.target as HTMLInputElement).value : x)))} />
+            {anlamlar.length > 1 && <button type="button" class="dugme sade kucuk" aria-label={`${i + 1}. anlamı kaldır`} onClick={() => setAnlamlar(anlamlar.filter((_, j) => j !== i))}>×</button>}
+          </li>
+        ))}
+      </ol>
+      <button type="button" class="dugme sade kucuk" disabled={anlamlar.length >= 13} onClick={() => setAnlamlar([...anlamlar, ''])}>Başka anlam ekle</button>
+      <div class="satir">
+        <input class="girdi" style="flex:1;min-width:160px" lang="und" aria-label="Örnek cümle" placeholder="Örnek cümle (bu dilde)" value={s.ornek ?? ''} onInput={(e) => setS({ ...s, ornek: (e.target as HTMLInputElement).value })} />
+        <input class="girdi" style="flex:1;min-width:160px" lang="tr" aria-label="Örnek cümlenin çevirisi" placeholder="Çevirisi" value={s.ceviri ?? ''} onInput={(e) => setS({ ...s, ceviri: (e.target as HTMLInputElement).value })} />
+      </div>
+      <div class="satir">
+        <button class="dugme kucuk ana" type="submit" disabled={!s.bicim.trim()}>{yeni ? 'Sözlüğe ekle' : 'Kaydet'}</button>
+        <button class="dugme sade kucuk" type="button" onClick={vazgec}>{yeni ? 'Kapat' : 'Vazgeç'}</button>
+      </div>
+    </form>
+  );
+}
+
+function AdUretici({ istemci, evren, dil, sozluk, sozlugeAl }: { istemci: Istemci; evren: string; dil: string; sozluk: DilSozcugu[]; sozlugeAl: (x: DilSozcugu) => Promise<boolean> }) {
+  const sozlukte = (ad: string) => sozluk.some((s) => s.bicim.toLocaleLowerCase('tr-TR') === ad.toLocaleLowerCase('tr-TR'));
   const [kip, setKip] = useState<'hece' | 'bicim'>('hece');
   const [enAz, setEnAz] = useState(2);
   const [enCok, setEnCok] = useState(3);
@@ -156,9 +217,12 @@ function AdUretici({ istemci, evren, dil }: { istemci: Istemci; evren: string; d
         <button class="dugme kucuk" type="submit">Ad üret</button>
       </form>
       {hata && <p class="hata kucuk">{hata}</p>}
+      {l && <p class="soluk kucuk">Sözlüğe aldığınız adın anlamını siz yazarsınız; sözlükteki parçalardan üretildiyse parçaların anlamı yazılır.</p>}
       {l && <ul class="uretilen-adlar">{l.map((x) => (
         <li key={x.ad}><strong>{x.ad}</strong>{x.parcalar.some((p) => p.anlam) && <span class="soluk kucuk"> · {x.parcalar.map((p) => `${p.bicim} (${p.anlam || '?'})`).join(' + ')}</span>}
-          {x.varOlan && <span class="soluk kucuk"> · bu adla bir kayıt var</span>}</li>
+          {x.varOlan && <span class="soluk kucuk"> · bu adla bir kayıt var</span>}
+          {sozlukte(x.ad) ? <span class="soluk kucuk"> · sözlükte</span>
+            : <> <button class="dugme sade kucuk" aria-label={`${x.ad}: sözlüğe al`} onClick={() => void sozlugeAl({ bicim: x.ad.toLocaleLowerCase('tr-TR'), anlam: x.parcalar.every((p) => p.anlam) && x.parcalar.length ? x.parcalar.map((p) => p.anlam).join(' + ') : '', tur: 'kok' })}>Sözlüğe al</button></>}</li>
       ))}</ul>}
     </>
   );

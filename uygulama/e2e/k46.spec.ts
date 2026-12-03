@@ -5,6 +5,11 @@ import { editor, sahneAc } from './yardimci';
 
 const RESIM = process.env.RESIM;
 const resim = async (p: Page, ad: string) => { if (RESIM) await p.screenshot({ path: `${RESIM}/${ad}.png` }); };
+// CI'da sayfanın hataları ve uyarıları günlüğe yazılır; yalnız orada görülen hatalar izlenebilsin.
+if (process.env.CI) test.beforeEach(({ page }) => {
+  page.on('pageerror', (e) => console.log('SAYFA HATASI', e.message));
+  page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') console.log('KONSOL', m.type(), m.text()); });
+});
 
 test('kıvrık tırnak, yapıştırma temizliği, süreli yazma ve ortam sesi', async ({ page: p }) => {
   await p.setViewportSize({ width: 1280, height: 800 });
@@ -181,8 +186,12 @@ test('gerilim, sahne amacı, mantar pano ve bölüm nabzı', async ({ page: p })
 
   await p.getByRole('button', { name: 'Sahne amaçları' }).click();
   const satir = p.locator('.amac-satiri', { hasText: 'Başkâtip' });
+  const tani = async (ne: string) => { if (process.env.CI) console.log(ne, await p.evaluate(() => { const a = document.activeElement; const g = document.querySelector('.amac-satiri input[aria-label^="Başkâtip"]') as HTMLInputElement | null; return JSON.stringify({ odak: a ? `${a.tagName}.${a.className}[${a.getAttribute('aria-label')}]` : null, deger: g?.value, diyalog: [...document.querySelectorAll('[role=dialog],[role=alertdialog],.uyari-seridi,.ipucu')].map((x) => (x as HTMLElement).innerText.slice(0, 80)) }); })); };
+  await tani('ÖNCE');
   await satir.getByRole('textbox').fill('Orhun\'u ve Divan\'ın sınırını tanıtır.');
+  await tani('SONRA');
   await satir.getByRole('textbox').press('Enter');
+  if (process.env.CI) console.log('AMAÇ', await p.locator('.sahne-amaclari').innerText());
   await expect(p.locator('.amac-satiri', { hasText: 'Başkâtip' }).getByRole('textbox')).toHaveValue('Orhun\'u ve Divan\'ın sınırını tanıtır.');
   await resim(p, '13-sahne-amaclari');
 
@@ -353,4 +362,302 @@ test('kenar olguları', async ({ page: p }) => {
   await expect(kenar.locator('mark')).toHaveText('mavi');
   await p.waitForTimeout(300);
   await resim(p, '22-kenar-olgulari-yazarken');
+});
+
+test('artık yıl kuralı ve takvimde uyduların evreleri', async ({ page: p }) => {
+  test.setTimeout(120_000);
+  await p.setViewportSize({ width: 1400, height: 900 });
+  const ev = await ornekEvren(p);
+  await p.goto(`/#/e/${ev}/takvim`);
+  await p.getByRole('tab', { name: 'Takvim ayarları' }).click();
+  await p.getByLabel('Bazı yıllar bir gün uzun').check();
+  await p.getByLabel('Artık günün eklendiği ay').selectOption({ label: 'Şubat' });
+  await expect(p.getByText('Bir yıl 365 gün; artık yılda 366 gün.')).toBeVisible();
+  await p.getByRole('heading', { name: 'Artık yıl' }).scrollIntoViewIfNeeded();
+  await resim(p, '23-artik-yil');
+  await p.getByRole('button', { name: 'Kaydet' }).first().click();
+  const degistir = p.getByRole('button', { name: 'Değiştir' }), tamam = p.getByRole('status').filter({ hasText: /^Kaydedildi\.$/ });
+  await expect(degistir.or(tamam).first()).toBeVisible();
+  if (await degistir.count()) { await resim(p, '23b-artik-yil-etkisi'); await degistir.click(); }
+  await expect(tamam.first()).toBeVisible();
+
+  await p.goto(`/#/e/${ev}/gokyuzu`);
+  for (const [i, ad, donem, tarih, evre] of [[0, 'Selen', '29.5', '3 Ocak 412', 'Dolunay'], [1, 'Mira', '17', '10 Ocak 412', 'Yeni ay']] as const) {
+    await p.getByRole('button', { name: 'Uydu ekle' }).click();
+    const f = p.locator('fieldset fieldset').nth(i);
+    await f.getByLabel('Uydunun adı').fill(ad);
+    await f.getByLabel('Evre döngüsü (gün)').fill(donem);
+    await f.getByLabel('Başlangıç evresinin tarihi').fill(tarih);
+    await f.getByLabel(`${i + 1}. uydunun başlangıç evresi`).selectOption({ label: evre });
+  }
+  await p.getByRole('button', { name: 'Tanımı kaydet' }).click();
+  await expect(p.getByRole('button', { name: 'Tanımı kaydet' })).toBeDisabled();
+
+  await p.goto(`/#/e/${ev}/takvim`);
+  await p.getByRole('tab', { name: 'Ay görünümü' }).click();
+  await p.getByRole('button', { name: 'Yıla git…' }).click();
+  await p.getByLabel('Yıl').fill('412');
+  await p.getByRole('button', { name: 'Git' }).click();
+  // 412 dörde bölünür: Şubat 29 gün.
+  const baslik = p.locator('.takvim-ay-adi');
+  await expect(baslik).toContainText('412');
+  for (let i = 0; i < 12 && !(await baslik.textContent())!.startsWith('Şubat'); i++) {
+    const once = await baslik.textContent();
+    await p.getByRole('button', { name: 'Sonraki ay' }).click();
+    await expect(baslik).not.toHaveText(once!);
+  }
+  await expect(baslik).toHaveText(/^Şubat .*412/);
+  await expect(p.getByRole('gridcell', { name: /^29 Şubat/ })).toHaveCount(1);
+  await expect(p.locator('.takvim-uydu-aciklama')).toContainText('Selen');
+  await expect(p.locator('.takvim-gun .takvim-uydu').first()).toBeVisible();
+  await p.getByRole('gridcell', { name: /^14 Şubat/ }).click();
+  await expect(p.locator('.gun-gokyuzu')).toContainText('Selen:');
+  await expect(p.locator('.gun-gokyuzu')).toContainText('Mira:');
+  await resim(p, '24-uydular-takvimde');
+  await p.getByRole('button', { name: 'Sonraki ay' }).click();
+  await p.getByRole('button', { name: 'Önceki ay' }).click();
+  await p.getByRole('button', { name: 'Yıla git…' }).click();
+  await p.getByLabel('Yıl').fill('413');
+  await p.getByRole('button', { name: 'Git' }).click();
+  await expect(baslik).toHaveText(/^Şubat .*413/);
+  await expect(p.getByRole('gridcell', { name: /^29 Şubat/ })).toHaveCount(0);
+});
+
+test('dil sözlüğü: kelime türü, birden çok anlam, örnek cümle; üretilen ad sözlüğe alınır', async ({ page: p }) => {
+  test.setTimeout(120_000);
+  await p.setViewportSize({ width: 1400, height: 900 });
+  const ev = await ornekEvren(p);
+  await p.goto(`/#/e/${ev}/kayitlar`);
+  await p.getByLabel('Yeni kaydın adı').fill('Eski Kıyı Dili');
+  await p.getByLabel('Yeni kaydın türü').selectOption({ label: 'Dil' });
+  await p.getByRole('button', { name: 'Oluştur' }).click();
+  await p.locator('summary', { hasText: 'Diğer bölümler' }).click();
+  await expect(p.getByRole('heading', { name: 'Ses ve dil tarihi' })).toBeVisible();
+  await p.getByLabel('Heceler').fill('ka ven dor mi');
+  await p.getByRole('button', { name: 'Hece ekle' }).click();
+
+  await p.getByRole('button', { name: 'Sözcük ekle' }).click();
+  const f = p.getByRole('form', { name: 'Yeni sözcük' });
+  await f.getByLabel('Sözcük').fill('venda');
+  await f.getByLabel('Kelime türü').selectOption({ label: 'ad' });
+  await f.getByRole('textbox', { name: '1. anlam' }).fill('liman');
+  await f.getByRole('button', { name: 'Başka anlam ekle' }).click();
+  await f.getByRole('textbox', { name: '2. anlam' }).fill('sığınak');
+  await f.getByLabel('Örnek cümle', { exact: true }).fill('Venda mi dor.');
+  await f.getByLabel('Örnek cümlenin çevirisi').fill('Liman bizimdir.');
+  await f.getByRole('button', { name: 'Sözlüğe ekle' }).click();
+  await f.getByRole('button', { name: 'Kapat' }).click();
+  const l = p.locator('.dil-sozlugu > li').first();
+  await expect(l).toContainText('venda');
+  await expect(l).toContainText('kök, ad');
+  await expect(l.locator('.dil-anlamlari li')).toHaveText(['liman', 'sığınak']);
+  await expect(l).toContainText('Liman bizimdir.');
+
+  await p.getByRole('button', { name: 'Ad üret' }).click();
+  const ilk = p.locator('.uretilen-adlar li').first();
+  const ad = (await ilk.locator('strong').textContent())!;
+  await ilk.getByRole('button', { name: /sözlüğe al/ }).click();
+  await expect(p.getByRole('form', { name: `${ad.toLocaleLowerCase('tr-TR')}: düzenle` })).toBeVisible();
+  await expect(ilk).toContainText('sözlükte');
+  await p.getByRole('heading', { name: 'Sözlük' }).scrollIntoViewIfNeeded();
+  await resim(p, '25-dil-sozlugu');
+  await p.getByRole('heading', { name: 'Ad üretici' }).scrollIntoViewIfNeeded();
+  await p.mouse.wheel(0, 300);
+  await p.waitForTimeout(300);
+  await resim(p, '26-uretilen-ad-sozluge');
+});
+
+test('dünya tablosu: hücrede düzenleme, hesaplanan sütun, yan yana karşılaştırma, tablo yapıştırma', async ({ page: p }) => {
+  test.setTimeout(150_000);
+  await p.setViewportSize({ width: 1400, height: 900 });
+  const ev = await ornekEvren(p);
+  // Mekân şablonuna iki sayı alanı.
+  await p.goto(`/#/e/${ev}/sablonlar/mekan`);
+  for (const [ad, nicelik, birim] of [['Nüfus', 'Miktar (sayı)', 'kişi'], ['Yüzölçümü', 'Diğer', 'km²']]) {
+    await p.getByRole('button', { name: 'Alan ekle' }).click();
+    await p.getByLabel('Alanın adı').last().fill(ad);
+    await p.getByLabel('Alanın türü').last().selectOption({ label: 'Birimli sayı' });
+    await p.getByLabel(`${ad}: ne ölçülüyor`).selectOption({ label: nicelik });
+    await p.getByLabel(`${ad}: birim`).fill(birim);
+  }
+  await p.getByRole('button', { name: 'Şablonu kaydet' }).click();
+  await expect(p.getByText('Kaydedildi.', { exact: true })).toBeVisible();
+
+  await p.goto(`/#/e/${ev}/tablo`);
+  await p.getByLabel('Hangi kayıtlar').selectOption({ label: 'Mekân' });
+  const tablo = p.locator('.dunya-tablosu > .dunya-tablosu-kap table');
+  await expect(tablo.locator('tbody tr')).toHaveCount(3);
+  const hucre = async (kayit: string, sutun: string, deger: string) => {
+    await tablo.getByRole('button', { name: new RegExp(`^${kayit}, ${sutun}:`) }).click();
+    const g = tablo.locator('td.duzenleniyor .girdi');
+    await g.fill(deger); await g.press('Enter');
+    await expect(tablo.locator('td.duzenleniyor')).toHaveCount(0);
+  };
+  await hucre('Başkent Arşivi', 'Nüfus', '120');
+  await hucre('Başkent Arşivi', 'Yüzölçümü', '2');
+  await hucre('Kuzey Çarşısı', 'Nüfus', '800–1.000');
+  await hucre('Kuzey Çarşısı', 'Yüzölçümü', '4');
+  await hucre('Divan Sarayı', 'Kısa özet', 'Başkentte; Divan toplanır, halka kapalı');
+  await expect(tablo.getByRole('button', { name: /^Kuzey Çarşısı, Nüfus: 800–1000 kişi/ })).toBeVisible();
+
+  await p.getByRole('button', { name: 'Hesaplanan sütunlar' }).click();
+  await p.getByLabel('1. sütunun adı').fill('Yoğunluk');
+  await p.getByLabel('1. sütunun formülü').fill('{Nüfus} / {Yüzölçümü}');
+  await p.getByRole('region', { name: 'Hesaplanan sütunlar' }).getByRole('button', { name: 'Kaydet' }).click();
+  await expect(tablo.locator('td.hesap-sutunu')).toHaveText(['60', '—', '200–250']);
+  await expect(tablo.locator('tfoot')).toContainText('920–1.120 kişi · ort. 460–560');
+  await expect(tablo.locator('tfoot td.sayi-sutunu').last()).toHaveText('ort. 130–155');
+  await tablo.getByRole('button', { name: /Yoğunluk/ }).click();
+  await expect(tablo.locator('tbody tr').first()).toContainText('Başkent Arşivi');
+  await resim(p, '27-dunya-tablosu');
+
+  await tablo.getByLabel('Başkent Arşivi: seç').check();
+  await tablo.getByLabel('Kuzey Çarşısı: seç').check();
+  await p.getByRole('button', { name: 'Yan yana karşılaştır (2)' }).click();
+  const yan = p.getByRole('region', { name: 'Yan yana karşılaştırma' });
+  await expect(yan.locator('tr.farkli')).toHaveCount(4);
+  await resim(p, '28-yan-yana');
+  await yan.getByRole('button', { name: 'Kapat' }).click();
+
+  await p.getByRole('button', { name: 'Tablo yapıştır' }).click();
+  await p.getByLabel('Yapıştırılacak tablo').fill('Ad\tKısa özet\tNüfus\tRenk\nLiman Hanı\tKıyıda eski bir han\t40\tmavi\nBaşkent Arşivi\t\t150\t\nKule\t\tçok\t');
+  await p.getByLabel(/Aynı adlı kayıt varsa/).check();
+  await p.getByRole('button', { name: 'Önizle' }).click();
+  const yap = p.getByRole('region', { name: 'Tablo yapıştır' });
+  await expect(yap).toContainText('1 yeni · 1 güncellenecek · 0 atlanacak · 1 alınamaz');
+  await expect(yap).toContainText('Renk → alınmaz');
+  await resim(p, '29-tablo-yapistir');
+  await yap.getByRole('button', { name: '2 kaydı yaz' }).click();
+  await expect(yap).toContainText('1 kayıt eklendi, 1 kayıt güncellendi.');
+  await expect(tablo.locator('tbody tr')).toHaveCount(4);
+  await expect(tablo.getByRole('button', { name: /^Başkent Arşivi, Nüfus: 150 kişi/ })).toBeVisible();
+});
+
+test('bağ zinciri: iki kayıt arasındaki yol; ağ resim olarak kaydedilir', async ({ page: p }) => {
+  test.setTimeout(120_000);
+  await p.setViewportSize({ width: 1400, height: 900 });
+  const ev = await ornekEvren(p);
+  await p.goto(`/#/e/${ev}/kayitlar`);
+  await p.getByRole('link', { name: /^Lale Karakter/ }).first().click();
+  await p.waitForURL(/\/k\//);
+  const lale = /\/k\/([^/?]+)/.exec(p.url())![1];
+  await p.goto(`/#/e/${ev}/ag/${lale}`);
+  const zincir = p.getByRole('region', { name: 'Bağ zinciri' });
+  await expect(zincir).toContainText('Bağ zinciri: Lale ile');
+  await zincir.getByRole('button', { name: 'Bir kayıt seç' }).click();
+  await p.getByLabel('Bağlanacak kayıt').fill('Orhun');
+  await p.getByRole('option', { name: /^Orhun/ }).first().click();
+  await expect(zincir).toContainText('2 adımda bağlılar.');
+  const yol = zincir.getByRole('button', { name: /kardeşi.*Deniz.*düşmanı.*Orhun/ });
+  await expect(yol).toBeVisible();
+  await yol.click();
+  await expect(yol).toHaveAttribute('aria-pressed', 'true');
+  // Seçilen yol çizimde vurgulanır.
+  await expect(p.locator('svg.ag.zincir-var')).toBeVisible();
+  await expect(p.locator('svg.ag .ag-dugum.zincirde')).toHaveCount(3);
+  await expect(p.locator('svg.ag .ag-kenar.zincirde')).toHaveCount(2);
+  await resim(p, '30-bag-zinciri');
+
+  const [png] = await Promise.all([p.waitForEvent('download'), p.getByRole('button', { name: 'PNG', exact: true }).click()]);
+  expect(png.suggestedFilename()).toBe('lale-ag.png');
+  const boyut = (await import('node:fs')).statSync(await png.path()).size;
+  expect(boyut).toBeGreaterThan(5000);
+  const [svg] = await Promise.all([p.waitForEvent('download'), p.getByRole('button', { name: 'SVG', exact: true }).click()]);
+  const metin = (await import('node:fs')).readFileSync(await svg.path(), 'utf8');
+  expect(metin).toContain('<svg');
+  expect(metin).toContain('Orhun');
+  expect(metin).toMatch(/stroke:\s*rgb/);
+  if (RESIM) {
+    // Kaydedilen resmin kendisi de taslak olarak saklanır.
+    await p.goto('about:blank');
+    await p.setContent(`<body style="margin:0;background:#888"><img src="data:image/png;base64,${(await import('node:fs')).readFileSync(await png.path()).toString('base64')}" style="max-width:100%;max-height:100vh;display:block;margin:auto"></body>`);
+    await resim(p, '31-ag-resmi');
+  }
+
+  // Başka bir kayıt seçilir.
+  if (RESIM) await p.goto(`/#/e/${ev}/ag/${lale}`);
+  else await zincir.getByRole('button', { name: 'Kapat' }).click();
+  await zincir.getByRole('button', { name: 'Bir kayıt seç' }).click();
+  await p.getByLabel('Bağlanacak kayıt').fill('Kâtiplik');
+  await p.getByRole('option', { name: /^Kâtiplik/ }).first().click();
+  await expect(zincir).toContainText(/adımda bağlılar|bağ bulunamadı/);
+});
+
+test('elle çizilen alfabe: harf çizilir, sözcük alfabeyle görünür, yazı tipi indirilir', async ({ page: p }) => {
+  test.setTimeout(150_000);
+  await p.setViewportSize({ width: 1400, height: 900 });
+  const ev = await ornekEvren(p);
+  await p.goto(`/#/e/${ev}/kayitlar`);
+  await p.getByLabel('Yeni kaydın adı').fill('Eski Kıyı Dili');
+  await p.getByLabel('Yeni kaydın türü').selectOption({ label: 'Dil' });
+  await p.getByRole('button', { name: 'Oluştur' }).click();
+  await p.locator('summary', { hasText: 'Diğer bölümler' }).click();
+  await p.getByRole('button', { name: 'Sözcük ekle' }).click();
+  const f = p.getByRole('form', { name: 'Yeni sözcük' });
+  await f.getByLabel('Sözcük').fill('Venda');
+  await f.getByRole('textbox', { name: '1. anlam' }).fill('liman');
+  await f.getByRole('button', { name: 'Sözlüğe ekle' }).click();
+  await f.getByRole('button', { name: 'Kapat' }).click();
+
+  const alfabe = p.getByRole('region', { name: 'Alfabe' });
+  // Çizimler 0–1000'lik karede; taban 800.
+  const ciz = async (harf: string, cizgiler: [number, number][][]) => {
+    await alfabe.getByRole('group', { name: 'Harfler' }).getByRole('button', { name: new RegExp(`^${harf}, `) }).click();
+    const kare = alfabe.getByRole('img', { name: `“${harf}” işaretinin çizim alanı` });
+    await kare.scrollIntoViewIfNeeded();
+    const k = (await kare.boundingBox())!;
+    for (const c of cizgiler) {
+      await p.mouse.move(k.x + (c[0][0] / 1000) * k.width, k.y + (c[0][1] / 1000) * k.height);
+      await p.mouse.down();
+      for (const [x, y] of c.slice(1)) await p.mouse.move(k.x + (x / 1000) * k.width, k.y + (y / 1000) * k.height, { steps: 6 });
+      await p.mouse.up();
+    }
+    await expect(alfabe).toContainText(`${cizgiler.length} çizgi.`);
+    await alfabe.getByRole('button', { name: 'Kaydet' }).click();
+    await expect(alfabe.getByRole('button', { name: `${harf}, çizildi` })).toBeVisible();
+  };
+  await ciz('v', [[[250, 350], [500, 800], [750, 350]]]);
+  await ciz('e', [[[300, 600], [700, 600], [650, 400], [450, 380], [320, 560], [400, 780], [700, 760]]]);
+  await ciz('n', [[[300, 800], [300, 380]], [[300, 480], [500, 380], [680, 480], [680, 800]]]);
+  await ciz('d', [[[650, 100], [650, 800]], [[650, 450], [400, 400], [300, 600], [420, 790], [650, 700]]]);
+  await ciz('a', [[[680, 400], [680, 800]], [[680, 450], [420, 400], [320, 600], [440, 790], [680, 700]], [[300, 900], [700, 900]]]);
+  // Sonradan eklenen işaret ve geri alma.
+  await alfabe.getByLabel('Eklenecek işaret').fill('?');
+  await alfabe.getByRole('button', { name: 'Başka işaret' }).click();
+  await expect(alfabe.getByRole('region', { name: '“?” işaretini çiz' })).toBeVisible();
+  await alfabe.getByRole('button', { name: 'Vazgeç' }).click();
+
+  await expect(p.getByRole('img', { name: 'venda, dilin alfabesiyle' })).toBeVisible();
+  await alfabe.getByRole('textbox', { name: 'Deneme yazısı' }).fill('Venda dev');
+  await expect(alfabe).toContainText('5 işaret çizildi');
+  await alfabe.getByRole('heading', { name: 'Alfabe' }).scrollIntoViewIfNeeded();
+  await resim(p, '32-alfabe');
+  await alfabe.getByRole('group', { name: 'Harfler' }).getByRole('button', { name: /^a, / }).click();
+  await p.waitForTimeout(200);
+  await resim(p, '33-alfabe-cizim');
+  await alfabe.getByRole('button', { name: 'Vazgeç' }).click();
+
+  const [indirilen] = await Promise.all([p.waitForEvent('download'), alfabe.getByRole('button', { name: 'Yazı tipini indir (.ttf)' }).click()]);
+  expect(indirilen.suggestedFilename()).toBe('eski-kiyi-dili.ttf');
+  const fs = await import('node:fs');
+  const veri = fs.readFileSync(await indirilen.path());
+  expect([...veri.subarray(0, 4)]).toEqual([0, 1, 0, 0]);
+  // Tarayıcının yazı tipi denetçisi dosyayı kabul eder ve harfleri çizer.
+  const sonuc = await p.evaluate(async (b64) => {
+    const b = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+    const yt = new FontFace('Deneme Alfabe', b);
+    await yt.load(); document.fonts.add(yt);
+    const c = document.createElement('canvas'); c.width = 400; c.height = 120;
+    const g = c.getContext('2d')!; g.font = '80px "Deneme Alfabe"'; g.fillText('Venda', 10, 90);
+    const d = g.getImageData(0, 0, 400, 120).data; let dolu = 0;
+    for (let i = 3; i < d.length; i += 4) if (d[i] > 0) dolu++;
+    return { durum: yt.status, en: g.measureText('venda').width, dolu };
+  }, veri.toString('base64'));
+  expect(sonuc.durum).toBe('loaded');
+  expect(sonuc.dolu).toBeGreaterThan(500);
+  if (RESIM) {
+    await p.setContent(`<style>@font-face{font-family:A;src:url(data:font/ttf;base64,${veri.toString('base64')})}</style><body style="margin:40px;font:96px A;background:#fff">Venda dev ve ede<br><span style="font:24px sans-serif">(indirilen yazı tipiyle yazılmış düz metin)</span></body>`);
+    await p.waitForTimeout(300);
+    await resim(p, '34-yazi-tipi');
+  }
 });

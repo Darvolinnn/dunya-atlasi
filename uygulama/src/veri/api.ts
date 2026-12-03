@@ -1,6 +1,7 @@
 // Arayüz ile veritabanı çalışanı arasındaki istekler. Arayüz veritabanına yalnızca bunlarla erişir.
 import type { Islem } from '../alan/islem';
 import type { BagGorunumu } from '../alan/bag-gorunumu';
+import type { Alfabe } from '../alan/alfabe';
 import type { Akis, EvrenTarihi, Fark, Karsilastirma, ParalelTakvim, Takvim, ZamanSeti } from '../alan/tarih';
 import type { DurumKipi, Gecerlilik } from '../alan/durum';
 import type { Sablon, Soru, SoruDurumu } from '../alan/sablon';
@@ -177,7 +178,12 @@ export interface HaberYayilimi {
   suresiz: KisaKayit[]; durum: 'cikis_yok' | 'kanal_yok' | 'hesaplandi'; not: string;
 }
 /** Dil tanımı (§4.3, §15-4): ses paleti, ses sınıfları, ses değişim kuralları, örnekler, sözlük. */
-export interface DilSozcugu { bicim: string; anlam: string; tur: 'kok' | 'onek' | 'sonek' }
+export type SozcukSinifi = 'ad' | 'eylem' | 'sifat' | 'zarf' | 'zamir' | 'sayi' | 'edat' | 'baglac' | 'unlem';
+/** Dil sözlüğündeki sözcük (K46: kelime türü, birden çok anlam, örnek cümle ve çevirisi isteğe bağlı). */
+export interface DilSozcugu {
+  bicim: string; anlam: string; tur: 'kok' | 'onek' | 'sonek';
+  sinif?: SozcukSinifi; anlamlar?: string[]; ornek?: string; ceviri?: string;
+}
 export interface DilTanimi {
   heceler: string[]; siniflar: { ad: string; harfler: string }[]; kurallar: { kural: string; not: string }[];
   ornekler: { kaynak: string; beklenen: string }[]; sozluk: DilSozcugu[];
@@ -188,7 +194,7 @@ export type YeterlilikDuzeyi = 'yok' | 'az' | 'orta' | 'iyi' | 'ana';
 export interface DilYeterliligi { konusma: YeterlilikDuzeyi | null; anlama: YeterlilikDuzeyi | null; okuma: YeterlilikDuzeyi | null; yazma: YeterlilikDuzeyi | null; not: string }
 export interface KisiDili { dil: KisaKayit; iliski: string; yeterlilik: DilYeterliligi | null }
 export interface DilBilgisi {
-  tanim: DilTanimi; kaynaklar: KisaKayit[]; turevler: KisaKayit[]; kuralHatalari: { sira: number; hata: string }[];
+  tanim: DilTanimi; alfabe: Alfabe; kaynaklar: KisaKayit[]; turevler: KisaKayit[]; kuralHatalari: { sira: number; hata: string }[];
   ornekler: { kaynak: string; beklenen: string; sonuc: string; tutuyor: boolean | null; iz: SesIzi[] }[];
   bilenler: { kisi: KisaKayit; iliski: string; yeterlilik: DilYeterliligi | null }[];
 }
@@ -377,6 +383,22 @@ export interface GokyuzuSonucu {
   tarih: EvrenTarihi; aralik: boolean;
   aylar: { kod: string; ad: string; evreler: AyEvresi[] }[];
   mevsimler: string[]; zarf: GokyuzuZarfi;
+}
+/** Ay görünümü (K46): dizilerin her elemanı ayın bir günüdür (1. gün başta). */
+export interface GokyuzuAyi {
+  uydular: { kod: string; ad: string; evreler: AyEvresi[] }[];
+  mevsimler: (string | null)[]; okunamayan: string[];
+}
+/** Dünya tablosu (K46): bir türün kayıtları; değerler şablon alanlarının saklanan biçimiyledir. */
+export interface DunyaTablosu {
+  tur: string; alanlar: import('../alan/sablon').SablonAlani[];
+  satirlar: { kod: string; ad: string; karar: string; ozet: string; degerler: Record<string, unknown> }[];
+  hesaplar: import('../alan/dunya-tablosu').HesapSutunu[];
+}
+export interface TabloAktarimi {
+  sutunlar: { baslik: string; alan: string | null; ad: string | null }[];
+  satirlar: { sira: number; ad: string; durum: 'yeni' | 'guncellenecek' | 'atlandi' | 'hatali'; hata: string | null }[];
+  yeni: number; guncellenen: number; atlanan: number; hatali: number;
 }
 export interface GokyuzuCakismalari {
   gunler: EvrenTarihi[]; dahaFazla: boolean; zarf: GokyuzuZarfi;
@@ -1272,6 +1294,8 @@ export interface AgSonucu {
   /** Bütün evren görünümünde hiçbir bağı olmadığı için ağda yer almayan kayıt sayısı. */
   baglantisiz: number;
 }
+/** Bağ zinciri (K46): iki kayıt arasındaki en kısa ilişki yolları; dugumler kenarlardan bir fazladır. */
+export interface BagZinciri { zincirler: { dugumler: AgDugumu[]; kenarlar: AgKenari[] }[]; adim: number | null; enCokAdim: number }
 export interface DurumGecmisi {
   ozellik: string; an: EvrenTarihi | null;
   kayitlar: { kod: string; ad: string; tur: string; durumlar: DurumSatiri[] }[];
@@ -1322,6 +1346,10 @@ export interface Istekler {
   gokyuzuTanimi(a: { evren: string }): GokyuzuTanimi | null;
   gokyuzuYaz(a: { evren: string; tanim: GokyuzuTanimi }): void;
   gokyuzuHesapla(a: { evren: string; tarih: string }): GokyuzuSonucu;
+  gokyuzuAyi(a: { evren: string; yil: number; ay: number }): GokyuzuAyi;
+  dunyaTablosu(a: { evren: string; tur: string }): DunyaTablosu;
+  tabloHesaplariYaz(a: { evren: string; tur: string; sutunlar: import('../alan/dunya-tablosu').HesapSutunu[] }): void;
+  tabloAktar(a: { evren: string; tur: string; satirlar: string[][]; guncelle: boolean; dene: boolean }): TabloAktarimi;
   gokyuzuCakismaAra(a: { evren: string; baslangic: string; bitis: string; kosullar: GokyuzuKosulu[]; mevsim?: string | null }): GokyuzuCakismalari;
   sozlukler(a: { evren: string; cop?: boolean }): Sozluk[];
   sozlukYaz(a: { evren: string; kod?: string | null; tanim: SozlukTanimi }): { kod: string };
@@ -1533,6 +1561,7 @@ export interface Istekler {
   takvimOlayiEkle(a: { evren: string; olay: TakvimOlayiGirdisi }): { kod: string };
   yasamSeritleri(a: { evren: string; bakis?: string | null }): YasamSeridi[];
   soyAgaci(a: { evren: string; odak: string; an?: string | null; bakis?: string | null }): SoyAgaci;
+  bagZinciri(a: { evren: string; a: string; b: string; iliskiTurleri?: string[] | null; kayitTurleri?: string[] | null; an?: string | null; baglantilar?: boolean; vazgecilmis?: boolean; bakis?: string | null }): BagZinciri;
   ag(a: { evren: string; merkez?: string | null; derinlik?: number; iliskiTurleri?: string[] | null; kayitTurleri?: string[] | null; an?: string | null; baglantilar?: boolean; vazgecilmis?: boolean; bakis?: string | null }): AgSonucu;
   kayitIddialari(a: { evren: string; kod: string }): IddiaSatiri[];
   iddialar(a: { evren: string }): IddiaOzeti[];
@@ -1716,6 +1745,7 @@ export interface Istekler {
   motifYorumlariYaz(a: { evren: string; kod: string; yorumlar: { yorumlayan: string | null; donem: string | null; anlam: string }[] }): void;
   dil(a: { evren: string; kod: string }): DilBilgisi;
   dilYaz(a: { evren: string; kod: string; tanim: DilTanimi }): void;
+  alfabeYaz(a: { evren: string; dil: string; harf?: string; cizgiler?: [number, number][][]; kalinlik?: number }): void;
   sesDene(a: { evren: string; dil: string; bicim: string }): { sonuc: string; iz: SesIzi[]; hatalar: { sira: number; hata: string }[] };
   adTuret(a: { evren: string; dil: string; bicim: string; kayit?: string | null }): TuretilenBicim[];
   adUret(a: { evren: string; dil: string; kip: 'hece' | 'bicim'; enAz: number; enCok: number; adet: number }): UretilenAd[];

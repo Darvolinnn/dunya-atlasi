@@ -7,6 +7,7 @@ import { turkceKarsilastir } from '../alan/turkce';
 import type { TerimGirdisi } from '../veri/api';
 import type { EvrenVt } from './evren-vt';
 import { dilOku } from './dil';
+import { anlamlari, SOZCUK_SINIFLARI } from '../alan/dil-sozcugu';
 import { alanDegeri } from './sablon';
 
 const SOZ_TURU: Record<string, string> = { kok: 'kök', onek: 'ön ek', sonek: 'son ek' };
@@ -46,7 +47,7 @@ export function sozlukListesi(e: EvrenVt): TerimGirdisi[] {
   const diller: TerimGirdisi[] = [];
   for (const d of e.db.selectObjects(`SELECT kod, ad FROM kayitlar WHERE tur='dil' AND silindi IS NULL`)) {
     for (const s of dilOku(e, d.kod as string).sozluk) {
-      diller.push({ kod: d.kod as string, ad: s.bicim, tur: 'dil', anlam: s.anlam, kaynak: 'dil', sozcukTuru: SOZ_TURU[s.tur] ?? null, dil: d.ad as string, ifadeler: [], gecis: null });
+      diller.push({ kod: d.kod as string, ad: s.bicim, tur: 'dil', anlam: anlamlari(s).map((a, i, l) => (l.length > 1 ? `${i + 1}. ${a}` : a)).join(' '), kaynak: 'dil', sozcukTuru: [SOZ_TURU[s.tur], SOZCUK_SINIFLARI.find((x) => x.kod === s.sinif)?.ad].filter(Boolean).join(', ') || null, dil: d.ad as string, ifadeler: [], gecis: null });
     }
   }
   return [...kayitlar, ...diller].sort((a, b) => turkceKarsilastir(a.ad, b.ad));

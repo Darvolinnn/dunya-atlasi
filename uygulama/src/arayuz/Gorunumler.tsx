@@ -1,8 +1,8 @@
 // Evreni inceleme görünümleri (§7): soy ağacı, filtreli ağ ve durum geçmişi. Hepsi aynı ilişki ve durum
 // kayıtlarını gösterir; burada değiştirilen bir şey yoktur, düzenleme kaydın sayfasında yapılır.
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { Istemci } from '../veri/istemci';
-import type { AgDugumu, AgKenari, AgSonucu, BolumMatrisi, DurumGecmisi, DurumSatiri, EtkiRaporu, KurguHatlari, NedenSonucAgi, SoyAgaci } from '../veri/api';
+import type { AgDugumu, AgKenari, AgSonucu, BagZinciri, BolumMatrisi, DurumGecmisi, DurumSatiri, EtkiRaporu, KurguHatlari, NedenSonucAgi, SoyAgaci } from '../veri/api';
 import { BAG_TURLERI, ILISKI_TURLERI, bagTuru, iliskiTuruBul, rolAdi, type BagTuru } from '../alan/iliski-turleri';
 import { TURLER, turBul, grupSinifi } from '../alan/turler';
 import { anaTakvim, eksenYili, tarihAciklamasi, yilYazisi, type EvrenTarihi, type TakvimYa } from '../alan/tarih';
@@ -13,6 +13,8 @@ import { aralikYazi } from './Anlati';
 import { git } from './Uygulama';
 import { BakisAciklamasi, BakisSecici } from './Bilgiler';
 import type { Secim } from './BaglantiSecici';
+import { indir } from './Cikti';
+import { katla } from '../alan/turkce';
 import { bagYayi, halkaYerlesimi, kuvvetYerlesimi, soyYerlesimi, SOY_BOY, SOY_EN, type Nokta } from './yerlesim';
 
 const hataYaz = (e: unknown) => (e as Error).message;
@@ -273,10 +275,13 @@ export function AgGorunumu({ istemci, evren, merkez }: { istemci: Istemci; evren
   const [gizli, setGizli] = useState<BagTuru[]>([]);
   const [gorunus, setGorunusDurumu] = useState<'cizim' | 'tablo'>(() => okuYerel(agGorunusAnahtari) === 'tablo' ? 'tablo' : 'cizim');
   const setGorunus = (g: 'cizim' | 'tablo') => { setGorunusDurumu(g); yazYerel(agGorunusAnahtari, g); };
-  const [ham, setR] = useState<AgSonucu | null>(null);
+  const [hamAg, setR] = useState<AgSonucu | null>(null);
   const [hata, setHata] = useState<string | null>(null);
   const [secili, setSecili] = useState<string | null>(null);
   const [olcek, setOlcek] = useState(1);
+  const [zincirYolu, setZincir] = useState<BagZinciri['zincirler'][number] | null>(null);
+  const zincir = useMemo(() => zincirYolu && new Set([...zincirYolu.dugumler.map((d) => d.kod), ...zincirYolu.kenarlar.map((e) => e.kod)]), [zincirYolu]);
+  const svgRef = useRef<SVGSVGElement>(null);
   const merkezAdi = useKayitAdi(istemci, evren, merkez);
   const etkin = merkez && !tumu ? merkez : null;
   useEffect(() => { setSecili(null); }, [merkez, tumu]);
@@ -286,7 +291,13 @@ export function AgGorunumu({ istemci, evren, merkez }: { istemci: Istemci; evren
       .then((x) => { setR(x); setHata(null); }, (e) => setHata(hataYaz(e)));
   }, [evren, etkin, tumu, derinlik, iTur.join(), kTur.join(), an, baglantilar, vazgecilmis, bakis?.kod, n]);
   // Gizlenen bağ türleri yalnız çizimden kalkar; merkeze yolu kalmayan kayıtlar da gizlenir.
+  // Seçilen bağ zinciri çizimde yoksa eklenir.
   const r = useMemo(() => {
+    const ham = zincirYolu && hamAg ? {
+      ...hamAg,
+      dugumler: [...hamAg.dugumler, ...zincirYolu.dugumler.filter((d) => !hamAg.dugumler.some((x) => x.kod === d.kod))],
+      kenarlar: [...hamAg.kenarlar, ...zincirYolu.kenarlar.filter((e) => !hamAg.kenarlar.some((x) => x.kod === e.kod))],
+    } : hamAg;
     if (!ham || !gizli.length) return ham;
     const kenarlar = ham.kenarlar.filter((e) => !gizli.includes(kenarTuru(e)));
     let kalan: Set<string>;
@@ -298,7 +309,7 @@ export function AgGorunumu({ istemci, evren, merkez }: { istemci: Istemci; evren
       }
     } else kalan = new Set(kenarlar.flatMap((e) => [e.a, e.b]));
     return { ...ham, dugumler: ham.dugumler.filter((d) => kalan.has(d.kod)), kenarlar: kenarlar.filter((e) => kalan.has(e.a) && kalan.has(e.b)) };
-  }, [ham, gizli.join()]);
+  }, [hamAg, gizli.join(), zincirYolu]);
   const ad = useMemo(() => new Map((r?.dugumler ?? []).map((d) => [d.kod, d])), [r]);
   const yerlesim = useMemo(() => {
     if (!r) return null;
@@ -312,7 +323,7 @@ export function AgGorunumu({ istemci, evren, merkez }: { istemci: Istemci; evren
     }
     return { konum: kuvvetYerlesimi(r.dugumler.map((d) => d.kod), r.kenarlar, null), halkalar: [] as number[] };
   }, [r]);
-  const varolanTurler = BAG_TURLERI.filter((t) => ham?.kenarlar.some((e) => kenarTuru(e) === t.kod));
+  const varolanTurler = BAG_TURLERI.filter((t) => hamAg?.kenarlar.some((e) => kenarTuru(e) === t.kod));
 
   const secimler = (
     <div class="ag-suzgec" role="group" aria-label="Süz">
@@ -331,7 +342,7 @@ export function AgGorunumu({ istemci, evren, merkez }: { istemci: Istemci; evren
           );
         })}
         <span class="bosluk" />
-        {ham && gorunus === 'cizim' && <Yakinlastir olcek={olcek} setOlcek={setOlcek} />}
+        {hamAg && gorunus === 'cizim' && <Yakinlastir olcek={olcek} setOlcek={setOlcek} />}
         <span class="dugme-grubu" role="group" aria-label="Gösterim">
           <button class={`dugme kucuk ${gorunus === 'cizim' ? 'ana' : ''}`} aria-pressed={gorunus === 'cizim'} onClick={() => setGorunus('cizim')}>Çizim</button>
           <button class={`dugme kucuk ${gorunus === 'tablo' ? 'ana' : ''}`} aria-pressed={gorunus === 'tablo'} onClick={() => setGorunus('tablo')}>Tablo</button>
@@ -378,7 +389,11 @@ export function AgGorunumu({ istemci, evren, merkez }: { istemci: Istemci; evren
       {r.kesildi && <p class="uyari kucuk">Çizilebilecek kayıt sayısı aşıldı. En çok bağı olan {r.dugumler.length} kayıt gösteriliyor. Süzgeçlerle daraltabilirsiniz.</p>}
     </>
   );
-  if (gorunus === 'tablo') return <div class="gorunum">{secimler}{bilgi}<BagTablosu evren={evren} r={r} /></div>;
+  const zincirPaneli = r.merkez && (
+    <BagZinciriPaneli istemci={istemci} evren={evren} a={r.merkez} aAdi={ad.get(r.merkez)?.ad ?? merkezAdi ?? ''} n={n}
+      suzgec={{ iliskiTurleri: iTur, kayitTurleri: kTur, an: an || null, baglantilar, vazgecilmis, bakis: bakis?.kod ?? null }} vurgula={setZincir} />
+  );
+  if (gorunus === 'tablo') return <div class="gorunum">{secimler}{bilgi}{zincirPaneli}<BagTablosu evren={evren} r={r} /></div>;
 
   const { konum, halkalar } = yerlesim;
   const xs = [...konum.values()];
@@ -400,10 +415,16 @@ export function AgGorunumu({ istemci, evren, merkez }: { istemci: Istemci; evren
     <div class="gorunum">
       {secimler}
       {bilgi}
+      {zincirPaneli}
       {!r.kenarlar.length && <p class="soluk">Bu süzgeçlerle gösterilecek bağ yok.</p>}
+      <div class="satir resim-kaydet">
+        <span class="soluk kucuk">Çizimi resim olarak kaydet:</span>
+        <button class="dugme kucuk" onClick={() => svgRef.current && resimKaydet(svgRef.current, merkezAdi || 'evren', 'png')}>PNG</button>
+        <button class="dugme kucuk" onClick={() => svgRef.current && resimKaydet(svgRef.current, merkezAdi || 'evren', 'svg')}>SVG</button>
+      </div>
       <div class="ag-duzen">
         <div class="cizim-alani" role="region" aria-label="Ağ çizimi">
-          <svg class="ag" width={gen * olcek} height={yuk * olcek} viewBox={`${minX} ${minY} ${gen} ${yuk}`}>
+          <svg ref={svgRef} class={`ag ${zincir ? 'zincir-var' : ''}`} width={gen * olcek} height={yuk * olcek} viewBox={`${minX} ${minY} ${gen} ${yuk}`}>
             <defs>
               <marker id="ag-ok" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ag-ok" /></marker>
             </defs>
@@ -420,7 +441,7 @@ export function AgGorunumu({ istemci, evren, merkez }: { istemci: Istemci; evren
               const yazi = (etiketGoster || vurgu || merkezde) && !e.baglanti ? kisalt(kenarEtiketi(e, merkezde && !vurgu ? r.merkez : bakan), 22) : null;
               const w = yazi ? yazi.length * 7.2 + 16 : 0;
               return (
-                <g key={e.kod} class={`ag-kenar bag-${kenarTuru(e)} ${e.baglanti ? 'baglanti' : ''} ${e.gecerlilik === 'belirsiz' ? 'belirsiz' : ''} ${e.inanc ? 'inanc' : ''} karar-${e.karar} ${vurgu ? 'vurgu' : ''} ${s && !vurgu ? 'soluk-kenar' : ''}`}>
+                <g key={e.kod} class={`ag-kenar bag-${kenarTuru(e)} ${e.baglanti ? 'baglanti' : ''} ${e.gecerlilik === 'belirsiz' ? 'belirsiz' : ''} ${e.inanc ? 'inanc' : ''} karar-${e.karar} ${vurgu ? 'vurgu' : ''} ${s && !vurgu ? 'soluk-kenar' : ''} ${zincir?.has(e.kod) ? 'zincirde' : ''}`}>
                   <path d={yay.d} marker-end={e.karsilikli ? undefined : 'url(#ag-ok)'}>
                     <title>{kenarYazisi(e, ad)}</title>
                   </path>
@@ -435,7 +456,7 @@ export function AgGorunumu({ istemci, evren, merkez }: { istemci: Istemci; evren
               const p = konum.get(d.kod)!;
               const yr = dugumYaricapi(d.kod, r.merkez, ilk);
               return (
-                <g key={d.kod} class={`ag-dugum ${grupSinifi(d.tur)} ${d.kod === r.merkez ? 'odak' : ''} ${d.kod === secili ? 'secili' : ''} ${r.merkez && d.kod !== r.merkez && !ilk.has(d.kod) ? 'uzak' : ''} ${d.inanc ? 'inanc' : ''} karar-${d.karar}`}
+                <g key={d.kod} class={`ag-dugum ${grupSinifi(d.tur)} ${d.kod === r.merkez ? 'odak' : ''} ${d.kod === secili ? 'secili' : ''} ${r.merkez && d.kod !== r.merkez && !ilk.has(d.kod) ? 'uzak' : ''} ${d.inanc ? 'inanc' : ''} karar-${d.karar} ${zincir?.has(d.kod) ? 'zincirde' : ''}`}
                   transform={`translate(${p.x},${p.y})`} role="button" tabIndex={0} aria-label={`${d.ad}, ${turBul(d.tur).ad}`} aria-pressed={d.kod === secili}
                   onClick={() => setSecili(d.kod === secili ? null : d.kod)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSecili(d.kod === secili ? null : d.kod); } }}>
                   <circle r={yr} />
@@ -449,6 +470,87 @@ export function AgGorunumu({ istemci, evren, merkez }: { istemci: Istemci; evren
       </div>
     </div>
   );
+}
+
+type ZincirSuzgeci = { iliskiTurleri: string[]; kayitTurleri: string[]; an: string | null; baglantilar: boolean; vazgecilmis: boolean; bakis: string | null };
+/** Bağ zinciri (K46): merkezdeki kayıttan seçilen kayda en kısa ilişki yolları. Bağlar ağın süzgeçlerine uyar;
+ *  seçilen zincir çizimde vurgulanır. */
+function BagZinciriPaneli({ istemci, evren, a, aAdi, n, suzgec, vurgula }: {
+  istemci: Istemci; evren: string; a: string; aAdi: string; n: number; suzgec: ZincirSuzgeci; vurgula: (z: BagZinciri['zincirler'][number] | null) => void;
+}) {
+  const [hedef, setHedef] = useState<Secim | null>(null);
+  const [sonuc, setSonuc] = useState<BagZinciri | null>(null);
+  const [hata, setHata] = useState<string | null>(null);
+  const [sira, setSira] = useState(0);
+  useEffect(() => { setHedef(null); }, [a]);
+  useEffect(() => {
+    setSonuc(null); setHata(null); setSira(0);
+    if (!hedef || hedef.kod === a) { if (hedef) setHata('İki ayrı kayıt seçin.'); return; }
+    istemci.iste('bagZinciri', { evren, a, b: hedef.kod, ...suzgec }).then(setSonuc, (e) => setHata(hataYaz(e)));
+  }, [evren, a, hedef?.kod, n, suzgec.iliskiTurleri.join(), suzgec.kayitTurleri.join(), suzgec.an, suzgec.baglantilar, suzgec.vazgecilmis, suzgec.bakis]);
+  const z = sonuc?.zincirler[sira] ?? null;
+  useEffect(() => { vurgula(z); }, [z]);
+  useEffect(() => () => vurgula(null), []);
+  return (
+    <section class="bag-zinciri" aria-label="Bağ zinciri">
+      <div class="satir">
+        <span class="soluk">Bağ zinciri: {aAdi} ile</span>
+        <KayitSec istemci={istemci} evren={evren} secili={hedef} sec={setHedef} etiket="Bir kayıt seç" />
+        {hedef && <button class="dugme sade kucuk" onClick={() => setHedef(null)}>Kapat</button>}
+      </div>
+      {hata && <p class="hata kucuk">{hata}</p>}
+      {sonuc && !sonuc.zincirler.length && <p class="soluk kucuk">Bu süzgeçlerle {sonuc.enCokAdim} adımda bağ bulunamadı.</p>}
+      {sonuc && sonuc.zincirler.length > 0 && (
+        <>
+          <p class="soluk kucuk">{sonuc.adim} adımda bağlılar.{sonuc.zincirler.length > 1 && ` ${sonuc.zincirler.length} ayrı yol var; birini seçince çizimde vurgulanır.`}</p>
+          <ol class="zincir-listesi">
+            {sonuc.zincirler.map((y, i) => (
+              <li key={i}>
+                <button class={`zincir ${i === sira ? 'secili' : ''}`} aria-pressed={i === sira} onClick={() => setSira(i)}>
+                  {y.dugumler.map((d, j) => (
+                    <span key={d.kod + j} class="zincir-parca">
+                      {j > 0 && <span class={`zincir-bag bag-${kenarTuru(y.kenarlar[j - 1])}`}>{kenarEtiketi(y.kenarlar[j - 1], y.dugumler[j - 1].kod)}</span>}
+                      <span class={`zincir-kayit ${grupSinifi(d.tur)}`}>{d.ad}</span>
+                    </span>
+                  ))}
+                </button>
+              </li>
+            ))}
+          </ol>
+        </>
+      )}
+    </section>
+  );
+}
+
+// Çizimin resmi: sayfanın görünüşü (renkler, çizgiler, yazılar) her öğeye işlenir; resim tek başına açılınca da aynı görünür.
+const RESIM_OZELLIKLERI = ['fill', 'fill-opacity', 'stroke', 'stroke-width', 'stroke-dasharray', 'stroke-opacity', 'stroke-linecap', 'opacity', 'font-size', 'font-weight', 'font-family', 'paint-order', 'visibility', 'display'];
+function resimKaydet(svg: SVGSVGElement, ad: string, bicim: 'svg' | 'png') {
+  const kopya = svg.cloneNode(true) as SVGSVGElement;
+  const asil = [svg, ...svg.querySelectorAll('*')], yeni = [kopya, ...kopya.querySelectorAll('*')];
+  asil.forEach((x, i) => {
+    const st = getComputedStyle(x);
+    (yeni[i] as SVGElement).setAttribute('style', RESIM_OZELLIKLERI.map((o) => `${o}:${st.getPropertyValue(o)}`).join(';'));
+  });
+  const [vx, vy, vg, vh] = (svg.getAttribute('viewBox') ?? '0 0 600 400').split(' ').map(Number);
+  kopya.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+  kopya.setAttribute('width', String(vg)); kopya.setAttribute('height', String(vh));
+  const zemin = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+  Object.entries({ x: vx, y: vy, width: vg, height: vh }).forEach(([k, v]) => zemin.setAttribute(k, String(v)));
+  zemin.setAttribute('fill', getComputedStyle(svg.closest('.cizim-alani') ?? document.body).backgroundColor || '#ffffff');
+  kopya.insertBefore(zemin, kopya.firstChild);
+  const metin = new XMLSerializer().serializeToString(kopya);
+  // Dosya adı Türkçe harfsiz yazılır: bazı tarayıcılar başka harfli adı "download" diye kaydeder.
+  const dosya = `${katla(ad).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'evren'}-ag`;
+  if (bicim === 'svg') { indir(`${dosya}.svg`, new TextEncoder().encode(metin), 'image/svg+xml'); return; }
+  const img = new Image();
+  img.onload = () => {
+    const k = 2, c = document.createElement('canvas');
+    c.width = vg * k; c.height = vh * k;
+    const g = c.getContext('2d')!; g.scale(k, k); g.drawImage(img, 0, 0, vg, vh);
+    c.toBlob((b) => b && b.arrayBuffer().then((v) => indir(`${dosya}.png`, new Uint8Array(v), 'image/png')), 'image/png');
+  };
+  img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(metin)}`;
 }
 
 const dugumYaricapi = (kod: string, merkez: string | null, ilk: Set<string>) => (kod === merkez ? 26 : !merkez || ilk.has(kod) ? 17 : 12);

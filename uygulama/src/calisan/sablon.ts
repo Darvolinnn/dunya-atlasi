@@ -137,7 +137,7 @@ export function kayitSablonu(e: EvrenVt, kod: string): KayitSablonu {
 }
 
 /** Alan değerini türüne göre çözer; boş değer alanı boşaltır. */
-function degerCoz(e: EvrenVt, a: SablonAlani, girdi: unknown): unknown {
+export function degerCoz(e: EvrenVt, a: SablonAlani, girdi: unknown): unknown {
   if (girdi === null || girdi === undefined || girdi === '') return null;
   switch (a.tur) {
     case 'metin': case 'uzun': {

@@ -6,7 +6,7 @@
 // Kabul: altı sahnedeki tek olay bir olaydır; dilimler arasındaki belirsizlik korunur.
 import * as A from '@automerge/automerge/slim';
 import { duzMetin } from '../alan/metin-sema';
-import { eksenYili, karsilastir, tarihCoz, yilParcasi, yilYazisi, type EvrenTarihi, type ZamanSeti } from '../alan/tarih';
+import { eksenYili, karsilastir, tarihCoz, yilBasi, yilYazisi, type EvrenTarihi, type ZamanSeti } from '../alan/tarih';
 import { kelimeler, turkceKarsilastir } from '../alan/turkce';
 import type { CizelgeOgesi, HaritaAyrintisi, HaritaCizimi, HaritaIsareti, KisaKayit, YogunlukIstegi, YogunlukKaydi, YogunlukSayilari, YogunlukSatiri, YogunlukSonucu } from '../veri/api';
 import type { EvrenVt } from './evren-vt';
@@ -32,11 +32,11 @@ function aralik(z: ZamanSeti, s: YogunlukIstegi): { bas: number; son: number; di
   const ilk = yil(s.baslangic), sonYil = yil(s.bitis);
   if (ilk > sonYil) throw new Error('Başlangıç yılı bitişten sonra olamaz.');
   if (Math.ceil((sonYil - ilk + 1) / s.adim) > 1000) throw new Error('En çok 1.000 zaman dilimi gösterilir. Aralığı daraltın ya da daha büyük bir adım seçin.');
-  const yp = yilParcasi(z.ana), bas = ilk * yp, son = (sonYil + 1) * yp - 1;
+  const bas = yilBasi(z.ana, ilk), son = yilBasi(z.ana, sonYil + 1) - 1;
   const dilimler: Dilim[] = [];
   for (let y = ilk; y <= sonYil; y += s.adim) {
     const bit = Math.min(y + s.adim - 1, sonYil), ad = y === bit ? yilYazisi(y, z.ana) : `${yilYazisi(y, z.ana)} – ${yilYazisi(bit, z.ana)}`;
-    dilimler.push({ ...satir(String(y), ad), bas: y * yp, son: (bit + 1) * yp - 1 });
+    dilimler.push({ ...satir(String(y), ad), bas: yilBasi(z.ana, y), son: yilBasi(z.ana, bit + 1) - 1 });
   }
   return { bas, son, dilimler };
 }
@@ -102,8 +102,8 @@ export function say(kaynak: SayimKaydi[], z: ZamanSeti, s: YogunlukIstegi, harit
     else if (karsilastir(k.tarih, pencere) !== 'belirsiz') { r.zamanDurumu = 'disarida'; ekle(zamanDisinda, k); }
     else {
       const b = e.enErken ?? -Infinity, o = e.enGec ?? Infinity;
-      const ilk = Math.max(0, Math.floor((Math.max(b, bas) - bas) / (s.adim * yilParcasi(z.ana))));
-      const sonDilim = Math.min(dilimler.length - 1, Math.floor((Math.min(o, son) - bas) / (s.adim * yilParcasi(z.ana))));
+      const ilkYil = eksenYili(bas, z.ana), dilim = (x: number) => Math.max(0, Math.min(dilimler.length - 1, Math.floor((eksenYili(x, z.ana) - ilkYil) / s.adim)));
+      const ilk = dilim(Math.max(b, bas)), sonDilim = dilim(Math.min(o, son));
       const kesin = ilk === sonDilim && b >= dilimler[ilk].bas && o <= dilimler[ilk].son;
       r.zamanDurumu = 'dilimde'; r.dilimler = { ilk, son: sonDilim, kesin };
       for (let i = ilk; i <= sonDilim; i++) { ekle(dilimler[i].enCok, k); if (kesin) ekle(dilimler[i].enAz, k); }

@@ -6,10 +6,10 @@
 // Yorumlanmayanlar: tutulma, gece aydınlığı, iklim, fiziksel gelgit ve serbest yazının anlamı.
 // Kabul: aynı gün dolunay olan iki ay bulunur; yıl tarihi tek bir güne indirgenmez.
 // Tanım isteğe bağlıdır; yazar değiştirir, yeni hesaplar değişen tanımla geçmişi de yeniden hesaplar.
-import { GUN_PARCA, tarihCoz, tarihAciklamasi, yilGunu, type EvrenTarihi, type ZamanSeti } from '../alan/tarih';
+import { ayAraligi, eksenYeri, GUN_PARCA, tarihCoz, tarihAciklamasi, yilBasGunu, yilGunu, type EvrenTarihi, type ZamanSeti } from '../alan/tarih';
 import { kodGecerliMi } from '../alan/kod';
 import { sayiGirdisi } from '../alan/nicelik';
-import type { AyEvresi, GokyuzuTanimi, GokyuzuKosulu, GokyuzuSonucu, GokyuzuCakismalari, GokyuzuZarfi } from '../veri/api';
+import type { AyEvresi, GokyuzuAyi, GokyuzuTanimi, GokyuzuKosulu, GokyuzuSonucu, GokyuzuCakismalari, GokyuzuZarfi } from '../veri/api';
 import type { EvrenVt } from './evren-vt';
 
 export const EVRELER: { kod: AyEvresi; ad: string }[] = [
@@ -88,9 +88,11 @@ export function evreHesapla(gun: number, ilkGun: number, donem: number, evre: Ay
   const ilk = EVRELER.findIndex((e) => e.kod === evre);
   return EVRELER[mod(Math.floor(mod(gun - ilkGun, donem) / donem * 8 + ilk + 0.5), 8)].kod;
 }
+/** Günün kendi yılındaki sırası (1'den); artık yıllar hesaba katılır. */
+const gunSirasi = (gun: number, z: ZamanSeti) => gun - yilBasGunu(z.ana, eksenYeri(gun * GUN_PARCA, z.ana).yil) + 1;
 function mevsimHesapla(t: GokyuzuTanimi, z: ZamanSeti, gun: number): string | null {
   const l = [...t.mevsimler].sort((a, b) => a.baslangicGunu - b.baslangicGunu);
-  const d = mod(gun, yilGunu(z.ana)) + 1;
+  const d = gunSirasi(gun, z);
   return (l.filter((m) => m.baslangicGunu <= d).at(-1) ?? l.at(-1))?.ad ?? null;
 }
 function zarf(t: GokyuzuTanimi, z: ZamanSeti, kapsam: string, bulundu = true): GokyuzuZarfi {
@@ -101,6 +103,25 @@ function zarf(t: GokyuzuTanimi, z: ZamanSeti, kapsam: string, bulundu = true): G
 function sinir(b: number, s: number) {
   if (b > s) throw new Error('Başlangıç tarihi bitişten sonra olamaz.');
   if (s - b + 1 > 100000) throw new Error('Bir hesapta en çok 100.000 gün incelenebilir. Daha dar bir tarih aralığı seçin.');
+}
+/**
+ * Takvimin ay görünümü için (K46): ana takvimde bir ayın her günü, her uydunun evresi ve mevsim. Tanım yoksa boş
+ * döner; başlangıcı okunamayan uydu atlanır ve adı bildirilir.
+ */
+export function ayTakvimi(tanim: GokyuzuTanimi | null, z: ZamanSeti, yil: number, ay: number): GokyuzuAyi {
+  if (!tanim || !z.ana.aylar?.length || !Number.isInteger(yil) || !Number.isInteger(ay) || ay < 0 || ay >= z.ana.aylar.length) return { uydular: [], mevsimler: [], okunamayan: [] };
+  const [bp, sp] = ayAraligi(z.ana, yil, ay), b = Math.floor(bp / GUN_PARCA), s = Math.floor(sp / GUN_PARCA);
+  const uydular: GokyuzuAyi['uydular'] = [], okunamayan: string[] = [];
+  for (const a of tanim.aylar) {
+    let ilk: number;
+    try { ilk = baslangic(a, z); } catch { okunamayan.push(a.ad); continue; }
+    const evreler: AyEvresi[] = [];
+    for (let d = b; d <= s; d++) evreler.push(evreHesapla(d, ilk, a.donem, a.evre));
+    uydular.push({ kod: a.kod, ad: a.ad, evreler });
+  }
+  const mevsimler: (string | null)[] = [];
+  for (let d = b; d <= s; d++) mevsimler.push(tanim.mevsimler.length ? mevsimHesapla(tanim, z, d) : null);
+  return { uydular, mevsimler, okunamayan };
 }
 export function hesapla(tanim: GokyuzuTanimi, z: ZamanSeti, ifade: string): GokyuzuSonucu {
   const t = tanimDogrula(tanim, z), tarih = tarihOku(ifade, z), [b, s] = gunler(tarih);
@@ -119,7 +140,7 @@ function gunTarihi(d: number, z: ZamanSeti): EvrenTarihi {
     eksen: { enErken: d * GUN_PARCA, enGec: (d + 1) * GUN_PARCA - 1 } };
   // Mevcut tarih nesnesi ve mevcut takvim göstericisi kullanılır; yeni girdi biçimi yoktur.
   t.ifade = tarihAciklamasi(t, z);
-  if (!z.ana.aylar?.length) t.ifade += `, ${mod(d, yilGunu(z.ana)) + 1}. gün`;
+  if (!z.ana.aylar?.length) t.ifade += `, ${gunSirasi(d, z)}. gün`;
   return t;
 }
 export function cakismaAra(tanim: GokyuzuTanimi, z: ZamanSeti, bas: string, son: string, kosullar: GokyuzuKosulu[], mevsim?: string | null): GokyuzuCakismalari {

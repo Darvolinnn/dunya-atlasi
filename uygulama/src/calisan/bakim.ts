@@ -18,6 +18,7 @@ import { kodGecerliMi, yeniKod } from '../alan/kod';
 import {
   anaTakvim,
   eksenAraligi,
+  eksenYeri,
   GUN_PARCA,
   karsilastir,
   tarihCoz,
@@ -297,22 +298,8 @@ export function sureParcaAraligi(
 function referansAyIndeksi(tarih: EvrenTarihi | null, takvimSeti: TakvimYa): number | null {
   const ana = anaTakvim(takvimSeti);
   if (!tarih?.eksen || tarih.eksen.enErken === null || tarih.eksen.enGec === null || !ana.aylar?.length) return null;
-  const yp = yilParcasi(ana);
-  const y1 = Math.floor(tarih.eksen.enErken / yp);
-  const y2 = Math.floor(tarih.eksen.enGec / yp);
-  if (y1 !== y2) return null;
-  const ayBul = (parca: number) => {
-    let kalanGun = Math.floor((parca - y1 * yp) / GUN_PARCA);
-    let ay = 0;
-    while (ay < ana.aylar!.length - 1 && kalanGun >= ana.aylar![ay].gun) {
-      kalanGun -= ana.aylar![ay].gun;
-      ay++;
-    }
-    return ay;
-  };
-  const a1 = ayBul(tarih.eksen.enErken);
-  const a2 = ayBul(tarih.eksen.enGec);
-  return a1 === a2 ? a1 : null;
+  const a = eksenYeri(tarih.eksen.enErken, ana), b = eksenYeri(tarih.eksen.enGec, ana);
+  return a.yil === b.yil && a.ay === b.ay ? a.ay : null;
 }
 
 function catismaliSeti(e: EvrenVt): Set<string> {
