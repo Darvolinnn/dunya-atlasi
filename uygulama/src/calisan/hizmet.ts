@@ -3124,6 +3124,7 @@ export class Hizmet implements Omit<Istekler, 'jetonVer' | 'baglantiyiKes' | 'ye
   // ---------- İnceleme görünümleri (§7) ----------
   soyAgaci({ evren, odak, an = null, bakis = null }: { evren: string; odak: string; an?: string | null; bakis?: string | null }) { return gorunum.soyAgaci(this.evren(evren), odak, an, bakis); }
   ag({ evren, ...s }: { evren: string } & gorunum.AgSecenekleri) { return gorunum.ag(this.evren(evren), s); }
+  bagZinciri({ evren, a, b, ...s }: { evren: string; a: string; b: string } & gorunum.AgSecenekleri) { return gorunum.bagZinciri(this.evren(evren), a, b, s); }
   durumGecmisi({ evren, ozellik, an = null }: { evren: string; ozellik: string; an?: string | null }) { return gorunum.durumGecmisi(this.durumBaglami(evren), ozellik, an); }
   /** Bir kaydın her özelliği ayrı şerit olarak (§3.5). */
   kayitDurumGecmisi({ evren, kod }: { evren: string; kod: string }) {

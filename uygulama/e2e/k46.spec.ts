@@ -523,3 +523,52 @@ test('dünya tablosu: hücrede düzenleme, hesaplanan sütun, yan yana karşıla
   await expect(tablo.locator('tbody tr')).toHaveCount(4);
   await expect(tablo.getByRole('button', { name: /^Başkent Arşivi, Nüfus: 150 kişi/ })).toBeVisible();
 });
+
+test('bağ zinciri: iki kayıt arasındaki yol; ağ resim olarak kaydedilir', async ({ page: p }) => {
+  test.setTimeout(120_000);
+  await p.setViewportSize({ width: 1400, height: 900 });
+  const ev = await ornekEvren(p);
+  await p.goto(`/#/e/${ev}/kayitlar`);
+  await p.getByRole('link', { name: /^Lale Karakter/ }).first().click();
+  await p.waitForURL(/\/k\//);
+  const lale = /\/k\/([^/?]+)/.exec(p.url())![1];
+  await p.goto(`/#/e/${ev}/ag/${lale}`);
+  const zincir = p.getByRole('region', { name: 'Bağ zinciri' });
+  await expect(zincir).toContainText('Bağ zinciri: Lale ile');
+  await zincir.getByRole('button', { name: 'Bir kayıt seç' }).click();
+  await p.getByLabel('Bağlanacak kayıt').fill('Orhun');
+  await p.getByRole('option', { name: /^Orhun/ }).first().click();
+  await expect(zincir).toContainText('2 adımda bağlılar.');
+  const yol = zincir.getByRole('button', { name: /kardeşi.*Deniz.*düşmanı.*Orhun/ });
+  await expect(yol).toBeVisible();
+  await yol.click();
+  await expect(yol).toHaveAttribute('aria-pressed', 'true');
+  // Seçilen yol çizimde vurgulanır.
+  await expect(p.locator('svg.ag.zincir-var')).toBeVisible();
+  await expect(p.locator('svg.ag .ag-dugum.zincirde')).toHaveCount(3);
+  await expect(p.locator('svg.ag .ag-kenar.zincirde')).toHaveCount(2);
+  await resim(p, '30-bag-zinciri');
+
+  const [png] = await Promise.all([p.waitForEvent('download'), p.getByRole('button', { name: 'PNG', exact: true }).click()]);
+  expect(png.suggestedFilename()).toBe('lale-ag.png');
+  const boyut = (await import('node:fs')).statSync(await png.path()).size;
+  expect(boyut).toBeGreaterThan(5000);
+  const [svg] = await Promise.all([p.waitForEvent('download'), p.getByRole('button', { name: 'SVG', exact: true }).click()]);
+  const metin = (await import('node:fs')).readFileSync(await svg.path(), 'utf8');
+  expect(metin).toContain('<svg');
+  expect(metin).toContain('Orhun');
+  expect(metin).toMatch(/stroke:\s*rgb/);
+  if (RESIM) {
+    // Kaydedilen resmin kendisi de taslak olarak saklanır.
+    await p.goto('about:blank');
+    await p.setContent(`<body style="margin:0;background:#888"><img src="data:image/png;base64,${(await import('node:fs')).readFileSync(await png.path()).toString('base64')}" style="max-width:100%;max-height:100vh;display:block;margin:auto"></body>`);
+    await resim(p, '31-ag-resmi');
+  }
+
+  // Bağ yoksa söylenir.
+  await p.goto(`/#/e/${ev}/ag/${lale}`);
+  await zincir.getByRole('button', { name: 'Bir kayıt seç' }).click();
+  await p.getByLabel('Bağlanacak kayıt').fill('Kâtiplik');
+  await p.getByRole('option', { name: /^Kâtiplik/ }).first().click();
+  await expect(zincir).toContainText(/adımda bağlılar|bağ bulunamadı/);
+});

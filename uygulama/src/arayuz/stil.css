@@ -2128,3 +2128,18 @@ input.alt-metin { width: 100%; margin-top: 0.35rem; font-size: 0.85rem; }
 .dunya-tablosu-tablo tr.aktarim-hatali td { color: var(--tehlike); }
 .dunya-tablosu-tablo tr.aktarim-atlandi td { color: var(--metin-2); }
 .dunya-tablosu-panel .dunya-tablosu-tablo td { padding: 4px 8px; }
+
+/* Bağ zinciri ve çizimin resmi (K46) */
+.bag-zinciri { background: var(--yuzey); border: 1px solid var(--cizgi); border-radius: var(--yaricap); padding: 8px 12px; margin-bottom: 8px; }
+.bag-zinciri > .satir { flex-wrap: wrap; gap: 8px; }
+.zincir-listesi { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.zincir { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; width: 100%; text-align: left; font: inherit; color: inherit; background: var(--yuzey-2); border: 1px solid var(--cizgi); border-radius: var(--yaricap); padding: 6px 8px; cursor: pointer; }
+.zincir.secili { border-color: var(--vurgu); box-shadow: 0 0 0 1px var(--vurgu); }
+.zincir-parca { display: inline-flex; align-items: center; gap: 4px; }
+.zincir-kayit { padding: 2px 10px; border-radius: 999px; background: var(--tgz, var(--yuzey)); color: var(--tg, var(--metin)); font-weight: 600; }
+.zincir-bag { font-size: 0.85rem; color: var(--metin-2); }
+.zincir-bag::before { content: '— '; } .zincir-bag::after { content: ' →'; }
+.ag.zincir-var .ag-kenar:not(.zincirde) { opacity: 0.18; }
+.ag.zincir-var .ag-dugum:not(.zincirde) { opacity: 0.3; }
+.ag .ag-kenar.zincirde path { stroke: var(--vurgu); stroke-width: 3.6; }
+.resim-kaydet { gap: 6px; justify-content: flex-end; margin-bottom: 6px; }

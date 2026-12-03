@@ -1,11 +1,11 @@
 // Evreni inceleme görünümleri (§7): soy ağacı, filtreli ağ ve durum geçmişi. Hepsi salt okunurdur ve aynı
 // ilişki ve durum kayıtlarından gelir (§2.1 tek kaynak). Çizim arayüzdedir; burada yalnızca veri toplanır.
 import { gecerlilik, type Gecerlilik } from '../alan/durum';
-import { ILISKI_TURLERI, iliskiTuruBul, rolAdi } from '../alan/iliski-turleri';
+import { ILISKI_TURLERI, bagTuru, iliskiTuruBul, rolAdi } from '../alan/iliski-turleri';
 import { kodGecerliMi } from '../alan/kod';
 import { karsilastir, siraAnahtari, tarihCoz, type EvrenTarihi } from '../alan/tarih';
 import { turkceKarsilastir } from '../alan/turkce';
-import type { AgSonucu, AgDugumu, AgKenari, BolumMatrisi, DurumGecmisi, EtkiIncelemeleri, EtkiIncelemesi, IncelemeKarari, KurguHatlari, NedenSonucAgi, SoyAgaci, YapiSahnesi } from '../veri/api';
+import type { AgSonucu, AgDugumu, AgKenari, BagZinciri, BolumMatrisi, DurumGecmisi, EtkiIncelemeleri, EtkiIncelemesi, IncelemeKarari, KurguHatlari, NedenSonucAgi, SoyAgaci, YapiSahnesi } from '../veri/api';
 import type { EvrenVt } from './evren-vt';
 import { zamanSetiOku } from './izdusum';
 import { durumlar, type DurumBaglami } from './durum';
@@ -180,9 +180,9 @@ export interface AgSecenekleri {
  * Seçili kaydın yakın bağlantıları ya da bütün evren (§7 Ağ). İlişki türü, kayıt türü ve dönemle süzülür.
  * Metindeki bağlantılar yalnızca istenirse ve ayrı çizgiyle gelir: bahsetmek ilişki kurmak değildir (§2.1).
  */
-export function ag(e: EvrenVt, s: AgSecenekleri): AgSonucu {
+/** Ağın komşuluk listesi: süzgeçlere uyan kayıtlar ve bağları (ağ ve bağ zinciri ortak kullanır). */
+function agGrafi(e: EvrenVt, s: AgSecenekleri) {
   const an = anCoz(e, s.an);
-  const derinlik = Math.max(1, Math.min(4, Math.floor(Number(s.derinlik) || 1)));
   const merkez = s.merkez ?? null;
   if (merkez && (!kodGecerliMi(merkez) || e.db.selectValue('SELECT 1 FROM kayitlar WHERE kod=? AND silindi IS NULL', [merkez]) === undefined)) throw new Error('Kayıt bulunamadı.');
   const iTur = s.iliskiTurleri?.length ? new Set(s.iliskiTurleri) : null;
@@ -222,6 +222,12 @@ export function ag(e: EvrenVt, s: AgSecenekleri): AgSonucu {
         aIcin: 'Bahsettiği', bIcin: 'Ondan bahseden', karsilikli: false, rol: null, rolAdi: null, karar: 'kesin', gecerlilik: null, baslangic: null, bitis: null, baglanti: true });
     }
   }
+  return { an, merkez, bk, kayit, uygun, komsu };
+}
+
+export function ag(e: EvrenVt, s: AgSecenekleri): AgSonucu {
+  const derinlik = Math.max(1, Math.min(4, Math.floor(Number(s.derinlik) || 1)));
+  const { an, merkez, bk, kayit, uygun, komsu } = agGrafi(e, s);
   const secilen = new Set<string>();
   const kenarlar = new Map<string, AgKenari>();
   let kesildi = false;
@@ -251,6 +257,58 @@ export function ag(e: EvrenVt, s: AgSecenekleri): AgSonucu {
     dugumler: [...d.values()].sort((x, y) => turkceKarsilastir(x.ad, y.ad)),
     kenarlar: [...kenarlar.values()],
     baglantisiz: merkez ? 0 : [...kayit.keys()].filter((k) => uygun(k) && !komsu.has(k)).length,
+  };
+}
+
+/**
+ * Bağ zinciri (K46): iki kayıt arasındaki en kısa ilişki yolları, ağın süzgeçleriyle. En çok 8 adım aranır; aynı
+ * uzunlukta en çok 3 yol döner. Yol yalnız kayıtlı ilişkilerden (istenirse metindeki bağlantılardan) geçer; ilişkinin
+ * anlamından sonuç çıkarılmaz.
+ */
+export function bagZinciri(e: EvrenVt, a: string, b: string, s: AgSecenekleri): BagZinciri {
+  for (const k of [a, b]) if (!kodGecerliMi(k) || e.db.selectValue('SELECT 1 FROM kayitlar WHERE kod=? AND silindi IS NULL', [k]) === undefined) throw new Error('Kayıt bulunamadı.');
+  if (a === b) throw new Error('İki ayrı kayıt seçin.');
+  const { komsu, bk } = agGrafi(e, { ...s, merkez: a });
+  const EN_COK_ADIM = 8, EN_COK_YOL = 3;
+  // Genişlik öncelikli arama; her kayda en kısa uzaklıktan gelen bütün bağlar saklanır.
+  const uzaklik = new Map<string, number>([[a, 0]]);
+  const geldigi = new Map<string, AgKenari[]>();
+  let sinir = [a];
+  for (let d = 0; d < EN_COK_ADIM && sinir.length && !uzaklik.has(b); d++) {
+    const sonraki: string[] = [];
+    for (const k of sinir) for (const x of komsu.get(k) ?? []) {
+      const o = x.a === k ? x.b : x.a;
+      if (!uzaklik.has(o)) { uzaklik.set(o, d + 1); sonraki.push(o); }
+      if (uzaklik.get(o) === d + 1) geldigi.set(o, [...(geldigi.get(o) ?? []), x]);
+    }
+    sinir = sonraki;
+  }
+  if (!uzaklik.has(b)) return { zincirler: [], adim: null, enCokAdim: EN_COK_ADIM };
+  // Yollar kayıt sırasıyla ayrılır: aynı iki kayıt arasındaki ikinci bağ yeni yol sayılmaz. Kişiler arası bağlar
+  // sahne ve metin bağlantılarından önce gelir; en çok EN_COK_YOL yol, bunlardan az sahne geçenler önde.
+  const agirlik = (x: AgKenari) => (x.baglanti ? 2 : bagTuru(x.tur, x.baglanti) === 'sahne' ? 1 : 0);
+  const tum: AgKenari[][] = [];
+  const geri = (k: string, yol: AgKenari[]) => {
+    if (tum.length >= 40) return;
+    if (k === a) { tum.push([...yol].reverse()); return; }
+    const enIyi = new Map<string, AgKenari>();
+    for (const x of geldigi.get(k) ?? []) {
+      const o = x.a === k ? x.b : x.a, v = enIyi.get(o);
+      if (!v || agirlik(x) < agirlik(v)) enIyi.set(o, x);
+    }
+    for (const [o, x] of [...enIyi].sort((m, n) => agirlik(m[1]) - agirlik(n[1]))) geri(o, [...yol, x]);
+  };
+  geri(b, []);
+  const puan = (y: AgKenari[]) => y.reduce((t, x) => t + agirlik(x), 0);
+  const yollar = tum.map((y, i) => ({ y, i })).sort((x, z) => puan(x.y) - puan(z.y) || x.i - z.i).slice(0, EN_COK_YOL).map((x) => x.y);
+  const d = dugumler(e, new Set(yollar.flatMap((y) => y.flatMap((x) => [x.a, x.b]))), bk);
+  return {
+    adim: uzaklik.get(b)!, enCokAdim: EN_COK_ADIM,
+    zincirler: yollar.map((y) => {
+      const sira = [a];
+      for (const x of y) sira.push(x.a === sira[sira.length - 1] ? x.b : x.a);
+      return { dugumler: sira.map((k) => d.get(k)!), kenarlar: y };
+    }),
   };
 }
 

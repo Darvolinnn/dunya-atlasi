@@ -1293,6 +1293,8 @@ export interface AgSonucu {
   /** Bütün evren görünümünde hiçbir bağı olmadığı için ağda yer almayan kayıt sayısı. */
   baglantisiz: number;
 }
+/** Bağ zinciri (K46): iki kayıt arasındaki en kısa ilişki yolları; dugumler kenarlardan bir fazladır. */
+export interface BagZinciri { zincirler: { dugumler: AgDugumu[]; kenarlar: AgKenari[] }[]; adim: number | null; enCokAdim: number }
 export interface DurumGecmisi {
   ozellik: string; an: EvrenTarihi | null;
   kayitlar: { kod: string; ad: string; tur: string; durumlar: DurumSatiri[] }[];
@@ -1558,6 +1560,7 @@ export interface Istekler {
   takvimOlayiEkle(a: { evren: string; olay: TakvimOlayiGirdisi }): { kod: string };
   yasamSeritleri(a: { evren: string; bakis?: string | null }): YasamSeridi[];
   soyAgaci(a: { evren: string; odak: string; an?: string | null; bakis?: string | null }): SoyAgaci;
+  bagZinciri(a: { evren: string; a: string; b: string; iliskiTurleri?: string[] | null; kayitTurleri?: string[] | null; an?: string | null; baglantilar?: boolean; vazgecilmis?: boolean; bakis?: string | null }): BagZinciri;
   ag(a: { evren: string; merkez?: string | null; derinlik?: number; iliskiTurleri?: string[] | null; kayitTurleri?: string[] | null; an?: string | null; baglantilar?: boolean; vazgecilmis?: boolean; bakis?: string | null }): AgSonucu;
   kayitIddialari(a: { evren: string; kod: string }): IddiaSatiri[];
   iddialar(a: { evren: string }): IddiaOzeti[];
