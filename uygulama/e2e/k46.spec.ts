@@ -413,3 +413,47 @@ test('artık yıl kuralı ve takvimde uyduların evreleri', async ({ page: p }) 
   await expect(baslik).toHaveText(/^Şubat .*413/);
   await expect(p.getByRole('gridcell', { name: /^29 Şubat/ })).toHaveCount(0);
 });
+
+test('dil sözlüğü: kelime türü, birden çok anlam, örnek cümle; üretilen ad sözlüğe alınır', async ({ page: p }) => {
+  test.setTimeout(120_000);
+  await p.setViewportSize({ width: 1400, height: 900 });
+  const ev = await ornekEvren(p);
+  await p.goto(`/#/e/${ev}/kayitlar`);
+  await p.getByLabel('Yeni kaydın adı').fill('Eski Kıyı Dili');
+  await p.getByLabel('Yeni kaydın türü').selectOption({ label: 'Dil' });
+  await p.getByRole('button', { name: 'Oluştur' }).click();
+  await p.locator('summary', { hasText: 'Diğer bölümler' }).click();
+  await expect(p.getByRole('heading', { name: 'Ses ve dil tarihi' })).toBeVisible();
+  await p.getByLabel('Heceler').fill('ka ven dor mi');
+  await p.getByRole('button', { name: 'Hece ekle' }).click();
+
+  await p.getByRole('button', { name: 'Sözcük ekle' }).click();
+  const f = p.getByRole('form', { name: 'Yeni sözcük' });
+  await f.getByLabel('Sözcük').fill('venda');
+  await f.getByLabel('Kelime türü').selectOption({ label: 'ad' });
+  await f.getByRole('textbox', { name: '1. anlam' }).fill('liman');
+  await f.getByRole('button', { name: 'Başka anlam ekle' }).click();
+  await f.getByRole('textbox', { name: '2. anlam' }).fill('sığınak');
+  await f.getByLabel('Örnek cümle', { exact: true }).fill('Venda mi dor.');
+  await f.getByLabel('Örnek cümlenin çevirisi').fill('Liman bizimdir.');
+  await f.getByRole('button', { name: 'Sözlüğe ekle' }).click();
+  await f.getByRole('button', { name: 'Kapat' }).click();
+  const l = p.locator('.dil-sozlugu > li').first();
+  await expect(l).toContainText('venda');
+  await expect(l).toContainText('kök, ad');
+  await expect(l.locator('.dil-anlamlari li')).toHaveText(['liman', 'sığınak']);
+  await expect(l).toContainText('Liman bizimdir.');
+
+  await p.getByRole('button', { name: 'Ad üret' }).click();
+  const ilk = p.locator('.uretilen-adlar li').first();
+  const ad = (await ilk.locator('strong').textContent())!;
+  await ilk.getByRole('button', { name: /sözlüğe al/ }).click();
+  await expect(p.getByRole('form', { name: `${ad.toLocaleLowerCase('tr-TR')}: düzenle` })).toBeVisible();
+  await expect(ilk).toContainText('sözlükte');
+  await p.getByRole('heading', { name: 'Sözlük' }).scrollIntoViewIfNeeded();
+  await resim(p, '25-dil-sozlugu');
+  await p.getByRole('heading', { name: 'Ad üretici' }).scrollIntoViewIfNeeded();
+  await p.mouse.wheel(0, 300);
+  await p.waitForTimeout(300);
+  await resim(p, '26-uretilen-ad-sozluge');
+});

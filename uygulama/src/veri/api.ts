@@ -177,7 +177,12 @@ export interface HaberYayilimi {
   suresiz: KisaKayit[]; durum: 'cikis_yok' | 'kanal_yok' | 'hesaplandi'; not: string;
 }
 /** Dil tanımı (§4.3, §15-4): ses paleti, ses sınıfları, ses değişim kuralları, örnekler, sözlük. */
-export interface DilSozcugu { bicim: string; anlam: string; tur: 'kok' | 'onek' | 'sonek' }
+export type SozcukSinifi = 'ad' | 'eylem' | 'sifat' | 'zarf' | 'zamir' | 'sayi' | 'edat' | 'baglac' | 'unlem';
+/** Dil sözlüğündeki sözcük (K46: kelime türü, birden çok anlam, örnek cümle ve çevirisi isteğe bağlı). */
+export interface DilSozcugu {
+  bicim: string; anlam: string; tur: 'kok' | 'onek' | 'sonek';
+  sinif?: SozcukSinifi; anlamlar?: string[]; ornek?: string; ceviri?: string;
+}
 export interface DilTanimi {
   heceler: string[]; siniflar: { ad: string; harfler: string }[]; kurallar: { kural: string; not: string }[];
   ornekler: { kaynak: string; beklenen: string }[]; sozluk: DilSozcugu[];

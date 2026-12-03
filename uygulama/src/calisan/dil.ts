@@ -6,6 +6,7 @@ import type { IslemGirdisi } from '../alan/islem';
 import { kodGecerliMi } from '../alan/kod';
 import { sesDegistir, kuralCoz } from '../alan/ses';
 import { katla } from '../alan/turkce';
+import { sozcukTemizle } from '../alan/dil-sozcugu';
 import type { AdBicimi, DilBilgisi, DilTanimi, DilYeterliligi, KisaKayit, KisiDili, TuretilenBicim, UretilenAd, YeterlilikDuzeyi } from '../veri/api';
 import type { EvrenVt } from './evren-vt';
 import { yonlendir } from './izdusum';
@@ -52,7 +53,7 @@ export function dilYaz(b: DilBaglami, kod: string, t: DilTanimi) {
     siniflar,
     kurallar: liste<{ kural: string; not: string }>(t.kurallar, 200).map((k) => ({ kural: temiz(k.kural, 120), not: temiz(k.not) })).filter((k) => k.kural),
     ornekler: liste<{ kaynak: string; beklenen: string }>(t.ornekler, 200).map((o) => ({ kaynak: temiz(o.kaynak, 60), beklenen: temiz(o.beklenen, 60) })).filter((o) => o.kaynak),
-    sozluk: liste<DilTanimi['sozluk'][number]>(t.sozluk, 2000).map((s) => ({ bicim: temiz(s.bicim, 40), anlam: temiz(s.anlam), tur: (['kok', 'onek', 'sonek'] as const).includes(s.tur) ? s.tur : 'kok' as const })).filter((s) => s.bicim),
+    sozluk: liste<DilTanimi['sozluk'][number]>(t.sozluk, 2000).map(sozcukTemizle).filter((s) => s.bicim),
   };
   if (JSON.stringify(yeni) === JSON.stringify(dilOku(b.e, kod))) return;
   b.yaz([{ tur: 'dil_yaz', veri: { kod, tanim: yeni } }], [kod]);

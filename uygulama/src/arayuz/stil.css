@@ -654,6 +654,16 @@ label.dugme:focus-within { outline: 2px solid var(--odak); outline-offset: 2px; 
 .surec-kurali, .surec-olayi { margin: 8px 0; display: flex; flex-direction: column; gap: 6px; }
 .adim-listesi { margin: 4px 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }
 .sonuc-dogdu { color: var(--metin); font-weight: 600; }
+.dil-sozlugu { list-style: none; padding: 0; margin: 4px 0 10px; display: grid; gap: 6px; }
+.dil-sozlugu > li { padding: 6px 10px; border: 1px solid var(--cizgi); border-radius: var(--yaricap); background: var(--yuzey); }
+.dil-sozcugu-ust { gap: 8px; align-items: baseline; }
+.dil-anlamlari { margin: 2px 0; padding-left: 1.4em; }
+.dil-ornegi { font-size: 0.9rem; margin-top: 2px; }
+.dil-sozlugu > li.duzenleniyor { padding: 0; border: none; background: none; }
+.dil-sozlugu > li.duzenleniyor .sozcuk-formu { margin: 0; }
+.sozcuk-formu { display: grid; gap: 6px; margin: 4px 0 10px; justify-items: start; }
+.sozcuk-formu > .satir, .sozcuk-formu > .dil-anlamlari { justify-self: stretch; }
+.sozcuk-formu .dil-anlamlari { display: grid; gap: 4px; }
 .uretilen-adlar { columns: 3 160px; padding-left: 1.2em; margin: 4px 0; } .dil-bolumu h3 { margin: 12px 0 4px; font-size: 0.95rem; }
 .uyari-yazisi { color: var(--uyari, #9a5b00); }
 .montaj-sahneleri { padding-left: 1.6em; margin: 4px 0; }
