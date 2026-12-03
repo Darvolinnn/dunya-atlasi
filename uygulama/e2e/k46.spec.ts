@@ -187,11 +187,28 @@ test('gerilim, sahne amacı, mantar pano ve bölüm nabzı', async ({ page: p })
   await p.getByRole('button', { name: 'Sahne amaçları' }).click();
   const satir = p.locator('.amac-satiri', { hasText: 'Başkâtip' });
   const tani = async (ne: string) => { if (process.env.CI) console.log(ne, await p.evaluate(() => { const a = document.activeElement; const g = document.querySelector('.amac-satiri input[aria-label^="Başkâtip"]') as HTMLInputElement | null; return JSON.stringify({ odak: a ? `${a.tagName}.${a.className}[${a.getAttribute('aria-label')}]` : null, deger: g?.value, diyalog: [...document.querySelectorAll('[role=dialog],[role=alertdialog],.uyari-seridi,.ipucu')].map((x) => (x as HTMLElement).innerText.slice(0, 80)) }); })); };
+  // CI izleme: kutunun değerini kim ve ne zaman yazıyor; hangi olaylar geliyor.
+  if (process.env.CI) await p.evaluate(() => {
+    const w = window as unknown as { __iz: string[] };
+    w.__iz = [];
+    const t0 = performance.now();
+    const yaz = (s: string) => w.__iz.push(`${(performance.now() - t0).toFixed(1)} ${s}`);
+    const d = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!;
+    Object.defineProperty(HTMLInputElement.prototype, 'value', {
+      configurable: true, get() { return d.get!.call(this); },
+      set(v: string) { if (this.classList?.contains('amac-girdisi') && String(this.getAttribute('aria-label')).startsWith('Başkâtip')) yaz(`DEĞER= ${JSON.stringify(v).slice(0, 40)} önce=${JSON.stringify(d.get!.call(this)).slice(0, 40)} bağlı=${this.isConnected}\n${(new Error().stack ?? '').split('\n').slice(2, 9).join('\n')}`); d.set!.call(this, v); },
+    });
+    for (const o of ['focus', 'blur', 'beforeinput', 'input', 'change', 'keydown', 'focusin', 'focusout']) document.addEventListener(o, (e) => { const h = e.target as HTMLElement; yaz(`olay ${o} ${h.tagName}[${h.getAttribute?.('aria-label') ?? ''}] değer=${JSON.stringify((h as HTMLInputElement).value ?? '').slice(0, 40)} ${(e as InputEvent).inputType ?? ''}`); }, true);
+    new MutationObserver((l) => { for (const m of l) for (const n of m.removedNodes) if ((n as Element).querySelector?.('.amac-girdisi') || (n as Element).classList?.contains('amac-girdisi')) yaz(`DÜĞÜM ÇIKTI ${(n as Element).tagName}.${(n as Element).className}`); }).observe(document.body, { childList: true, subtree: true });
+    const W = (window as unknown as { __isci?: Worker }).__isci;
+    void W;
+  });
   await tani('ÖNCE');
   await satir.getByRole('textbox').fill('Orhun\'u ve Divan\'ın sınırını tanıtır.');
   await tani('SONRA');
   await satir.getByRole('textbox').press('Enter');
   if (process.env.CI) console.log('AMAÇ', await p.locator('.sahne-amaclari').innerText());
+  if (process.env.CI) { await p.waitForTimeout(1500); console.log('İZ\n' + (await p.evaluate(() => (window as unknown as { __iz: string[] }).__iz)).join('\n')); }
   await expect(p.locator('.amac-satiri', { hasText: 'Başkâtip' }).getByRole('textbox')).toHaveValue('Orhun\'u ve Divan\'ın sınırını tanıtır.');
   await resim(p, '13-sahne-amaclari');
 
