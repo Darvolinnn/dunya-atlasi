@@ -1,7 +1,7 @@
 // Dünya tablosu (K46, §7): bir türün bütün kayıtları hesap tablosu gibi. Hücreye dokununca yerinde düzenlenir;
 // değişiklik her zamanki isteklerle işlem günlüğünden geçer. Hesaplanan sütun yalnız sayı alanlarıyla dört işlem yapar.
 // Seçilen kayıtlar yan yana karşılaştırılır; hesap tablosundan kopyalanan tablo önizlenip tek seferde kayda çevrilir.
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { Istemci } from '../veri/istemci';
 import type { DunyaTablosu, TabloAktarimi } from '../veri/api';
 import type { SablonAlani } from '../alan/sablon';
@@ -96,7 +96,8 @@ export function DunyaTablosuSayfasi({ istemci, evren }: { istemci: Istemci; evre
     try {
       if (c.tur === 'ad' || c.tur === 'ozet' || c.tur === 'karar') await istemci.iste('kayitDegistir', { evren, kod: s.kod, alan: c.tur, deger: String(v ?? '') });
       else await istemci.iste('kayitAlanYaz', { evren, kod: s.kod, alan: c.kod, deger: v });
-      setHata(null); setDuzenlenen(null);
+      // Yalnız bu hücre hâlâ açıksa kapanır; kayıt sürerken açılan başka bir hücre kapanmaz.
+      setHata(null); setDuzenlenen((d) => (d && d.kod === s.kod && d.sutun === c.kod ? null : d));
     } catch (e) { setHata(hataYaz(e)); }
   };
 
@@ -178,7 +179,9 @@ function HucreGirdisi({ s, c, yaz, vazgec }: { s: Satir; c: Sutun; yaz: (v: unkn
   const ilk = c.tur === 'ad' ? s.ad : c.tur === 'ozet' ? s.ozet : c.alan ? degerMetni(c.alan, s.degerler[c.kod]) : '';
   const [v, setV] = useState(ilk);
   const tus = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); vazgec(); } else if (e.key === 'Enter' && !(e.target instanceof HTMLTextAreaElement && e.shiftKey)) { e.preventDefault(); bitir(); } };
-  const bitir = () => { if (v.trim() === ilk.trim()) vazgec(); else yaz(v); };
+  // Enter ile bitince girdi kapanırken gelen blur ikinci kez kaydetmesin.
+  const bitti = useRef(false);
+  const bitir = () => { if (bitti.current) return; bitti.current = true; if (v.trim() === ilk.trim()) vazgec(); else yaz(v); };
   if (c.tur === 'karar') {
     return <select class="girdi" autoFocus aria-label={c.ad} value={s.karar} onChange={(e) => yaz((e.target as HTMLSelectElement).value)} onBlur={vazgec} onKeyDown={tus}>
       {KARARLAR.map((k) => <option value={k.kod}>{k.ad}</option>)}
