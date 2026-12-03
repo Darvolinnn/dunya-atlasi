@@ -1,6 +1,6 @@
 // Plan araçları (K46): bölüm nabzı, mantar pano, sahne amaçları ve gerilim çizgisi. Gerilim ve amaç yazarın
 // elle verdiğidir; program metinden puan ya da amaç çıkarmaz (K1). Bakış açısı sahnelerdeki "bakış" bağıdır.
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import type { Istemci } from '../veri/istemci';
 import type { EserPanosu, KisaKayit, OlayOrgusu } from '../veri/api';
 import { bolumEtiketi } from '../veri/api';
@@ -29,15 +29,19 @@ export function GerilimSecici({ deger, sec }: { deger: number | null; sec: (v: n
   );
 }
 
-/** Amaç girdisi: yazıp çıkınca (ya da Enter) kaydedilir. */
+/** Amaç girdisi: yazıp çıkınca (ya da Enter) kaydedilir. Yazılan metin kendi durumunda tutulur: kaydetmeden önce
+ *  gelen bir yenileme yazılanı silmez. */
 export function AmacGirdisi({ deger, kaydet, etiket, yer, cok = false }: { deger: string; kaydet: (v: string) => void; etiket: string; yer: string; cok?: boolean }) {
+  const [v, setV] = useState(deger);
+  useEffect(() => { setV(deger); }, [deger]);
+  const yaz = (e: Event) => setV((e.target as HTMLInputElement).value);
   if (cok) return (
-    <textarea class="girdi kucuk-girdi amac-girdisi" lang="tr" rows={2} maxLength={300} aria-label={etiket} placeholder={yer} value={deger}
+    <textarea class="girdi kucuk-girdi amac-girdisi" lang="tr" rows={2} maxLength={300} aria-label={etiket} placeholder={yer} value={v} onInput={yaz}
       onChange={(e) => kaydet((e.target as HTMLTextAreaElement).value)}
       onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); (e.target as HTMLTextAreaElement).blur(); } }} />
   );
   return (
-    <input class="girdi kucuk-girdi amac-girdisi" lang="tr" maxLength={300} aria-label={etiket} placeholder={yer} value={deger}
+    <input class="girdi kucuk-girdi amac-girdisi" lang="tr" maxLength={300} aria-label={etiket} placeholder={yer} value={v} onInput={yaz}
       onChange={(e) => kaydet((e.target as HTMLInputElement).value)}
       onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
   );

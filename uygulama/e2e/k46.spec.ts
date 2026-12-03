@@ -565,8 +565,9 @@ test('bağ zinciri: iki kayıt arasındaki yol; ağ resim olarak kaydedilir', as
     await resim(p, '31-ag-resmi');
   }
 
-  // Bağ yoksa söylenir.
-  await p.goto(`/#/e/${ev}/ag/${lale}`);
+  // Başka bir kayıt seçilir.
+  if (RESIM) await p.goto(`/#/e/${ev}/ag/${lale}`);
+  else await zincir.getByRole('button', { name: 'Kapat' }).click();
   await zincir.getByRole('button', { name: 'Bir kayıt seç' }).click();
   await p.getByLabel('Bağlanacak kayıt').fill('Kâtiplik');
   await p.getByRole('option', { name: /^Kâtiplik/ }).first().click();
