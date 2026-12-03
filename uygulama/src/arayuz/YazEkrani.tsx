@@ -34,6 +34,7 @@ import { DAKTILO_ACILDI, DAKTILO_SINIFI } from './daktilo';
 import { DIYALOG_SINIFI, PARAGRAF_ODAGI_SINIFI } from './okuma-suzgecleri';
 import { DiyalogSeridi } from './DiyalogSeridi';
 import { KesilenParcalar, SurumAdiFormu } from './Kesilenler';
+import { SahneKenarOlgulari } from './KenarOlgulari';
 
 const PLAN_SORULARI = (soruSetiBul('sahne_plani')?.sorular ?? []).slice(0, 3).map((q) => q.metin);
 
@@ -322,6 +323,7 @@ function YazmaAlani({ istemci, evren, kod }: { istemci: Istemci; evren: string; 
           <div key={sekme} id="baglam-sekme-icerik" role="tabpanel" aria-labelledby={`baglam-sekme-${sekme}`} class="baglam-sekme-icerik">
             {sekme === 'baglam' && <>
               <SahneOzeti istemci={istemci} evren={evren} kayit={kayit} baglam={sahneBaglami} bos={bos} />
+              {sahne && <SahneKenarOlgulari istemci={istemci} evren={evren} sahne={kod} surum={surum} />}
               {kip !== 'sade' && <SahneBaglamPaneli evren={evren} baglam={gosterilenBaglam} parca={parcaVar} bos={bos && !parcaVar} bilgisiz />}
             </>}
             {sekme === 'plan' && <SahnePlani istemci={istemci} evren={evren} kod={kod} acik bosMetin="Bu sahnenin şablonunda plan soruları yok." />}

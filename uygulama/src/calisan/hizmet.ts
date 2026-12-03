@@ -6,7 +6,8 @@ import { araKonum } from '../alan/sira';
 import type { IslemGirdisi } from '../alan/islem';
 import { A } from '../alan/automerge';
 import { baglantilar, bloklariOnar, duzMetin, duzMetindenSpans, spanAyari, spanlardanBelge } from '../alan/metin-sema';
-import { metniDenetle } from '../alan/metin-denetimi';
+import { bulguAnahtari, metniDenetle } from '../alan/metin-denetimi';
+import { olguDenetimi, olgulariDuzelt, type KenarOlgusu, type OlguluKayit } from '../alan/kenar-olgulari';
 import { metniOlc } from '../alan/metin-olcumu';
 import { kararlarDuzelt, type YazimKararlari } from '../alan/yazim-kararlari';
 import { benzerAdlar } from '../alan/ad-benzerligi';
@@ -127,7 +128,7 @@ import * as kaliciIz from './kalici-iz';
 import type { KaliciIzTuru } from '../veri/api';
 import * as olcekli from './olcekli';
 import type { OlcekliAraziGirdisi, OlcekliHizKurali, OlcekliOlcekTanimi } from '../veri/api';
-import type { CiktiDenetimMaddesi, BenzerAd, MetinDenetimiSonucu, MetinOlcumu, OlcumKarsilastirmasi, KitapSonuDurumu, MetinEslesmesi, OkumaParcasi, YapiSahnesi } from '../veri/api';
+import type { SahneOlgulari, CiktiDenetimMaddesi, BenzerAd, MetinDenetimiSonucu, MetinOlcumu, OlcumKarsilastirmasi, KitapSonuDurumu, MetinEslesmesi, OkumaParcasi, YapiSahnesi } from '../veri/api';
 import { sayiDegeriMi, sayiGirdisi, sayiMetni } from '../alan/nicelik';
 import { kullaniciIletisi } from './ileti';
 
@@ -2256,11 +2257,55 @@ export class Hizmet implements Omit<Istekler, 'jetonVer' | 'baglantiyiKes' | 'ye
     const sahneler = this.kapsamMetinleri(e, kapsam);
     const adlar = e.db.selectObjects(`SELECT kod, ad, okunus FROM kayitlar WHERE silindi IS NULL AND tur NOT IN (${ANLATI_DISI_ADLAR})`)
       .map((r) => ({ kod: r.kod as string, ad: r.ad as string, okunus: (r.okunus as string) ?? '' }));
-    const sonuc = metniDenetle(sahneler, adlar, p, this.yazimKararlariOku(e));
+    const sonuc = metniDenetle(sahneler, adlar, p, this.yazimKararlariOku(e), this.olguluKayitlar(e));
     const kararlar = new Map(e.db.selectObjects("SELECT anahtar, durum, gerekce FROM inceleme_kararlari WHERE anahtar LIKE 'metin:%'")
       .map((r) => [r.anahtar as string, { durum: r.durum as 'kabul' | 'ertelendi', not: (r.gerekce as string) ?? '' }]));
     for (const b of sonuc.bulgular) b.karar = (b.anahtar && kararlar.get(b.anahtar)) || null;
     return sonuc;
+  }
+  /** Kenar olgusu yazılmış kayıtlar, adları ve lakaplarıyla (K46). */
+  private olguluKayitlar(e: EvrenVt, kodlar?: ReadonlySet<string>): OlguluKayit[] {
+    return e.db.selectObjects("SELECT k.kod, k.ad, k.tur, k.lakaplar, e.v FROM evren e JOIN kayitlar k ON k.kod = substr(e.k, 16) WHERE e.k LIKE 'kenar_olgulari:%' AND k.silindi IS NULL ORDER BY k.ad")
+      .filter((r) => !kodlar || kodlar.has(r.kod as string))
+      .map((r) => {
+        let lakap: unknown = []; try { lakap = JSON.parse(r.lakaplar as string); } catch { /* yok */ }
+        let olgular: unknown = []; try { olgular = JSON.parse(r.v as string); } catch { /* yok */ }
+        return { kod: r.kod as string, ad: r.ad as string, tur: r.tur as string, adlar: (Array.isArray(lakap) ? lakap : []).filter((x): x is string => typeof x === 'string'), olgular: olgulariDuzelt(olgular) };
+      });
+  }
+  /** Kaydın kenar olguları (K46). */
+  kenarOlgulari({ evren, kod }: { evren: string; kod: string }): KenarOlgusu[] {
+    const e = this.evren(evren);
+    this.kayitVarMi(e, kod);
+    const v = e.db.selectValue('SELECT v FROM evren WHERE k=?', [`kenar_olgulari:${kod}`]) as string | undefined;
+    try { return olgulariDuzelt(v ? JSON.parse(v) : []); } catch { return []; }
+  }
+  kenarOlgulariYaz({ evren, kod, olgular }: { evren: string; kod: string; olgular: KenarOlgusu[] }) {
+    const e = this.evren(evren);
+    this.kayitVarMi(e, kod);
+    const yeni = olgulariDuzelt(olgular);
+    if (JSON.stringify(yeni) === JSON.stringify(this.kenarOlgulari({ evren, kod }))) return;
+    const ad = e.db.selectValue('SELECT ad FROM kayitlar WHERE kod=?', [kod]) as string;
+    this.yaz(evren, [{ tur: 'kenar_olgulari_yaz', veri: { kod, olgular: yeni, ad } }], [kod]);
+  }
+  /** Yazma ekranının kenarı (K46): sahnede anılan ya da sahneye bağlı kayıtların olguları ve sahnedeki çelişkiler. */
+  sahneOlgulari({ evren, sahne }: { evren: string; sahne: string }): SahneOlgulari {
+    const e = this.evren(evren);
+    this.kayitVarMi(e, sahne);
+    const d = metinBelgesi(e.db, sahne, 'govde');
+    const s = { kod: sahne, ad: (e.db.selectValue('SELECT ad FROM kayitlar WHERE kod=?', [sahne]) as string) ?? '', paragraflar: d ? duzMetin(A.spans(d, ['t']) as never).split('\n') : [] };
+    const hepsi = this.olguluKayitlar(e);
+    if (!hepsi.length) return { kayitlar: [], bulgular: [] };
+    const bagli = new Set([
+      ...e.db.selectObjects("SELECT hedef FROM baglantilar WHERE kaynak=? AND alan='govde'", [sahne]).map((r) => r.hedef as string),
+      ...e.db.selectObjects('SELECT a FROM iliskiler WHERE b=? AND silindi IS NULL', [sahne]).map((r) => r.a as string),
+    ]);
+    const metin = katla(s.paragraflar.join('\n'));
+    const anilan = hepsi.filter((k) => bagli.has(k.kod) || [k.ad, ...k.adlar].some((a) => a.trim().length >= 2 && metin.includes(katla(a))));
+    const kararlar = new Map(e.db.selectObjects("SELECT anahtar, durum, gerekce FROM inceleme_kararlari WHERE anahtar LIKE 'metin:olgu:%'")
+      .map((r) => [r.anahtar as string, { durum: r.durum as 'kabul' | 'ertelendi', not: (r.gerekce as string) ?? '' }]));
+    const bulgular = olguDenetimi([s], anilan).map((b) => { const anahtar = bulguAnahtari(b); return { ...b, anahtar, karar: kararlar.get(anahtar) ?? null }; });
+    return { kayitlar: anilan.map(({ kod, ad, tur, olgular }) => ({ kod, ad, tur, olgular })), bulgular };
   }
   private kapsamMetinleri(e: EvrenVt, kapsam: string) {
     return this.kapsamSahneleri(e, kapsam).map((s) => {

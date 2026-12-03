@@ -974,6 +974,10 @@ export interface MetinEslesmesi { sahne: KisaKayit; anahtar: string; once: strin
 export interface YapiSahnesi { kod: string; ad: string; tur: string; karar: string; tarih: EvrenTarihi | null; sira: number; calisma?: string | null; kelime?: number }
 export interface YapiBolumu { kod: string; ad: string; karar: string; sira: number; sahneler: YapiSahnesi[]; /** Önsöz ya da sonsöz (K46); olağan bölümde null. */ bolumTuru?: 'onsoz' | 'sonsoz' | null }
 /** Çıktıda seçilebilecek sahne (§10.11): çalışma durumu ve metni olup olmadığı. */
+export type { KenarOlgusu } from '../alan/kenar-olgulari';
+import type { KenarOlgusu as KenarOlgusu_ } from '../alan/kenar-olgulari';
+/** Yazma ekranının kenarındaki olgular ve sahnedeki çelişkiler (K46). */
+export interface SahneOlgulari { kayitlar: { kod: string; ad: string; tur?: string; olgular: KenarOlgusu_[] }[]; bulgular: import('../alan/metin-denetimi').MetinBulgusu[] }
 /** Çıktı öncesi denetimin bir maddesi (K46). bag: ilgili araç sayfası. */
 export interface CiktiDenetimMaddesi { tur: 'tamam' | 'uyari' | 'bilgi'; baslik: string; aciklama?: string; bag?: 'metin-denetimi' }
 export interface CiktiSahnesi { kod: string; ad: string; calisma: string | null; metinli: boolean }
@@ -1646,6 +1650,9 @@ export interface Istekler {
   docxYaz(a: { evren: string; eser: string; sahneBasliklari?: boolean; sahneler?: string[] }): Promise<{ dosyaAdi: string; veri: Uint8Array }>;
   ciktiAgaci(a: { evren: string; eser: string }): CiktiAgaci;
   ciktiDenetimi(a: { evren: string; eser: string; sahneler?: string[] }): CiktiDenetimMaddesi[];
+  kenarOlgulari(a: { evren: string; kod: string }): KenarOlgusu_[];
+  kenarOlgulariYaz(a: { evren: string; kod: string; olgular: KenarOlgusu_[] }): void;
+  sahneOlgulari(a: { evren: string; sahne: string }): SahneOlgulari;
   belgeSunumu(a: { evren: string; kod: string }): { sunum: BelgeSunumu; adlar: Record<string, string> };
   belgeSunumuYaz(a: { evren: string; kod: string; sunum: BelgeSunumu }): void;
   okurYayini(a: { evren: string; eser: string }): OkurYayini;

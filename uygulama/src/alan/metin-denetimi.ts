@@ -9,10 +9,11 @@ import { katla } from './turkce';
 import { ekKalibi, ekYaz, sesBilgisi } from './turkce-ek';
 import { cumleDenetimi, kalipDenetimi, metniOlc, type MetinOlcumu } from './metin-olcumu';
 import type { YazimKararlari } from './yazim-kararlari';
+import { olguDenetimi, type OlguluKayit } from './kenar-olgulari';
 
 export interface DenetimSahnesi { kod: string; ad: string; paragraflar: string[] }
 export interface DenetimAdi { kod: string; ad: string; okunus: string }
-export type DenetimTuru = 'ek' | 'dizgi' | 'tekrar' | 'uzun' | 'bas' | 'ritim' | 'kalip' | 'karar';
+export type DenetimTuru = 'ek' | 'dizgi' | 'tekrar' | 'uzun' | 'bas' | 'ritim' | 'kalip' | 'karar' | 'olgu';
 export interface MetinBulgusu {
   tur: DenetimTuru;
   sahne: { kod: string; ad: string };
@@ -210,9 +211,9 @@ export function bulguAnahtari(b: MetinBulgusu): string {
 }
 
 /** Bütün taramalar ve ölçümler (K45, K46); sahnelerin okuma sırası korunur. Çok bulgu varsa ilk `EN_COK` tanesi döner. */
-export function metniDenetle(sahneler: readonly DenetimSahnesi[], adlar: readonly DenetimAdi[], pencere = 100, k: YazimKararlari = { kararlar: [], serbest: [] }): MetinDenetimiSonucu {
+export function metniDenetle(sahneler: readonly DenetimSahnesi[], adlar: readonly DenetimAdi[], pencere = 100, k: YazimKararlari = { kararlar: [], serbest: [] }, olgulu: readonly OlguluKayit[] = []): MetinDenetimiSonucu {
   const sahneSirasi = new Map(sahneler.map((s, i) => [s.kod, i]));
-  const hepsi = [...ekDenetimi(sahneler, adlar), ...dizgiDenetimi(sahneler), ...tekrarDenetimi(sahneler, adlar, pencere, 3, k.serbest), ...cumleDenetimi(sahneler), ...kalipDenetimi(sahneler, 3, 40, k.serbest), ...kararDenetimi(sahneler, k)]
+  const hepsi = [...ekDenetimi(sahneler, adlar), ...dizgiDenetimi(sahneler), ...tekrarDenetimi(sahneler, adlar, pencere, 3, k.serbest), ...cumleDenetimi(sahneler), ...kalipDenetimi(sahneler, 3, 40, k.serbest), ...kararDenetimi(sahneler, k), ...olguDenetimi(sahneler, olgulu)]
     .sort((a, b) => (sahneSirasi.get(a.sahne.kod)! - sahneSirasi.get(b.sahne.kod)!) || a.paragraf - b.paragraf);
   const kelime = sahneler.reduce((t, s) => t + s.paragraflar.reduce((u, m) => u + (m.match(KELIME) ?? []).length, 0), 0);
   for (const b of hepsi) b.anahtar = bulguAnahtari(b);

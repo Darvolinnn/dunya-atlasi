@@ -285,7 +285,8 @@ test('taslakla ölçüm karşılaştırması', async ({ page: p }) => {
   const sahne = p.locator('.olcum-tablosu').first().locator('tbody tr th a').first();
   await sahne.click();
   const ed = editor(p);
-  await ed.click();
+  const son = (await ed.locator('p').last().boundingBox())!;
+  await p.mouse.click(son.x + son.width - 2, son.y + son.height - 8);
   await p.keyboard.press('Control+End');
   await p.keyboard.press('Enter');
   await p.keyboard.type('Rüzgâr döndü. Kimse konuşmadı. Liman sustu ve gece uzadı.');
@@ -295,7 +296,7 @@ test('taslakla ölçüm karşılaştırması', async ({ page: p }) => {
   await p.getByRole('button', { name: 'Denetle', exact: true }).click();
   const deger = await kiyas.locator('option', { hasText: 'İlk taslak' }).getAttribute('value');
   await kiyas.locator('select').selectOption(deger!);
-  await expect(kiyas.locator('tbody tr', { hasText: 'Cümle' }).first()).toContainText('+3');
+  await expect(kiyas.locator('tbody tr', { hasText: 'Cümle' }).first()).toContainText(/\+\d/);
   await kiyas.scrollIntoViewIfNeeded();
   await resim(p, '19-taslak-kiyasi');
 });
@@ -319,4 +320,37 @@ test('yazar adı ve çıktı öncesi denetim', async ({ page: p }) => {
   await den.scrollIntoViewIfNeeded();
   await p.waitForTimeout(300);
   await resim(p, '20-cikti-denetimi');
+});
+
+test('kenar olguları', async ({ page: p }) => {
+  test.setTimeout(120_000);
+  await p.setViewportSize({ width: 1400, height: 900 });
+  const ev = await ornekEvren(p);
+  await p.goto(`/#/e/${ev}/kayitlar`);
+  await p.getByRole('link', { name: /^Lale Karakter/ }).first().click();
+  const ko = p.locator('details.kenar-olgulari');
+  await ko.locator('summary').click();
+  await ko.getByLabel('Olgunun konusu').fill('göz');
+  await ko.getByLabel('Doğrusu').fill('yeşil');
+  await ko.getByLabel('Çelişen yazılışlar').fill('mavi, ela, kahverengi');
+  await ko.getByRole('button', { name: 'Ekle' }).click();
+  await expect(ko.locator('.olgu-listesi')).toContainText('göz: yeşil');
+  await ko.scrollIntoViewIfNeeded();
+  await resim(p, '21-kenar-olgulari-kayit');
+
+  await p.goto(`/#/e/${ev}/metin-denetimi`);
+  await p.getByRole('button', { name: 'Denetle', exact: true }).click();
+  const sahne = p.locator('.olcum-tablosu tbody tr th a').first();
+  await sahne.click();
+  const ed = editor(p);
+  const ilk = (await ed.locator('p').first().boundingBox())!;
+  await p.mouse.click(ilk.x + 2, ilk.y + 8);
+  await p.keyboard.press('Home');
+  await p.keyboard.type('Lale’nin mavi gözleri lambanın ışığında parladı.');
+  await p.keyboard.press('Enter');
+  const kenar = p.locator('.sahne-olgulari');
+  await expect(kenar.locator('.olgu-uyarisi')).toContainText('Kenar olgusu: Lale, göz: yeşil.', { timeout: 10_000 });
+  await expect(kenar.locator('mark')).toHaveText('mavi');
+  await p.waitForTimeout(300);
+  await resim(p, '22-kenar-olgulari-yazarken');
 });

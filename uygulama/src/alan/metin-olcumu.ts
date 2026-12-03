@@ -41,9 +41,9 @@ const GOREV = new Set(('ve veya ile ama ancak fakat de da ki mi mu mı mü bir b
 const DOLGU = ['çok', 'biraz', 'gerçekten', 'aslında', 'sadece', 'sanki', 'adeta', 'oldukça', 'tamamen', 'kesinlikle', 'birden', 'aniden',
   'yavaşça', 'hafifçe', 'neredeyse', 'resmen', 'öylesine', 'son derece'];
 
-type Cumle = { p: number; bas: number; son: number; kelimeler: string[]; diyalog: boolean };
+export type Cumle = { p: number; bas: number; son: number; kelimeler: string[]; diyalog: boolean };
 
-function cumleler(s: DenetimSahnesi): Cumle[] {
+export function cumleler(s: DenetimSahnesi): Cumle[] {
   const l: Cumle[] = [];
   s.paragraflar.forEach((m, p) => {
     const diyalogParagrafi = DIYALOG_BASI.test(m);

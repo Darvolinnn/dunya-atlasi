@@ -2060,3 +2060,14 @@ html.yalniz-diyalog .yaz-kagidi .ProseMirror > .diyalog-paragrafi { opacity: 1; 
 .denetim-uyari .denetim-imi { color: var(--vurgu, #b07a1a); }
 .denetim-bilgi .denetim-imi { color: var(--soluk, #888); }
 input.alt-metin { width: 100%; margin-top: 0.35rem; font-size: 0.85rem; }
+.kenar-olgulari .olgu-listesi { list-style: none; padding: 0; margin: 0.4rem 0; display: grid; gap: 0.3rem; }
+.kenar-olgulari .olgu-listesi li { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: baseline; }
+.olgu-formu { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; margin-top: 0.4rem; }
+.olgu-formu .girdi { flex: 1 1 9rem; min-width: 0; }
+.olgu-formu .genis-girdi { flex: 2 1 16rem; }
+.sahne-olgulari { margin: 0.8rem 0; display: grid; gap: 0.4rem; }
+.sahne-olgulari h4 { margin: 0; }
+.olgu-uyarisi { border-left: 3px solid var(--vurgu); padding: 0.3rem 0.6rem; background: var(--vurgu-zemin); border-radius: 6px; }
+.olgu-uyarisi p { margin: 0.15rem 0; }
+.olgu-ozeti { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.2rem; }
+.olgu-uyarisi mark { background: color-mix(in srgb, var(--vurgu) 35%, transparent); color: inherit; border-radius: 3px; padding: 0 2px; }

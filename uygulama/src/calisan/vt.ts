@@ -77,7 +77,7 @@ const IZINLI: ReadonlySet<IstekAdi> = new Set<IstekAdi>(['baslat', 'evrenler', '
   'catismalar', 'catismaSayisi', 'alanCatismasiCoz', 'silmeCatismasiCoz', 'metinCatismasiCoz',
   'esitle', 'esitlemeDurumu', 'uzakEvrenler', 'evreniIndir', 'uzakEvreniSil', 'evrenEsitlemeAyari', 'kurulumAdiDegistir', 'kurulumKullanimDisi',
   'kaldigiYer', 'kaldigiYerYaz', 'taslakOku', 'taslakYaz', 'taslakSil', 'donemselYedekDurumu', 'driveYedekleri', 'drivedaYedekAl', 'drivedanGeriYukle', 'yedekAyarlari',
-  'eserYapisi', 'anlatiYeri', 'yerlesmemisler', 'eserler', 'anlatiYerlestir', 'anlatiOlustur', 'bolumBol', 'bolumBolGeriAl', 'bolumTuruYap', 'planAlaniYaz', 'eserPanosu', 'planBelgesiOlustur', 'yazimKararlari', 'yazimKararlariYaz', 'metinBulguKarari', 'metinOlcumuKarsilastir', 'ciktiDenetimi',
+  'eserYapisi', 'anlatiYeri', 'yerlesmemisler', 'eserler', 'anlatiYerlestir', 'anlatiOlustur', 'bolumBol', 'bolumBolGeriAl', 'bolumTuruYap', 'planAlaniYaz', 'eserPanosu', 'planBelgesiOlustur', 'yazimKararlari', 'yazimKararlariYaz', 'metinBulguKarari', 'metinOlcumuKarsilastir', 'ciktiDenetimi', 'kenarOlgulari', 'kenarOlgulariYaz', 'sahneOlgulari',
   'durumlar', 'durumEkle', 'durumDegistir', 'durumSil', 'ozellikAdlari', 'sahneAlaniAyarla', 'sahneBaglami',
   'sablon', 'sablonYaz', 'kayitSablonu', 'kayitAlanYaz', 'soruCevapla', 'soruKayitla', 'soruBagla', 'kayitSoruSeti', 'evrenSorulari', 'meseleler', 'notPanosu', 'sonCalisma', 'yazarKaydiEkle',
   'takvim', 'takvimEtkisi', 'takvimYaz', 'zamanCizelgesi', 'olayKarti', 'terimSozlugu', 'sozlukIpuclari', 'takvimOlayiEkle', 'yasamSeritleri', 'zamanSeti', 'paralelTakvimYaz', 'akisYaz', 'akisEtkisi', 'yasananSure',

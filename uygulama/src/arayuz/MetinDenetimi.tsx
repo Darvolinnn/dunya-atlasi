@@ -9,6 +9,7 @@ import { DAGILIM_ETIKETLERI, UZUN_CUMLE } from '../alan/metin-olcumu';
 const GRUPLAR: [MetinBulgusu['tur'], string, string][] = [
   ['ek', 'Özel adların ekleri', 'Kayıtlı adlara kesmeyle gelen ekler, adın okunuşuna göre. Okunuş girilmemiş ve yazımdan kestirilemiyorsa yalnız aynı ekin farklı yazılışları gösterilir.'],
   ['karar', 'Yazım kararları', 'Yazım kararları listenizde kaçınılan diye yazdığınız yazılışlar.'],
+  ['olgu', 'Kenar olguları', 'Kaydın adı, olgunun konusu ve sizin yazdığınız çelişen yazılış aynı cümlede. Olgular kaydın sayfasında yazılır.'],
   ['dizgi', 'Dizgi', 'Çift boşluk, noktalamadan önce boşluk, kapanmamış tırnak, ara sözde kısa çizgi; metin boyunca karışık kullanılan konuşma çizgisi, tırnak ve üç nokta.'],
   ['tekrar', 'Yakın tekrar', 'Aynı harflerle başlayan sözcükler (ansızın, bakışı, bakışları) kısa bir aralıkta üç ya da daha çok kez. Kayıt adları, sık sözcükler ve “tekrarı sorun değil” dedikleriniz sayılmaz.'],
   ['kalip', 'Kalıp tekrarlar', 'Üç–beş kelimelik aynı söz öbeği seçilen bölümde üç ya da daha çok kez.'],
@@ -110,7 +111,7 @@ export function MetinDenetimiSekmesi({ istemci, evren, surum }: { istemci: Istem
           {GRUPLAR.map(([tur, ad, aciklama]) => {
             const hepsi = v.bulgular.filter((b) => b.tur === tur);
             const l = hepsi.filter((b) => uyar(b, suzgec));
-            if (tur === 'karar' && !hepsi.length) return null;
+            if ((tur === 'karar' || tur === 'olgu') && !hepsi.length) return null;
             return (
               <details key={`${sonuc.kapsam}-${tur}`} class="katlanir denetim-grubu">
                 <summary><strong>{ad}</strong> <span class="soluk kucuk">· {l.length ? sayiYaz(l.length) : 'yok'}{l.length !== hepsi.length && ` (bütünü ${sayiYaz(hepsi.length)})`}</span></summary>
