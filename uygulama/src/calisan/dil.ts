@@ -7,6 +7,7 @@ import { kodGecerliMi } from '../alan/kod';
 import { sesDegistir, kuralCoz } from '../alan/ses';
 import { katla } from '../alan/turkce';
 import { sozcukTemizle } from '../alan/dil-sozcugu';
+import { EN_COK_ISARET, KALINLIK, alfabeSirala, cizgileriTemizle, harfAnahtari, harfGecerli, kalinlikDuzelt, type Alfabe, type AlfabeIsareti } from '../alan/alfabe';
 import type { AdBicimi, DilBilgisi, DilTanimi, DilYeterliligi, KisaKayit, KisiDili, TuretilenBicim, UretilenAd, YeterlilikDuzeyi } from '../veri/api';
 import type { EvrenVt } from './evren-vt';
 import { yonlendir } from './izdusum';
@@ -81,7 +82,36 @@ export function dilBilgisi(e: EvrenVt, kod: string): DilBilgisi {
   });
   const bilenler = e.db.selectObjects(`SELECT i.kod, i.a FROM iliskiler i JOIN kayitlar x ON x.kod=i.a WHERE i.b=? AND i.tur='dil_bilir' AND ${ETKIN} AND x.silindi IS NULL ORDER BY x.ad`, [kod])
     .map((r) => ({ kisi: kisa(e, r.a as string), iliski: r.kod as string, yeterlilik: yeterlilikOku(e, r.kod as string) }));
-  return { tanim: t, kaynaklar: kaynaklar(e, kod).map((k) => kisa(e, k)), turevler: turevler(e, kod).map((k) => kisa(e, k)), kuralHatalari, ornekler, bilenler };
+  return { tanim: t, alfabe: alfabeOku(e, kod), kaynaklar: kaynaklar(e, kod).map((k) => kisa(e, k)), turevler: turevler(e, kod).map((k) => kisa(e, k)), kuralHatalari, ornekler, bilenler };
+}
+
+// ---------- Elle çizilen alfabe (K46) ----------
+const ALFABE = (dil: string) => `alfabe:${dil}`;
+const ISARET = (dil: string) => `alfabe_isaret:${dil}:`;
+export function alfabeOku(e: EvrenVt, dil: string): Alfabe {
+  const ham = e.db.selectValue('SELECT v FROM evren WHERE k=?', [ALFABE(dil)]) as string | undefined;
+  const on = ISARET(dil);
+  const isaretler = (e.db.selectObjects('SELECT k, v FROM evren WHERE substr(k, 1, ?)=?', [on.length, on]) as { k: string; v: string }[])
+    .map((r): AlfabeIsareti => ({ harf: r.k.slice(on.length), cizgiler: JSON.parse(r.v) }));
+  return { kalinlik: ham ? kalinlikDuzelt(JSON.parse(ham).kalinlik) : KALINLIK.varsayilan, isaretler: alfabeSirala(isaretler) };
+}
+/** Bir harfin işaretini yazar (boş çizim işareti siler) ya da alfabenin çizgi kalınlığını değiştirir. */
+export function alfabeYaz(b: DilBaglami, dil: string, g: { harf?: string; cizgiler?: unknown; kalinlik?: number }) {
+  dilMi(b.e, dil);
+  const simdi = alfabeOku(b.e, dil);
+  if (g.kalinlik !== undefined) {
+    const k = kalinlikDuzelt(g.kalinlik);
+    if (k !== simdi.kalinlik) b.yaz([{ tur: 'alfabe_yaz', veri: { dil, kalinlik: k } }], [dil]);
+    return;
+  }
+  if (!harfGecerli(g.harf)) throw new Error('İşaret tek bir harf ya da işarete verilir.');
+  const harf = harfAnahtari(g.harf);
+  if (!harfGecerli(harf)) throw new Error('İşaret tek bir harf ya da işarete verilir.');
+  const cizgiler = cizgileriTemizle(g.cizgiler ?? []);
+  const eski = simdi.isaretler.find((x) => x.harf === harf);
+  if (cizgiler.length && !eski && simdi.isaretler.length >= EN_COK_ISARET) throw new Error(`Bir alfabede en çok ${EN_COK_ISARET} işaret olabilir.`);
+  if (JSON.stringify(eski?.cizgiler ?? []) === JSON.stringify(cizgiler)) return;
+  b.yaz([{ tur: 'alfabe_yaz', veri: { dil, harf, cizgiler: cizgiler.length ? cizgiler : null } }], [dil]);
 }
 
 export function sesDene(e: EvrenVt, dil: string, bicim: string) {

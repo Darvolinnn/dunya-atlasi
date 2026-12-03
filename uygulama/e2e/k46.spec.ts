@@ -572,3 +572,82 @@ test('bağ zinciri: iki kayıt arasındaki yol; ağ resim olarak kaydedilir', as
   await p.getByRole('option', { name: /^Kâtiplik/ }).first().click();
   await expect(zincir).toContainText(/adımda bağlılar|bağ bulunamadı/);
 });
+
+test('elle çizilen alfabe: harf çizilir, sözcük alfabeyle görünür, yazı tipi indirilir', async ({ page: p }) => {
+  test.setTimeout(150_000);
+  await p.setViewportSize({ width: 1400, height: 900 });
+  const ev = await ornekEvren(p);
+  await p.goto(`/#/e/${ev}/kayitlar`);
+  await p.getByLabel('Yeni kaydın adı').fill('Eski Kıyı Dili');
+  await p.getByLabel('Yeni kaydın türü').selectOption({ label: 'Dil' });
+  await p.getByRole('button', { name: 'Oluştur' }).click();
+  await p.locator('summary', { hasText: 'Diğer bölümler' }).click();
+  await p.getByRole('button', { name: 'Sözcük ekle' }).click();
+  const f = p.getByRole('form', { name: 'Yeni sözcük' });
+  await f.getByLabel('Sözcük').fill('Venda');
+  await f.getByRole('textbox', { name: '1. anlam' }).fill('liman');
+  await f.getByRole('button', { name: 'Sözlüğe ekle' }).click();
+  await f.getByRole('button', { name: 'Kapat' }).click();
+
+  const alfabe = p.getByRole('region', { name: 'Alfabe' });
+  // Çizimler 0–1000'lik karede; taban 800.
+  const ciz = async (harf: string, cizgiler: [number, number][][]) => {
+    await alfabe.getByRole('group', { name: 'Harfler' }).getByRole('button', { name: new RegExp(`^${harf}, `) }).click();
+    const kare = alfabe.getByRole('img', { name: `“${harf}” işaretinin çizim alanı` });
+    await kare.scrollIntoViewIfNeeded();
+    const k = (await kare.boundingBox())!;
+    for (const c of cizgiler) {
+      await p.mouse.move(k.x + (c[0][0] / 1000) * k.width, k.y + (c[0][1] / 1000) * k.height);
+      await p.mouse.down();
+      for (const [x, y] of c.slice(1)) await p.mouse.move(k.x + (x / 1000) * k.width, k.y + (y / 1000) * k.height, { steps: 6 });
+      await p.mouse.up();
+    }
+    await expect(alfabe).toContainText(`${cizgiler.length} çizgi.`);
+    await alfabe.getByRole('button', { name: 'Kaydet' }).click();
+    await expect(alfabe.getByRole('button', { name: `${harf}, çizildi` })).toBeVisible();
+  };
+  await ciz('v', [[[250, 350], [500, 800], [750, 350]]]);
+  await ciz('e', [[[300, 600], [700, 600], [650, 400], [450, 380], [320, 560], [400, 780], [700, 760]]]);
+  await ciz('n', [[[300, 800], [300, 380]], [[300, 480], [500, 380], [680, 480], [680, 800]]]);
+  await ciz('d', [[[650, 100], [650, 800]], [[650, 450], [400, 400], [300, 600], [420, 790], [650, 700]]]);
+  await ciz('a', [[[680, 400], [680, 800]], [[680, 450], [420, 400], [320, 600], [440, 790], [680, 700]], [[300, 900], [700, 900]]]);
+  // Sonradan eklenen işaret ve geri alma.
+  await alfabe.getByLabel('Eklenecek işaret').fill('?');
+  await alfabe.getByRole('button', { name: 'Başka işaret' }).click();
+  await expect(alfabe.getByRole('region', { name: '“?” işaretini çiz' })).toBeVisible();
+  await alfabe.getByRole('button', { name: 'Vazgeç' }).click();
+
+  await expect(p.getByRole('img', { name: 'venda, dilin alfabesiyle' })).toBeVisible();
+  await alfabe.getByRole('textbox', { name: 'Deneme yazısı' }).fill('Venda dev');
+  await expect(alfabe).toContainText('5 işaret çizildi');
+  await alfabe.getByRole('heading', { name: 'Alfabe' }).scrollIntoViewIfNeeded();
+  await resim(p, '32-alfabe');
+  await alfabe.getByRole('group', { name: 'Harfler' }).getByRole('button', { name: /^a, / }).click();
+  await p.waitForTimeout(200);
+  await resim(p, '33-alfabe-cizim');
+  await alfabe.getByRole('button', { name: 'Vazgeç' }).click();
+
+  const [indirilen] = await Promise.all([p.waitForEvent('download'), alfabe.getByRole('button', { name: 'Yazı tipini indir (.ttf)' }).click()]);
+  expect(indirilen.suggestedFilename()).toBe('eski-kiyi-dili.ttf');
+  const fs = await import('node:fs');
+  const veri = fs.readFileSync(await indirilen.path());
+  expect([...veri.subarray(0, 4)]).toEqual([0, 1, 0, 0]);
+  // Tarayıcının yazı tipi denetçisi dosyayı kabul eder ve harfleri çizer.
+  const sonuc = await p.evaluate(async (b64) => {
+    const b = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+    const yt = new FontFace('Deneme Alfabe', b);
+    await yt.load(); document.fonts.add(yt);
+    const c = document.createElement('canvas'); c.width = 400; c.height = 120;
+    const g = c.getContext('2d')!; g.font = '80px "Deneme Alfabe"'; g.fillText('Venda', 10, 90);
+    const d = g.getImageData(0, 0, 400, 120).data; let dolu = 0;
+    for (let i = 3; i < d.length; i += 4) if (d[i] > 0) dolu++;
+    return { durum: yt.status, en: g.measureText('venda').width, dolu };
+  }, veri.toString('base64'));
+  expect(sonuc.durum).toBe('loaded');
+  expect(sonuc.dolu).toBeGreaterThan(500);
+  if (RESIM) {
+    await p.setContent(`<style>@font-face{font-family:A;src:url(data:font/ttf;base64,${veri.toString('base64')})}</style><body style="margin:40px;font:96px A;background:#fff">Venda dev ve ede<br><span style="font:24px sans-serif">(indirilen yazı tipiyle yazılmış düz metin)</span></body>`);
+    await p.waitForTimeout(300);
+    await resim(p, '34-yazi-tipi');
+  }
+});

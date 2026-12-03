@@ -2,6 +2,8 @@
 // Uygulayıcılar belirlenimcidir: aynı günlük her cihazda aynı tabloları üretir.
 import { kararlarDuzelt } from '../alan/yazim-kararlari';
 import { hesaplarDuzelt } from '../alan/dunya-tablosu';
+import { cizgileriTemizle, harfGecerli, kalinlikDuzelt } from '../alan/alfabe';
+import { kodGecerliMi } from '../alan/kod';
 import { olgulariDuzelt } from '../alan/kenar-olgulari';
 import { dizinKokleri } from '../alan/arama-dizini';
 import type { Database } from '@sqlite.org/sqlite-wasm';
@@ -1249,6 +1251,17 @@ export const UYGULAYICILAR: Record<string, Uygulayici> = {
     else db.exec({ sql: 'DELETE FROM evren WHERE k=?', bind: [`kenar_olgulari:${kod}`] });
   },
   // Dünya tablosunun hesaplanan sütunları (K46), tür başına; sonra gelen geçerlidir.
+  alfabe_yaz(db, i) {
+    const { dil, harf, cizgiler, kalinlik } = i.veri as { dil: unknown; harf?: unknown; cizgiler?: unknown; kalinlik?: unknown };
+    if (typeof dil !== 'string' || !kodGecerliMi(dil)) return;
+    if (kalinlik !== undefined) { evrenAlani(db, `alfabe:${dil}`, JSON.stringify({ kalinlik: kalinlikDuzelt(kalinlik) })); return; }
+    if (!harfGecerli(harf)) return;
+    const k = `alfabe_isaret:${dil}:${harf}`;
+    let l: ReturnType<typeof cizgileriTemizle> = [];
+    try { l = cizgiler ? cizgileriTemizle(cizgiler) : []; } catch { return; }
+    if (l.length) evrenAlani(db, k, JSON.stringify(l));
+    else db.exec({ sql: 'DELETE FROM evren WHERE k=?', bind: [k] });
+  },
   tablo_hesaplari_yaz(db, i) {
     const tur = String(i.veri.tur ?? '');
     if (!/^[a-z_]{1,40}$/.test(tur)) return;

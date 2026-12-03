@@ -1,6 +1,7 @@
 // Arayüz ile veritabanı çalışanı arasındaki istekler. Arayüz veritabanına yalnızca bunlarla erişir.
 import type { Islem } from '../alan/islem';
 import type { BagGorunumu } from '../alan/bag-gorunumu';
+import type { Alfabe } from '../alan/alfabe';
 import type { Akis, EvrenTarihi, Fark, Karsilastirma, ParalelTakvim, Takvim, ZamanSeti } from '../alan/tarih';
 import type { DurumKipi, Gecerlilik } from '../alan/durum';
 import type { Sablon, Soru, SoruDurumu } from '../alan/sablon';
@@ -193,7 +194,7 @@ export type YeterlilikDuzeyi = 'yok' | 'az' | 'orta' | 'iyi' | 'ana';
 export interface DilYeterliligi { konusma: YeterlilikDuzeyi | null; anlama: YeterlilikDuzeyi | null; okuma: YeterlilikDuzeyi | null; yazma: YeterlilikDuzeyi | null; not: string }
 export interface KisiDili { dil: KisaKayit; iliski: string; yeterlilik: DilYeterliligi | null }
 export interface DilBilgisi {
-  tanim: DilTanimi; kaynaklar: KisaKayit[]; turevler: KisaKayit[]; kuralHatalari: { sira: number; hata: string }[];
+  tanim: DilTanimi; alfabe: Alfabe; kaynaklar: KisaKayit[]; turevler: KisaKayit[]; kuralHatalari: { sira: number; hata: string }[];
   ornekler: { kaynak: string; beklenen: string; sonuc: string; tutuyor: boolean | null; iz: SesIzi[] }[];
   bilenler: { kisi: KisaKayit; iliski: string; yeterlilik: DilYeterliligi | null }[];
 }
@@ -1744,6 +1745,7 @@ export interface Istekler {
   motifYorumlariYaz(a: { evren: string; kod: string; yorumlar: { yorumlayan: string | null; donem: string | null; anlam: string }[] }): void;
   dil(a: { evren: string; kod: string }): DilBilgisi;
   dilYaz(a: { evren: string; kod: string; tanim: DilTanimi }): void;
+  alfabeYaz(a: { evren: string; dil: string; harf?: string; cizgiler?: [number, number][][]; kalinlik?: number }): void;
   sesDene(a: { evren: string; dil: string; bicim: string }): { sonuc: string; iz: SesIzi[]; hatalar: { sira: number; hata: string }[] };
   adTuret(a: { evren: string; dil: string; bicim: string; kayit?: string | null }): TuretilenBicim[];
   adUret(a: { evren: string; dil: string; kip: 'hece' | 'bicim'; enAz: number; enCok: number; adet: number }): UretilenAd[];

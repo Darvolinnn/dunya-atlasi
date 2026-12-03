@@ -6,6 +6,7 @@ import type { AdBicimi, DilBilgisi, DilSozcugu, DilTanimi, DilYeterliligi, KisaK
 import { geriAlinabilir } from './onay';
 import { KayitSec } from './KayitBolumleri';
 import { anlamlari, SOZCUK_SINIFLARI } from '../alan/dil-sozcugu';
+import { AlfabeBolumu, AlfabeYazisi, alfabeVar } from './Alfabe';
 
 const hataYaz = (e: unknown) => (e as Error).message;
 const bag = (evren: string, k: KisaKayit) => <a href={`#/e/${evren}/k/${k.kod}`}>{k.ad}</a>;
@@ -106,6 +107,7 @@ export function DilBolumu({ istemci, evren, kod, ad = 'Bu dil', surum }: { istem
           <li key={i}>
             <div class="satir dil-sozcugu-ust">
               <strong>{s.bicim}</strong>
+              {alfabeVar(b.alfabe) && <AlfabeYazisi metin={s.bicim} alfabe={b.alfabe} etiket={`${s.bicim}, dilin alfabesiyle`} />}
               <span class="soluk kucuk">{[SOZ_TURLERI.find((x) => x.kod === s.tur)!.ad, SOZCUK_SINIFLARI.find((x) => x.kod === s.sinif)?.ad].filter(Boolean).join(', ')}</span>
               <span class="bosluk" />
               <button class="dugme sade kucuk" aria-label={`${s.bicim}: düzenle`} onClick={() => setDuzenlenen(i)}>Düzenle</button>
@@ -118,6 +120,8 @@ export function DilBolumu({ istemci, evren, kod, ad = 'Bu dil', surum }: { istem
       {duzenlenen === -1
         ? <SozcukFormu deger={{ bicim: '', anlam: '', tur: 'kok' }} yeni kaydet={(x) => yaz({ sozluk: [...t.sozluk, x] })} vazgec={() => setDuzenlenen(null)} />
         : <button class="dugme kucuk" onClick={() => setDuzenlenen(-1)}>Sözcük ekle</button>}
+
+      <AlfabeBolumu istemci={istemci} evren={evren} dil={kod} dilAdi={ad} alfabe={b.alfabe} ornek={t.sozluk[0]?.bicim ?? ad} />
 
       <AdUretici istemci={istemci} evren={evren} dil={kod} sozluk={t.sozluk}
         sozlugeAl={(x) => { const n = t.sozluk.length; return yaz({ sozluk: [...t.sozluk, x] }).then((ok) => { if (ok) setDuzenlenen(n); return ok; }); }} />

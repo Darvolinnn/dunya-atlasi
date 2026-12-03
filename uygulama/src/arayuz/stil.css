@@ -2143,3 +2143,26 @@ input.alt-metin { width: 100%; margin-top: 0.35rem; font-size: 0.85rem; }
 .ag.zincir-var .ag-dugum:not(.zincirde) { opacity: 0.3; }
 .ag .ag-kenar.zincirde path { stroke: var(--vurgu); stroke-width: 3.6; }
 .resim-kaydet { gap: 6px; justify-content: flex-end; margin-bottom: 6px; }
+
+/* Elle çizilen alfabe (K46) */
+.alfabe-bolumu { margin-top: 12px; }
+.alfabe-harfleri { display: flex; flex-wrap: wrap; gap: 6px; align-items: stretch; }
+.alfabe-harfi { display: flex; flex-direction: column; align-items: center; gap: 2px; width: 52px; padding: 4px; font: inherit; color: var(--metin); background: var(--yuzey); border: 1px solid var(--cizgi); border-radius: var(--yaricap); cursor: pointer; }
+.alfabe-harfi svg { width: 36px; height: 36px; }
+.alfabe-harfi .alfabe-bos { width: 36px; height: 36px; border: 1px dashed var(--cizgi); border-radius: 6px; }
+.alfabe-harfi.cizili { background: var(--yuzey-2); }
+.alfabe-harfi.secili { border-color: var(--vurgu); box-shadow: 0 0 0 1px var(--vurgu); }
+.alfabe-harf-adi { font-size: 0.8rem; color: var(--metin-2); }
+.alfabe-yeni { display: flex; flex-direction: column; gap: 4px; justify-content: center; }
+.alfabe-yeni .girdi { width: 92px; }
+.alfabe-cizim { display: flex; flex-wrap: wrap; gap: 16px; margin: 10px 0; align-items: flex-start; }
+.alfabe-karesi { width: min(320px, 80vw); height: min(320px, 80vw); background: var(--yuzey); border: 1px solid var(--cizgi); border-radius: var(--yaricap); touch-action: none; cursor: crosshair; color: var(--metin); }
+.alfabe-kilavuz { stroke: var(--vurgu); stroke-width: 4; opacity: 0.5; }
+.alfabe-kilavuz.ince { stroke-width: 2; stroke-dasharray: 12 12; opacity: 0.35; }
+.alfabe-silik-harf { fill: var(--metin); opacity: 0.06; font-family: var(--yazi-govde, serif); pointer-events: none; }
+.alfabe-cizim-yan { display: flex; flex-direction: column; gap: 8px; max-width: 280px; }
+.alfabe-ayar { flex-wrap: wrap; gap: 8px; margin: 10px 0 6px; }
+.alfabe-deneme { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.alfabe-deneme .girdi { max-width: 320px; }
+.alfabe-yazisi { color: var(--metin); vertical-align: middle; max-width: 100%; }
+.alfabe-eksik { fill: var(--metin-2); opacity: 0.45; }
