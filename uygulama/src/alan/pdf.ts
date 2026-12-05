@@ -4,6 +4,7 @@
 // iki yana yaslı paragraflar, sahneler arasında ayraç, altta sayfa numarası.
 import { PDFDocument, rgb, type PDFFont, type PDFImage, type PDFPage } from 'pdf-lib';
 import fontkit from '@pdf-lib/fontkit';
+import { qrMatrisi, qrVar, qrYolu } from './qr';
 import { AYRAC_METNI, VARSAYILAN_GORUNUM, kunyeSatirlari, type Blok, type Kitap, type KitapGorseli, type Parca } from './kitap';
 
 /** Gömülecek yazı tiplerinin dosyaları (TrueType). `yedek`: ana yazı tipinde olmayan harfler (ses yazısı
@@ -315,6 +316,16 @@ async function olustur(k: Kitap, yt: YaziTipleri, zaman: Date, yedekGecisi: { ku
     }
     if (ek.not) { y -= SATIR * 0.5; blokYaz([{ metin: ek.not }], { girinti: 0, sol: 0, sag: 0, egik: true, yasla: false }); }
     (ek.paragraflar ?? []).forEach((x, i) => blokYaz([{ metin: x }], { girinti: i ? GIRINTI : 0, sol: 0, sag: 0, yasla: true }));
+  }
+
+  // Son sayfa: QR kod (K46), yazarın açıklaması ve adresiyle.
+  if (qrVar(g)) {
+    yeniSayfa();
+    numarasiz.add(sayfa);
+    const m = qrMatrisi(g.qr.adres), olc = 38 * MM / m.length, ust = YUK * 0.62;
+    if (g.qr.aciklama) ortala(sayfa, kirp(g.qr.aciklama, duz, 11, GEN - 2 * YAN), duz, 11, ust + 10 * MM, GEN - 2 * YAN);
+    sayfa.drawSvgPath(qrYolu(m), { x: (GEN - m.length * olc) / 2, y: ust, scale: olc, color: rgb(0, 0, 0) });
+    ortala(sayfa, kirp(g.qr.adres, duz, 8, GEN - 2 * YAN), duz, 8, ust - m.length * olc - 7 * MM, GEN - 2 * YAN);
   }
 
   notlariBas();

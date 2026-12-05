@@ -2,7 +2,7 @@
 // kesim ve sırt işaretleri. Ölçü PDF iç sayfalarıyla aynıdır (13,5 × 21 cm); sırt kalınlığı sayfa sayısı ve kâğıttan.
 import { PDFDocument, clip, endPath, popGraphicsState, pushGraphicsState, rectangle, rgb, degrees, type PDFFont, type PDFPage, type RGB } from 'pdf-lib';
 import fontkit from '@pdf-lib/fontkit';
-import { baskiSayfaSayisi, isbn13, sirtKalinligi, VARSAYILAN_GORUNUM, type KagitTuru, type Kitap } from './kitap';
+import { baskiSayfaSayisi, isbn13, sirtKalinligi, VARSAYILAN_GORUNUM, type KagitTuru, type Kitap, type OzelBaski } from './kitap';
 import type { YaziTipleri } from './pdf';
 
 const MM = 72 / 25.4;
@@ -12,8 +12,8 @@ export const KITAP_ENI = 135, KITAP_BOYU = 210, TASMA = 3, KENAR = 10;
 export const BASKI_DPI = 300;
 
 export interface KapakOlcusu { sayfa: number; sirt: number; /** Taşma payı dahil açılımın eni ve boyu (mm). */ en: number; boy: number; /** Ön kapağın taşma payıyla piksel olarak en az boyu. */ onPiksel: [number, number] }
-export function kapakOlcusu(icSayfa: number, kagit: KagitTuru): KapakOlcusu {
-  const sayfa = baskiSayfaSayisi(icSayfa), sirt = sirtKalinligi(sayfa, kagit);
+export function kapakOlcusu(icSayfa: number, kagit: KagitTuru, cilt: OzelBaski['cilt'] = 'karton'): KapakOlcusu {
+  const sayfa = baskiSayfaSayisi(icSayfa), sirt = sirtKalinligi(sayfa, kagit, cilt);
   const px = (mm: number) => Math.ceil(mm / 25.4 * BASKI_DPI);
   return { sayfa, sirt, en: 2 * KITAP_ENI + sirt + 2 * TASMA, boy: KITAP_BOYU + 2 * TASMA, onPiksel: [px(KITAP_ENI + TASMA), px(KITAP_BOYU + 2 * TASMA)] };
 }
@@ -67,7 +67,7 @@ function barkod(s: PDFPage, rakamlar: string, yazili: string, x: number, y: numb
 
 export async function kapakAcilimiYaz(k: Kitap, yt: YaziTipleri, icSayfa: number): Promise<Uint8Array> {
   const g = k.gorunum ?? VARSAYILAN_GORUNUM;
-  const o = kapakOlcusu(icSayfa, g.kagit);
+  const o = kapakOlcusu(icSayfa, g.kagit, g.ozelBaski.cilt);
   const pdf = await PDFDocument.create();
   pdf.registerFontkit(fontkit);
   const [duz, kalin, egik] = await Promise.all([yt.duz, yt.kalin, yt.egik].map((d) => pdf.embedFont(d, { subset: true })));
@@ -136,7 +136,9 @@ export async function kapakAcilimiYaz(k: Kitap, yt: YaziTipleri, icSayfa: number
   for (const x of [x0, x0 + 2 * W + S]) { cizgi(x, 0, x, uzun); cizgi(x, y0 + H + T + 2 * MM, x, y0 + H + T + 2 * MM + uzun); }
   for (const y of [y0, y0 + H]) { cizgi(0, y, uzun, y); cizgi(x0 + 2 * W + S + T + 2 * MM, y, x0 + 2 * W + S + T + 2 * MM + uzun, y); }
   for (const x of [x0 + W, x0 + W + S]) { cizgi(x, 0, x, uzun * 0.6); cizgi(x, y0 + H + T + 2 * MM, x, y0 + H + T + 2 * MM + uzun * 0.6); }
-  const bilgi = `${k.ad} · kapak açılımı · ${o.sayfa} sayfa · sırt ${o.sirt.toLocaleString('tr-TR')} mm · ${(o.en / 10).toLocaleString('tr-TR')} × ${(o.boy / 10).toLocaleString('tr-TR')} cm (3 mm taşma dahil)`;
+  let bilgi = `${k.ad} · kapak açılımı · ${o.sayfa} sayfa · sırt ${o.sirt.toLocaleString('tr-TR')} mm · ${(o.en / 10).toLocaleString('tr-TR')} × ${(o.boy / 10).toLocaleString('tr-TR')} cm (3 mm taşma dahil)`;
+  const ob = g.ozelBaski, ozel = [ob.cilt === 'sert' ? 'sert cilt' : '', ob.yaldiz ? 'yaldız: ad ve sırt yazısı' : '', ob.kurdele ? 'kurdele ayraç' : '', ob.kutu ? 'kutu' : ''].filter(Boolean);
+  if (ozel.length) bilgi += ` · özel baskı: ${ozel.join(', ')}`;
   s.drawText(bilgi, { x: K, y: 2.5 * MM, size: 6, font: duz, color: rgb(0.3, 0.3, 0.3) });
   return pdf.save();
 }

@@ -40,19 +40,24 @@ export interface KitapGorunumu {
   arkaKapak: string;
   kapakRengi: string;
   kagit: KagitTuru;
+  /** Basılı kitap modeli (K46): cilt, yaldız, kurdele ayraç, kutu. Modelde görünür, kapak açılımında yazılır. */
+  ozelBaski: OzelBaski;
+  /** Kitabın son sayfasında QR kod (K46): adres boşsa sayfa çıkmaz. */
+  qr: { adres: string; aciklama: string };
 }
+export interface OzelBaski { cilt: 'karton' | 'sert'; yaldiz: boolean; kurdele: boolean; kutu: boolean }
 export interface Kunye { yayinevi: string; isbn: string; baski: string; telif: string }
 export type KagitTuru = 'kitap-60' | 'hamur-70' | 'hamur-80' | 'kuse-90';
 /** Kâğıt türleri ve bir yaprağın (iki sayfa) yaklaşık kalınlığı, mm. Matbaanın verdiği ölçü esastır. */
 export const KAGITLAR: [KagitTuru, string, number][] = [
   ['kitap-60', 'Kitap kâğıdı 60 g (krem, kabarık)', 0.1], ['hamur-70', '2. hamur 70 g', 0.085], ['hamur-80', '1. hamur 80 g', 0.1], ['kuse-90', 'Kuşe 90 g', 0.075],
 ];
-/** Kapağın sırtı dışındaki payı (karton), mm. */
-export const KAPAK_KARTONU = 0.6;
-/** Sırt kalınlığı (mm): yaprak sayısı × kâğıt kalınlığı + kapak kartonu. */
-export function sirtKalinligi(sayfa: number, kagit: KagitTuru): number {
+/** Kapağın sırta eklediği pay (iki kapak), mm: karton kapak ve sert cilt mukavvası. */
+export const KAPAK_KARTONU = 0.6, SERT_CILT = 4;
+/** Sırt kalınlığı (mm): yaprak sayısı × kâğıt kalınlığı + kapak payı. */
+export function sirtKalinligi(sayfa: number, kagit: KagitTuru, cilt: OzelBaski['cilt'] = 'karton'): number {
   const k = KAGITLAR.find((x) => x[0] === kagit)?.[2] ?? 0.1;
-  return Math.round((Math.ceil(sayfa / 2) * k + KAPAK_KARTONU) * 10) / 10;
+  return Math.round((Math.ceil(sayfa / 2) * k + (cilt === 'sert' ? SERT_CILT : KAPAK_KARTONU)) * 10) / 10;
 }
 /** Matbaada sayfa sayısı çift olur; tek sayıda bir boş sayfa eklenir. */
 export const baskiSayfaSayisi = (n: number) => n + (n % 2);
@@ -87,11 +92,11 @@ export type NotYeri = 'dipnot' | 'sonnot';
 export type BaslikYeri = 'ust' | 'asagi' | 'ayri';
 export const VARSAYILAN_GORUNUM: KitapGorunumu = {
   notlar: 'dipnot', baslikYeri: 'ust', bolumGorselleri: {}, yazar: '', altMetinler: {},
-  kunye: { yayinevi: '', isbn: '', baski: '', telif: '' }, yazarHakkinda: '', arkaKapak: '', kapakRengi: '#2f3b4a', kagit: 'kitap-60', kapak: null, basHarf: false, sus: false, bolumYaziyla: false, ayrac: 'uc-yildiz', icindekiler: 'yok', kisiler: false, terimler: false, takvim: false, harita: null,
+  kunye: { yayinevi: '', isbn: '', baski: '', telif: '' }, yazarHakkinda: '', arkaKapak: '', kapakRengi: '#2f3b4a', kagit: 'kitap-60', ozelBaski: { cilt: 'karton', yaldiz: false, kurdele: false, kutu: false }, qr: { adres: '', aciklama: '' }, kapak: null, basHarf: false, sus: false, bolumYaziyla: false, ayrac: 'uc-yildiz', icindekiler: 'yok', kisiler: false, terimler: false, takvim: false, harita: null,
 };
 export const AYRAC_METNI: Record<SahneAyraci, string> = { yildizlar: '⁂', 'uc-yildiz': '*   *   *', sus: '❦', bos: '' };
 export const SUS = '❦';
-export interface KitapGorseli { veri: Uint8Array; tur: 'image/png' | 'image/jpeg'; en: number; boy: number; /** Alternatif metin (K46). */ alt?: string }
+export interface KitapGorseli { veri: Uint8Array; tur: 'image/png' | 'image/jpeg' | 'image/gif'; en: number; boy: number; /** Alternatif metin (K46). */ alt?: string }
 /** Kitap sonu eki: dizin, sözlük ya da takvim satırları; harita için görsel. */
 export interface KitapEki { baslik: string; girdiler: { ad: string; aciklama: string }[]; gorsel?: KitapGorseli | null; not?: string; /** Düz paragraflar ("Yazar Hakkında", K46). */ paragraflar?: string[] }
 
@@ -123,6 +128,14 @@ export function gorunumDuzelt(v: unknown): KitapGorunumu {
     arkaKapak: typeof x.arkaKapak === 'string' ? temizMetin(x.arkaKapak).trim().slice(0, 1500) : '',
     kapakRengi: typeof x.kapakRengi === 'string' && RENK.test(x.kapakRengi) ? x.kapakRengi : VARSAYILAN_GORUNUM.kapakRengi,
     kagit: KAGITLAR.some(([k]) => k === x.kagit) ? x.kagit as KagitTuru : VARSAYILAN_GORUNUM.kagit,
+    ozelBaski: (() => {
+      const o = (x.ozelBaski && typeof x.ozelBaski === 'object' ? x.ozelBaski : {}) as Record<string, unknown>;
+      return { cilt: o.cilt === 'sert' ? 'sert' : 'karton', yaldiz: o.yaldiz === true, kurdele: o.kurdele === true, kutu: o.kutu === true } as OzelBaski;
+    })(),
+    qr: (() => {
+      const q = (x.qr && typeof x.qr === 'object' ? x.qr : {}) as Record<string, unknown>;
+      return { adres: typeof q.adres === 'string' ? q.adres.replace(/\s+/g, '').slice(0, 500) : '', aciklama: typeof q.aciklama === 'string' ? temizMetin(q.aciklama).replace(/\s+/g, ' ').trim().slice(0, 200) : '' };
+    })(),
   };
 }
 

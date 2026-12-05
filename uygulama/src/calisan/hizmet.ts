@@ -3886,6 +3886,7 @@ export class Hizmet implements Omit<Istekler, 'jetonVer' | 'baglantiyiKes' | 'ye
     else if (isbn === false) l.push({ tur: 'uyari', baslik: 'ISBN’in son rakamı tutmuyor', aciklama: `“${u.isbn}” yanlış yazılmış olabilir; barkod konmaz.` });
     else if (isbn === null) l.push({ tur: 'bilgi', baslik: 'Künyede ISBN yok', aciklama: 'Mağazada satılacak basılı kitap için ISBN gerekir; kapağa barkod konmaz.' });
     else l.push({ tur: 'tamam', baslik: `Künye: ISBN ${u.isbn}` });
+    if (g.qr.adres) l.push(/^https?:\/\//i.test(g.qr.adres) ? { tur: 'tamam', baslik: `Son sayfada QR kod: ${g.qr.adres}` } : { tur: 'uyari', baslik: 'QR kodun adresi “https://” ile başlamıyor', aciklama: `“${g.qr.adres}”: telefon bunu bağlantı olarak açmayabilir.` });
     if (!g.yazarHakkinda.trim()) l.push({ tur: 'uyari', baslik: '“Yazar hakkında” sayfası yok', aciklama: 'Kitabın sonuna yazar hakkında kısa bir yazı konabilir. Kitap görünümünde yazın.' });
     if (!g.kapak) l.push({ tur: 'uyari', baslik: 'Kapak görseli yok', aciklama: 'Mağazalar kapak görseli ister; seçilmezse yalnız ad yazılı sade kapak çıkar.' });
     else {

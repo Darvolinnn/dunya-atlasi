@@ -792,7 +792,7 @@ test('künye, yazar hakkında ve basılı kitap kapağı: sırt hesabı, kapak a
   await expect(kart.locator('#isbn-durumu')).toContainText('son rakamı tutmuyor');
   await doldur(kart.getByLabel('ISBN'), '978-0-306-40615-7');
   await expect(kart.locator('#isbn-durumu')).toContainText('ISBN doğru');
-  await doldur(kart.getByLabel('Baskı'), '1. baskı, Aralık 2026');
+  await doldur(kart.getByLabel('Baskı', { exact: true }), '1. baskı, Aralık 2026');
   await doldur(kart.getByLabel('Telif'), '© 2026 Ayşe Uydurma');
   await doldur(kart.getByLabel('Yazar hakkında'), 'Ayşe Uydurma kıyı kasabalarında geçen öyküler yazar. Bu, ilk romanıdır.');
   await doldur(kart.getByLabel('Arka kapak yazısı'), 'Çölün ortasında kaybolan bir kervan, yüz yıl sonra bir haritanın kenarında yeniden belirir. Genç bir haritacı iz sürdükçe kendi ailesinin unutulmuş sırlarına yaklaşır.');
@@ -818,4 +818,55 @@ test('künye, yazar hakkında ve basılı kitap kapağı: sırt hesabı, kapak a
   if (RESIM) await dosya.saveAs(`${RESIM}/45-kapak-acilimi.pdf`);
   const [kitap] = await Promise.all([p.waitForEvent('download'), kart.getByRole('button', { name: 'PDF indir' }).click()]);
   if (RESIM) await kitap.saveAs(`${RESIM}/46-kitap.pdf`);
+});
+
+test('basılı kitap modeli: üç boyutlu kitap, sert cilt, yaldız, kurdele, kutu; son sayfada QR kod', async ({ page: p }) => {
+  test.setTimeout(120_000);
+  await p.setViewportSize({ width: 1280, height: 800 });
+  const adres = await sahneAc(p);
+  const ev = /#\/e\/([^/]+)/.exec(adres)![1];
+  await editor(p).click();
+  // Kalın bir kitap: sırtta yazı çıksın (6 mm'den kalın).
+  for (let i = 0; i < 240; i++) { await p.keyboard.insertText('Kervan sabaha kadar yol aldı; taş köprünün başında yaşlı bir bekçi feneriyle bekliyordu. '.repeat(8)); await p.keyboard.press('Enter'); }
+  await kaydedildi(p);
+  await p.goto(`/#/e/${ev}/yedek`);
+  const kart = p.locator('.kart').filter({ has: p.getByRole('heading', { name: 'Eseri dışa aktar (PDF, Word, EPUB)' }) });
+  const doldur = async (l: ReturnType<Page['locator']>, v: string) => { await l.fill(v); await l.blur(); };
+  await doldur(kart.getByLabel('Yazar adı'), 'Ayşe Uydurma');
+  await doldur(kart.getByLabel('ISBN'), '978-0-306-40615-7');
+  await doldur(kart.getByLabel('Arka kapak yazısı'), 'Çölün ortasında kaybolan bir kervan, yüz yıl sonra bir haritanın kenarında yeniden belirir. Genç bir haritacı iz sürdükçe kendi ailesinin unutulmuş sırlarına yaklaşır.');
+  await kart.getByLabel('Kapak rengi').evaluate((e: HTMLInputElement) => { e.value = '#5a2a2e'; e.dispatchEvent(new Event('change', { bubbles: true })); });
+  await kart.getByRole('button', { name: 'Kitabı üç boyutlu gör' }).click();
+  const model = kart.getByRole('img', { name: /Kitabın üç boyutlu görünüşü/ });
+  await expect(model).toHaveAttribute('aria-label', /karton kapak, sırt [\d,]+ mm/);
+  await model.evaluate((e) => e.scrollIntoView({ block: 'center' }));
+  await p.waitForTimeout(400);
+  await resim(p, '48-kitap-modeli-onden');
+  await kart.getByLabel('Sert cilt').check();
+  await kart.getByLabel('Yaldız').check();
+  await kart.getByLabel('Kurdele ayraç').check();
+  await expect(model).toHaveAttribute('aria-label', /sert cilt.*yaldızlı, kurdele ayraçlı/);
+  await kart.getByRole('button', { name: 'Sırttan' }).click();
+  await p.waitForTimeout(500);
+  await resim(p, '49-kitap-modeli-sert-cilt-sirttan');
+  await kart.getByRole('button', { name: 'Arkadan' }).click();
+  await p.waitForTimeout(500);
+  await resim(p, '50-kitap-modeli-arkadan');
+  await kart.getByLabel('Kutu').check();
+  await kart.getByRole('button', { name: 'Önden' }).click();
+  await model.focus();
+  await p.keyboard.press('ArrowLeft');
+  await expect(model).toHaveAttribute('aria-label', /kutulu/);
+  await p.waitForTimeout(500);
+  await resim(p, '51-kitap-modeli-kutu');
+  await doldur(kart.getByLabel('QR kodun adresi'), 'https://ornek.com/kuzey-yolu');
+  await doldur(kart.getByLabel('QR kodun üstündeki yazı'), 'Haritalar ve kişiler için');
+  await expect(kart.locator('.qr-onizleme svg')).toBeVisible();
+  await kart.getByLabel('QR kodun adresi').evaluate((e) => e.scrollIntoView({ block: 'center' }));
+  await p.waitForTimeout(300);
+  await resim(p, '52-qr-ayari');
+  const [kitap] = await Promise.all([p.waitForEvent('download'), kart.getByRole('button', { name: 'PDF indir' }).click()]);
+  if (RESIM) await kitap.saveAs(`${RESIM}/53-kitap-qr.pdf`);
+  const [kapak] = await Promise.all([p.waitForEvent('download'), kart.getByRole('button', { name: 'Kapak açılımını indir (PDF)' }).click()]);
+  if (RESIM) await kapak.saveAs(`${RESIM}/54-kapak-acilimi-ozel-baski.pdf`);
 });

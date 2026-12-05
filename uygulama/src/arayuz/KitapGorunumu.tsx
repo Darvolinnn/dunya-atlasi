@@ -187,7 +187,7 @@ export function KitapGorunumuAyarlari({ istemci, evren, eser, sahneler, sahneBas
             <label class="alan-adi" for="yazar-hakkinda">Yazar hakkında</label>
             <textarea id="yazar-hakkinda" class="girdi" rows={3} maxLength={3000} value={g.yazarHakkinda} placeholder="Kitabın sonunda kendi sayfasında çıkar; boşsa sayfa konmaz." onInput={(e) => degis({ yazarHakkinda: e.currentTarget.value }, false)} onChange={(e) => degis({ yazarHakkinda: e.currentTarget.value })} />
           </div>
-          <BasiliKapak istemci={istemci} evren={evren} eser={eser} sahneler={sahneler} sahneBasliklari={sahneBasliklari} g={g} degis={degis} kagitlar={KAGITLAR} />
+          <BasiliKapak istemci={istemci} evren={evren} eser={eser} sahneler={sahneler} sahneBasliklari={sahneBasliklari} g={g} degis={degis} kagitlar={KAGITLAR} kitapAdi={kitapAdi} guncel={() => son.current ?? g} />
           {hata && <p class="hata kucuk" role="alert">{hata}</p>}
         </div>
         <div class="kitap-onizleme" aria-label="Önizleme">
