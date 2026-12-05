@@ -496,6 +496,17 @@ Kullanıcı (2 Aralık) bilgisayarındaki Alhora 1.44.0 programının denenmesin
   - [x] (40) yazarlık kanıtı kodlandı (5 Aralık; §10.11 satırı). Kullanıcı kararı: "Önerdiğim gibi" (bütün geçmişten zincir, sertifika PDF, metinsiz kanıt dosyası, programda doğrulama). `alan/yazarlik-kaniti.ts` (zincir, SHA-256), `alan/yazarlik-sertifikasi.ts`, `calisan/yazarlik-kaniti.ts`, istekler `yazarlikKaniti`, `yazarlikKanitiDogrula`, `arayuz/YazarlikKaniti.tsx` (Araçlar, Kurgu grubu, `#/e/<evren>/kanit`). Sınama `test/k46-yazarlik-kaniti.test.ts`, e2e (e2e'de dosya yolu Türkçe harfli klasörde olunca `setInputFiles` dosyayı vermiyor; içerikle verilir). Taslak resimler 55–58. [x] Görünüş onaylandı (5 Aralık 15:25 UTC, "Onaylıyorum"). Paket E'nin bütün maddeleri kodlandı.
 - [ ] **Paket F, 3B harita:** önce teknik deney (tablette ve Windows'ta 3B çizim hızı, bellek; depo dışında, §14.3), sonra (21) arazi üretimi ve fırçalar, (22) görünüş biçimleri, (23) yolculuk süresi, yükselti profili, canlandırma. Var olan harita (görsel yükle, işaretle, ölçek, rota) korunur; 3B harita yeni bir harita türüdür.
 
+## 0.34 Claude eklentileri: Frontend Design ve Tauri MCP (5 Aralık 2026)
+
+Kullanıcı (5 Aralık 15:37 UTC) iki eklentinin kurulmasını istedi; Tauri MCP için "İkisi birden" (bulut ve Windows) seçti.
+
+- **Frontend Design** (Anthropic, `frontend-design@claude-plugins-official`): kullanıcının Windows'taki Claude Code'unda zaten kurulu ve açık (`~/.claude/settings.json`). Bulut thread'leri depo ayarındaki eklenti pazarlarını okumaz; claude.ai hesabına ekleme kartı verildi.
+- **Tauri MCP** (topluluk: github.com/hypothesi/mcp-server-tauri, 0.13.3; incelendi: sunucu dışarıya istek atmaz, köprü yalnız yerel WebSocket açar, tarayıcıdan gelen bağlantıyı reddeder, parola yoktur). Uygulamaya köprü yalnız deneme derlemesinde girer:
+  - `Cargo.toml` `[features] mcp` (isteğe bağlı `tauri-plugin-mcp-bridge`); `lib.rs` köprüyü `cfg(all(feature = "mcp", debug_assertions))` ile `127.0.0.1:9223`'e bağlar (varsayılan 0.0.0.0 ağa açardı) ve izni çalışırken ekler (`src-tauri/capabilities-mcp.json`; `capabilities/` klasöründe olsa kurulum derlemesi bilinmeyen izin diye dururdu). Kurulum derlemesinde `mcp` açılırsa `compile_error!` durdurur; özelliksiz derlemede kütüphane hiç derlenmez (`cargo tree` ile bakıldı).
+  - Çalıştırma: `cd uygulama && npm run uygulama:mcp` (`tauri dev --features mcp --config src-tauri/tauri.mcp.conf.json`; ikinci dosya yalnız `withGlobalTauri` açar, IPC izlemesi için). Pencerenin adı `ana`: araçlara `--window-id ana` / `windowId: "ana"` verilir (varsayılan `main` bulunamaz).
+  - Bulutta: `apt-get update && apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev`, sonra `xvfb-run -a npm run uygulama:mcp &`; araçlar `npx @hypothesi/tauri-mcp-cli@0.13.3` ile (`driver-session start --port 9223`, `webview-screenshot --window-id ana --file x.png`, `webview-execute-js --window-id ana --script ...`, `ipc-get-backend-state`). Proje thread'leri depodaki `.mcp.json`'u yüklemediği için bulutta MCP aracı değil komut satırı kullanılır. **Sınır:** Linux'taki WebKit'te OPFS yok; program "Bu cihazdaki veriler açılamadı" ekranında kalır. Bulutta yalnız pencere, izinler ve IPC denetlenir; ekran denetimi eskisi gibi Playwright (Chromium) ile.
+  - Windows'ta: kullanıcının Claude Code'una kullanıcı düzeyinde MCP sunucusu (`tauri`) eklendi; geliştirme kopyası `C:\Users\Kaan\Documents\dunya-atlasi` (git). Deneme derlemesi kurulu programla aynı kimliği taşır: kurulu program açıkken tek örnek kuralı yüzünden açılmaz, açıkken otomatik güncelleme de bekler; işi bitince kapatılır. Sayfa 5173'ten geldiği için kurulu programın evrenlerine (41730) dokunmaz.
+
 ## 1. Önce oku (sırayla)
 
 1. `AGENTS.md`: bağlayıcı kurallar.
@@ -717,6 +728,7 @@ Kurallar: veritabanına yalnızca `EvrenVt.islemYap()` (hizmette `this.yaz`) yaz
 
 - `cd uygulama && npm ci`, sonra `npm test` (bütün sınamalar) ve `npm run denetle` (tür denetimi). İkisi de hatasız olmadan kayıt yapma.
 - `npm run dev` → http://localhost:5173 (Google girişine izin verilen adres bu).
+- Tauri MCP ile çalışan programı denetlemek: `npm run uygulama:mcp` (yalnız deneme derlemesi; §0.34).
 - Arayüzü denemek için Playwright kullanılabilir: yeni evren oluştur, kayıt oluştur, bölümü kullan, tarayıcı konsolunda hata olmadığını gör. Ekran görüntülerini depoya koyma.
 
 ## 6. Paralel ajan dallarını birleştirme
