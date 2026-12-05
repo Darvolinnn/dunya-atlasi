@@ -186,12 +186,8 @@ test('gerilim, sahne amacı, mantar pano ve bölüm nabzı', async ({ page: p })
 
   await p.getByRole('button', { name: 'Sahne amaçları' }).click();
   const satir = p.locator('.amac-satiri', { hasText: 'Başkâtip' });
-  const tani = async (ne: string) => { if (process.env.CI) console.log(ne, await p.evaluate(() => { const a = document.activeElement; const g = document.querySelector('.amac-satiri input[aria-label^="Başkâtip"]') as HTMLInputElement | null; return JSON.stringify({ odak: a ? `${a.tagName}.${a.className}[${a.getAttribute('aria-label')}]` : null, deger: g?.value, diyalog: [...document.querySelectorAll('[role=dialog],[role=alertdialog],.uyari-seridi,.ipucu')].map((x) => (x as HTMLElement).innerText.slice(0, 80)) }); })); };
-  await tani('ÖNCE');
   await satir.getByRole('textbox').fill('Orhun\'u ve Divan\'ın sınırını tanıtır.');
-  await tani('SONRA');
   await satir.getByRole('textbox').press('Enter');
-  if (process.env.CI) console.log('AMAÇ', await p.locator('.sahne-amaclari').innerText());
   await expect(p.locator('.amac-satiri', { hasText: 'Başkâtip' }).getByRole('textbox')).toHaveValue('Orhun\'u ve Divan\'ın sınırını tanıtır.');
   await resim(p, '13-sahne-amaclari');
 
@@ -660,4 +656,23 @@ test('elle çizilen alfabe: harf çizilir, sözcük alfabeyle görünür, yazı 
     await p.waitForTimeout(300);
     await resim(p, '34-yazi-tipi');
   }
+});
+
+test('sahne amacı: kutu açılır açılmaz yazılan metin, ekran geç boyansa da silinmez', async ({ page: p }) => {
+  // GitHub'daki ekransız tarayıcıda ekran boyaması geç gelir; açılıştaki işler yazılandan sonra çalışabilir.
+  await p.addInitScript(() => { window.requestAnimationFrame = (f) => window.setTimeout(() => f(performance.now()), 400); });
+  test.setTimeout(120_000);
+  await p.setViewportSize({ width: 1400, height: 900 });
+  const ev = await ornekEvren(p);
+  await p.goto(`/#/e/${ev}/orgu`);
+  await p.getByLabel('Eser ya da seri').selectOption({ label: 'Unutulanlar' });
+  await p.getByRole('button', { name: 'Sahne amaçları' }).click();
+  const kutu = p.getByLabel('Başkâtip: sahnenin amacı');
+  await kutu.fill('Hemen yazılan amaç.');
+  await p.waitForTimeout(900);
+  await expect(kutu).toHaveValue('Hemen yazılan amaç.');
+  await kutu.press('Enter');
+  await expect(p.locator('.orgu-tablosu, .sahne-amaclari').first()).toBeVisible();
+  await p.getByRole('button', { name: 'Masa' }).click();
+  await expect(p.locator('.orgu-tablosu tr', { hasText: 'Amaç' })).toContainText('Hemen yazılan amaç.');
 });
