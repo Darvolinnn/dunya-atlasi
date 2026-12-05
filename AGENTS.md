@@ -25,4 +25,5 @@ Bu depo, bir yazarın kurgu evrenlerini kurmasına yardım eden kişisel bir web
   - `src/calisan/`: veritabanı çalışanı (Web Worker), işlemlerin tablolara uygulanması (`izdusum.ts`), istekler (`hizmet.ts`).
   - `src/veri/`: arayüz ile çalışan arasındaki istekler (`api.ts`).
   - `src/arayuz/`: ekranlar.
+- Tauri MCP (çalışan programı görme ve denetleme): `npm run uygulama:mcp`, yalnız deneme derlemesinde, köprü `127.0.0.1:9223`, pencere adı `ana`. Kurulum derlemesine girmez. Ayrıntı ve bulutta kullanım `DEVIR.md` §0.34.
 - `deneyler/`: teknik deneyler; depoya girmez (§14.3).

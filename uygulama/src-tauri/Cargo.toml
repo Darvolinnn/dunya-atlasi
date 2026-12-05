@@ -26,6 +26,9 @@ tokio = { version = "1", features = ["net", "io-util", "time", "macros", "rt-mul
 url = "2"
 # Bu bilgisayardaki yedek klasörü: Türkçe harfli dosya adları istek başlığında yüzde kodlu gelir.
 percent-encoding = "2"
+# Yalnız `npm run uygulama:mcp` ile (deneme derlemesi): Claude'un çalışan programı görüp denetlemesi için
+# Tauri MCP köprüsü. Kurulum derlemesine girmez (lib.rs'teki compile_error bunu da durdurur).
+tauri-plugin-mcp-bridge = { version = "0.13", optional = true }
 
 # Yalnız masaüstünde: yerel adres, tek pencere ve pencere hafızası (K34: yeri, boyutu, tam ekran olup olmadığı).
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
@@ -40,6 +43,9 @@ tauri-plugin-opener = "2"
 # Google yenileme anahtarı Windows'un parola kasasında (Kimlik Bilgisi Yöneticisi) saklanır (K31).
 [target.'cfg(windows)'.dependencies]
 keyring = { version = "3", features = ["windows-native"] }
+
+[features]
+mcp = ["dep:tauri-plugin-mcp-bridge"]
 
 [dev-dependencies]
 # İzin listesinin (capabilities) yerel adresten gelen sayfaya Google isteklerini açtığını sınamak için.

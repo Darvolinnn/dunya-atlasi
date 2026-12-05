@@ -184,6 +184,10 @@ fn pencere_kaydi_var(kayit_klasoru: &std::path::Path) -> bool {
         .is_some_and(|v| v.get("ana").is_some())
 }
 
+// Tauri MCP köprüsü yalnız deneme derlemesi içindir; kurulum derlemesine girerse derleme durur.
+#[cfg(all(feature = "mcp", not(debug_assertions)))]
+compile_error!("mcp özelliği yalnız deneme derlemesinde (tauri dev) açılır; kurulum derlemesinde kullanılamaz.");
+
 /// Kurulu programın yerel adresinin kapısı. Geliştirme sunucusu (5173) ile aynı anda çalışabilsin diye ayrıdır.
 #[cfg(all(desktop, not(debug_assertions)))]
 const KAPI: u16 = 41730;
@@ -216,6 +220,11 @@ pub fn run() {
     #[cfg(mobile)]
     let kurucu = kurucu.plugin(tauri_plugin_opener::init());
 
+    // Deneme derlemesinde Claude'un programı görüp denetlemesi (`npm run uygulama:mcp`). Kapı yalnız bu
+    // bilgisayardan açılır (127.0.0.1); ağdaki başka cihaz bağlanamaz.
+    #[cfg(all(feature = "mcp", debug_assertions))]
+    let kurucu = kurucu.plugin(tauri_plugin_mcp_bridge::Builder::new().bind_address("127.0.0.1").build());
+
     kurucu
         .invoke_handler(istekler!())
         .setup(|app| {
@@ -224,6 +233,8 @@ pub fn run() {
             app.manage(google::Durum::yeni(Box::new(google::DosyaKasasi(app.path().app_data_dir()?.join("google-yenileme")))));
             #[cfg(desktop)]
             app.manage(google::Durum::default());
+            #[cfg(all(feature = "mcp", debug_assertions))]
+            app.add_capability(include_str!("../capabilities-mcp.json"))?;
             ana_pencere(app)?;
             Ok(())
         })
