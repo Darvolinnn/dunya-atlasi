@@ -2,7 +2,8 @@
 // gerekmez. Bölümler yeni sayfada başlar ve Word'ün gezinti bölmesinde görünür (Başlık 1); sahneler ayraçla ayrılır;
 // sayfa altında sayfa numarası vardır. Metin UTF-8'dir, dil Türkçe işaretlenir (yazım denetimi ve tireleme için).
 import { xmlKacis } from './cikti';
-import { AYRAC_METNI, SUS, VARSAYILAN_GORUNUM, type Blok, type Kitap, type KitapGorseli, type Parca } from './kitap';
+import { QR_KENAR, qrGif, qrMatrisi, qrVar } from './qr';
+import { AYRAC_METNI, SUS, VARSAYILAN_GORUNUM, kunyeSatirlari, type Blok, type Kitap, type KitapGorseli, type Parca } from './kitap';
 import type { ZipDosyasi } from './zip';
 
 const yazi = (s: string) => new TextEncoder().encode(s);
@@ -64,12 +65,14 @@ function basHarfli(parcalar: Parca[], n?: Notlar): string {
   return harf + paragraf('IlkParagraf', [{ ...p0, metin: p0.metin.slice(ilk.length) }, ...parcalar.slice(1)], n);
 }
 
-function belge(k: Kitap, gorselNo: Map<KitapGorseli, number>, n: Notlar): string {
+function belge(k: Kitap, gorselNo: Map<KitapGorseli, number>, n: Notlar, qr: KitapGorseli | null): string {
   const g = k.gorunum ?? VARSAYILAN_GORUNUM;
   const out: string[] = [];
   if (k.kapak && gorselNo.has(k.kapak)) out.push(`<w:p><w:pPr><w:jc w:val="center"/></w:pPr>${gorselXml(gorselNo.get(k.kapak)!, k.kapak, 16, 24)}</w:p>`, SAYFA_SONU);
   out.push(duz('KitapAdi', k.ad));
   if (g.yazar) out.push(duz('BolumNumarasi', g.yazar));
+  const kunye = kunyeSatirlari(k);
+  if (kunye.length) out.push(SAYFA_SONU, ...kunye.map((x) => paragraf('EkGirdisi', [{ metin: x }])));
   if (g.icindekiler !== 'yok') {
     const duzey = g.icindekiler === 'sahneler' ? '1-2' : '1-1';
     const girdiler = [
@@ -112,6 +115,14 @@ function belge(k: Kitap, gorselNo: Map<KitapGorseli, number>, n: Notlar): string
     if (ek.gorsel && gorselNo.has(ek.gorsel)) out.push(`<w:p><w:pPr><w:jc w:val="center"/></w:pPr>${gorselXml(gorselNo.get(ek.gorsel)!, ek.gorsel, 16, 22)}</w:p>`);
     for (const x of ek.girdiler) out.push(paragraf('EkGirdisi', [{ metin: x.ad, kalin: true }, ...(x.aciklama ? [{ metin: ` — ${x.aciklama}` }] : [])]));
     if (ek.not) out.push(paragraf('EkGirdisi', [{ metin: ek.not, egik: true }]));
+    (ek.paragraflar ?? []).forEach((x, i) => out.push(paragraf(i ? 'Normal' : 'IlkParagraf', [{ metin: x }])));
+  }
+  // Son sayfa: QR kod (K46).
+  if (qr && gorselNo.has(qr)) {
+    out.push(SAYFA_SONU);
+    if (g.qr.aciklama) out.push(`<w:p><w:pPr><w:spacing w:before="2400"/><w:ind w:firstLine="0"/><w:jc w:val="center"/></w:pPr><w:r><w:t xml:space="preserve">${xmlKacis(g.qr.aciklama)}</w:t></w:r></w:p>`);
+    out.push(`<w:p><w:pPr><w:ind w:firstLine="0"/><w:jc w:val="center"/></w:pPr>${gorselXml(gorselNo.get(qr)!, qr, 4.5, 4.5)}</w:p>`);
+    out.push(`<w:p><w:pPr><w:ind w:firstLine="0"/><w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:sz w:val="16"/></w:rPr><w:t xml:space="preserve">${xmlKacis(g.qr.adres)}</w:t></w:r></w:p>`);
   }
   // A4, 2,5 cm kenar boşluğu; sayfa numarası altta ortada.
   const bolum = '<w:sectPr><w:footerReference w:type="default" r:id="rIdAlt"/><w:pgSz w:w="11906" w:h="16838"/>'
@@ -148,11 +159,13 @@ const ALT = `${XML}<w:ftr ${W}><w:p><w:pPr><w:pStyle w:val="Footer"/></w:pPr><w:
 /** Eserin .docx dosyasını oluşturan dosyalar (ZIP'lenmeye hazır). */
 export function docxDosyalari(k: Kitap, zaman = new Date()): ZipDosyasi[] {
   const tarih = zaman.toISOString().replace(/\.\d+Z$/, 'Z');
-  const gorseller = [k.kapak, ...k.bolumler.map((b) => b.gorsel), ...(k.ekler ?? []).map((x) => x.gorsel)].filter((x): x is KitapGorseli => !!x);
+  const qr: KitapGorseli | null = qrVar(k.gorunum)
+    ? (() => { const n = (qrMatrisi(k.gorunum.qr.adres).length + 2 * QR_KENAR) * 8; return { veri: qrGif(k.gorunum.qr.adres), tur: 'image/gif', en: n, boy: n, alt: `QR kod: ${k.gorunum.qr.adres}` }; })() : null;
+  const gorseller = [k.kapak, ...k.bolumler.map((b) => b.gorsel), ...(k.ekler ?? []).map((x) => x.gorsel), qr].filter((x): x is KitapGorseli => !!x);
   const gorselNo = new Map(gorseller.map((x, i) => [x, i + 1]));
-  const uz = (x: KitapGorseli) => (x.tur === 'image/png' ? 'png' : 'jpeg');
+  const uz = (x: KitapGorseli) => (x.tur === 'image/png' ? 'png' : x.tur === 'image/gif' ? 'gif' : 'jpeg');
   const notlar: Notlar = { tur: k.gorunum?.notlar === 'sonnot' ? 'endnote' : 'footnote', liste: [] };
-  const govde = belge(k, gorselNo, notlar);
+  const govde = belge(k, gorselNo, notlar, qr);
   const nt = notlar.tur, notVar = notlar.liste.length > 0;
   return [
     { ad: '[Content_Types].xml', veri: yazi(`${XML}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
@@ -160,6 +173,7 @@ export function docxDosyalari(k: Kitap, zaman = new Date()): ZipDosyasi[] {
 <Default Extension="xml" ContentType="application/xml"/>
 <Default Extension="png" ContentType="image/png"/>
 <Default Extension="jpeg" ContentType="image/jpeg"/>
+<Default Extension="gif" ContentType="image/gif"/>
 <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
 <Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>
 <Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/>

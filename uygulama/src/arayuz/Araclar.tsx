@@ -30,6 +30,8 @@ const GRUPLAR: readonly (readonly [string, Arac[]])[] = [
     { kod: 'bahsedilen', ne: 'Metinde @ ile andığınız ama sayfasını doldurmadığınız kayıtlar.', hz: () => [true, 'Hazır'] },
     { kod: 'meseleler', ne: 'Henüz karar vermediğiniz sorular ve kararlarınızın gerekçeleri.', hz: (h) => hazir([h.mesele, 'açık mesele']) },
     { kod: 'masa', ne: 'Nerede kaldığınız, son neyle uğraştığınız ve bekleyen düşünceler.', hz: () => [true, 'Hazır'] },
+    { kod: 'istatistik', ne: 'Gün gün ne kadar yazdınız ve sildiniz, ne kadar süre; son 12 haftanın takvimi.', hz: (h) => h.sahne ? hazir([h.sahne, 'sahne']) : yok('en az bir sahne yazın') },
+    { kod: 'kanit', ne: 'Eserin yazılış sürecinin değiştirilemez kaydı: sertifika ve kanıt dosyası, kanıtı doğrulama.', hz: (h) => h.eser ? hazir([h.eser, 'eser']) : yok('bir eser ve sahne yazın') },
     { kod: 'tuval', ne: 'Kayıtları ve notları serbest bir yüzeye dizin, aralarına çizgi çekin.', hz: () => [true, 'Hazır'] },
   ]],
   ['Zamanı, yaşları ve takvimi kontrol ederken', [

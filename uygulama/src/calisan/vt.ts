@@ -60,7 +60,7 @@ const IZINLI: ReadonlySet<IstekAdi> = new Set<IstekAdi>(['baslat', 'evrenler', '
   'yogunluk',
   'sozlesmeMaddeleri', 'sozlesmeMaddeYaz', 'sozlesmeMaddeSil', 'sozlesmeMaddeGeriYukle', 'sozlesmeDisaridaYaz', 'eserSozlesmesi', 'sozlesmeHatirlatmalari',
   'haklar', 'hakEkle', 'hakDegistir', 'hakSil', 'hakGeriYukle', 'hakTanimaYaz',
-  'gokyuzuTanimi', 'gokyuzuYaz', 'gokyuzuHesapla', 'gokyuzuAyi', 'dunyaTablosu', 'tabloHesaplariYaz', 'tabloAktar', 'gokyuzuCakismaAra',
+  'gokyuzuTanimi', 'gokyuzuYaz', 'gokyuzuHesapla', 'gokyuzuAyi', 'dunyaTablosu', 'yazmaIstatistigi', 'yazarlikKaniti', 'yazarlikKanitiDogrula', 'tabloHesaplariYaz', 'tabloAktar', 'gokyuzuCakismaAra',
   'durumNiyeti', 'iddiaDosyasi', 'anlatimYaz', 'anlatimSil', 'anlatimGeriYukle', 'delilGecmisi', 'delilYaz', 'sorulabilirHesaplar', 'sonrakiSoru', 'kesifSorusu', 'kullanimMasasi', 'kullanimMasasiYaz', 'kesifAdayiKaydet', 'baglamKarsilastir', 'kosulMasasi', 'degisiklikMasasi', 'degisiklikUygula', 'sozlukler', 'sozlukYaz', 'sozlukSil', 'sozlukGeriYukle', 'sozlukDenetle', 'sozlukIsareti',
   'bakimTanimYaz', 'bakimTanimSil', 'bakimTanimGeriYukle', 'bakimKaydiYaz', 'bakimKaydiSil', 'bakimKaydiGeriYukle', 'bakimOku', 'bakimDurumu', 'bakimUzmanligi',
   'yerlesim', 'yerlesimPlanlari', 'yerlesimYaz',

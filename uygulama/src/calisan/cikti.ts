@@ -6,7 +6,8 @@ import { iliskiTuruBul, rolAdi } from '../alan/iliski-turleri';
 import { KARARLAR, turBul } from '../alan/turler';
 import { A } from '../alan/automerge';
 import type { ZipDosyasi } from '../alan/zip';
-import { AYRAC_METNI, SUS, bloklaraCevir, gorunumDuzelt, siraSayisi, type Kitap, type KitapEki, type KitapGorseli, type KitapGorunumu, type KitapSahnesi } from '../alan/kitap';
+import { AYRAC_METNI, SUS, bloklaraCevir, gorunumDuzelt, kunyeSatirlari, siraSayisi, type Kitap, type KitapEki, type KitapGorseli, type KitapGorunumu, type KitapSahnesi } from '../alan/kitap';
+import { qrSvg, qrVar } from '../alan/qr';
 import { bagsizAdlar, type AranacakAd } from '../alan/bagsiz-ad';
 import { turkceKarsilastir } from '../alan/turkce';
 import { sozlukKayitlari } from './terim-sozlugu';
@@ -198,7 +199,12 @@ const yazarHtml = (g: KitapGorunumu) => (g.yazar ? `<p class="yazar">${xmlKacis(
 const ekHtml = (k: KitapEki, gorsel: string | null) => `<h2>${xmlKacis(k.baslik)}</h2>
 ${gorsel ? `<p class="gorsel"><img src="${gorsel}" alt="${xmlKacis(k.gorsel?.alt ?? k.baslik)}"/></p>` : ''}
 ${k.girdiler.length ? `<dl>${k.girdiler.map((x) => `<dt>${xmlKacis(x.ad)}</dt><dd>${xmlKacis(x.aciklama) || '&#160;'}</dd>`).join('\n')}</dl>` : ''}
-${k.not ? `<p class="not">${xmlKacis(k.not)}</p>` : ''}`;
+${k.not ? `<p class="not">${xmlKacis(k.not)}</p>` : ''}
+${(k.paragraflar ?? []).map((x) => `<p>${xmlKacis(x)}</p>`).join('\n')}`;
+/** Künye (telif) sayfası (K46): başlık sayfasının ardında, sayfanın altında küçük yazıyla. */
+/** Son sayfa: QR kod, yazarın açıklaması ve adresi (K46). */
+const qrHtml = (g: KitapGorunumu) => qrVar(g) ? `<section class="qr-sayfasi">${g.qr.aciklama ? `<p>${xmlKacis(g.qr.aciklama)}</p>` : ''}${qrSvg(g.qr.adres, `QR kod: ${g.qr.adres}`)}<p class="qr-adres">${xmlKacis(g.qr.adres)}</p></section>` : '';
+const kunyeHtml = (ad: string, g: KitapGorunumu) => { const l = kunyeSatirlari({ ad, gorunum: g }); return l.length ? `<section class="kunye" epub:type="copyright-page">${l.map((x) => `<p>${xmlKacis(x)}</p>`).join('')}</section>` : ''; };
 
 /** Çıktıda seçilebilecek bölüm ve sahneler (vazgeçilmişler hariç), sahnenin çalışma durumuyla (§10.11). */
 export function ciktiAgaci(e: EvrenVt, eser: string): CiktiAgaci {
@@ -287,6 +293,12 @@ export function haritaGorseli(e: EvrenVt, harita: string): { ad: string; gorsel:
 }
 
 const STIL = `p.yazar { text-align: center; text-indent: 0; font-style: italic; margin-top: 1.5em; }
+section.kunye { margin-top: 60%; font-size: 0.8em; page-break-before: always; break-before: page; }
+section.kunye p { text-indent: 0; text-align: left; margin: 0.2em 0; }
+section.qr-sayfasi { text-align: center; margin-top: 30%; page-break-before: always; break-before: page; }
+section.qr-sayfasi p { text-indent: 0; text-align: center; }
+section.qr-sayfasi svg { width: 38mm; height: 38mm; margin: 1em auto; display: block; }
+p.qr-adres { font-size: 0.75em; word-break: break-all; }
 div.baslik-asagi { margin-top: 30%; }
 div.baslik-ayri { margin-top: 40%; page-break-after: always; break-after: page; }
 div.bolum-gorseli { text-align: center; page-break-after: always; break-after: page; margin: 0; }
@@ -356,12 +368,12 @@ ${g.yazar ? `    <dc:creator>${xmlKacis(g.yazar)}</dc:creator>\n` : ''}    <meta
     <item id="kapak" href="kapak.xhtml" media-type="application/xhtml+xml"/>
 ${kapakDosyasi ? `    <item id="kapak-gorseli" href="${kapakDosyasi}" media-type="${ek.kapak!.tur}" properties="cover-image"/>\n` : ''}${sayfalar.map((s, i) => `    <item id="b${i + 1}" href="${s.dosya}" media-type="application/xhtml+xml"/>${s.gorselDosyasi ? `\n    <item id="bg${i + 1}" href="${s.gorselDosyasi}" media-type="${s.gorsel!.tur}"/>` : ''}`).join('\n')}
 ${sonNot ? '    <item id="notlar" href="notlar.xhtml" media-type="application/xhtml+xml"/>\n' : ''}${ekSayfalari.map((x, i) => `    <item id="e${i + 1}" href="${x.dosya}" media-type="application/xhtml+xml"/>${x.gorsel ? `\n    <item id="eg${i + 1}" href="${x.gorsel}" media-type="${x.k.gorsel!.tur}"/>` : ''}`).join('\n')}
-  </manifest>
+${qrVar(g) ? '    <item id="qr" href="qr.xhtml" media-type="application/xhtml+xml" properties="svg"/>\n' : ''}  </manifest>
   <spine>
     <itemref idref="kapak"/>
 ${icindekilerOkunur ? '    <itemref idref="nav"/>\n' : ''}${sayfalar.map((_, i) => `    <itemref idref="b${i + 1}"/>`).join('\n')}
 ${sonNot ? '    <itemref idref="notlar"/>\n' : ''}${ekSayfalari.map((_, i) => `    <itemref idref="e${i + 1}"/>`).join('\n')}
-  </spine>
+${qrVar(g) ? '    <itemref idref="qr"/>\n' : ''}  </spine>
 </package>
 `;
   const sahneListesi = (s: (typeof sayfalar)[number]) => g.icindekiler === 'sahneler' && s.sahneler.length
@@ -371,8 +383,8 @@ ${sayfalar.map((s) => `<li><a href="${s.dosya}">${xmlKacis(s.numara ? `${s.numar
 ${sonNot ? '<li><a href="notlar.xhtml">Notlar</a></li>\n' : ''}${ekSayfalari.map((x) => `<li><a href="${x.dosya}">${xmlKacis(x.k.baslik)}</a></li>`).join('\n')}
 </ol></nav>`);
   const kapakGovde = kapakDosyasi
-    ? `<section epub:type="cover" class="kapak-gorseli"><img src="${kapakDosyasi}" alt="${xmlKacis(ek.kapak!.alt || ad)}"/></section>\n<section epub:type="titlepage"><h1>${xmlKacis(ad)}</h1>${yazarHtml(g)}</section>`
-    : `<section epub:type="titlepage"><h1>${xmlKacis(ad)}</h1>${yazarHtml(g)}</section>`;
+    ? `<section epub:type="cover" class="kapak-gorseli"><img src="${kapakDosyasi}" alt="${xmlKacis(ek.kapak!.alt || ad)}"/></section>\n<section epub:type="titlepage"><h1>${xmlKacis(ad)}</h1>${yazarHtml(g)}</section>${kunyeHtml(ad, g)}`
+    : `<section epub:type="titlepage"><h1>${xmlKacis(ad)}</h1>${yazarHtml(g)}</section>${kunyeHtml(ad, g)}`;
   const dosyalar: ZipDosyasi[] = [
     { ad: 'mimetype', veri: yazi('application/epub+zip'), sikistirma: false },
     { ad: 'META-INF/container.xml', veri: yazi(`<?xml version="1.0" encoding="utf-8"?>
@@ -392,6 +404,7 @@ ${sonNot ? '<li><a href="notlar.xhtml">Notlar</a></li>\n' : ''}${ekSayfalari.map
       { ad: `OEBPS/${x.dosya}`, veri: yazi(xhtmlSayfa(x.k.baslik, `<section epub:type="backmatter">${ekHtml(x.k, x.gorsel)}</section>`)) },
       ...(x.gorsel ? [{ ad: `OEBPS/${x.gorsel}`, veri: x.k.gorsel!.veri, sikistirma: false }] : []),
     ]),
+    ...(qrVar(g) ? [{ ad: 'OEBPS/qr.xhtml', veri: yazi(xhtmlSayfa(ad, `<section epub:type="backmatter">${qrHtml(g).replace('class="qr-sayfasi"', 'class="qr-sayfasi" style="margin-top: 20%; page-break-before: auto; break-before: auto"')}</section>`)) }] : []),
   ];
   return { ad, dosyalar };
 }
@@ -415,10 +428,12 @@ ol.icindekiler { list-style: none; padding: 0; } ol.icindekiler ol { list-style:
 </style></head><body>
 ${ek.kapak ? `<div class="kapak-gorseli"><img src="${veriAdresi(ek.kapak)}" alt="${xmlKacis(ek.kapak.alt || ad)}"></div>` : ''}
 <div class="kapak"><div><h1>${xmlKacis(ad)}</h1>${yazarHtml(g)}</div></div>
+${kunyeHtml(ad, g).replace('class="kunye" epub:type="copyright-page"', 'class="kunye"')}
 ${icindekiler}
 ${bolumler.map((b) => { const gr = b.kod ? ek.bolumGorselleri?.get(b.kod) : null; return `${gr ? `<section class="bolum">${bolumGorseliHtml(veriAdresi(gr), gr.alt)}</section>` : ''}<section class="bolum">${bolumBasi(b, g)}${b.govde}${bolumNotlari(b, g)}</section>`; }).join('\n')}
 ${g.notlar === 'sonnot' && bolumler.some((b) => b.notlar?.length) ? `<section class="bolum">${sonNotlarHtml(bolumler)}</section>` : ''}
 ${ek.ekler.map((k) => `<section class="bolum">${ekHtml(k, k.gorsel ? veriAdresi(k.gorsel) : null)}</section>`).join('\n')}
+${qrHtml(g)}
 </body></html>`;
 }
 

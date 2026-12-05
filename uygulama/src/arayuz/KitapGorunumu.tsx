@@ -2,8 +2,9 @@
 // EPUB aynı ayarları kullanır; ayarlar eser başına saklanır. Sağda ilk bölümün başı canlı önizlenir.
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Istemci } from '../veri/istemci';
-import { AYRAC_METNI, SUS, siraSayisi, type BaslikYeri, type IcindekilerDerinligi, type Kitap, type KitapGorunumu, type SahneAyraci } from '../alan/kitap';
+import { AYRAC_METNI, KAGITLAR, SUS, isbnGecerli, siraSayisi, type BaslikYeri, type IcindekilerDerinligi, type Kitap, type KitapGorunumu, type SahneAyraci } from '../alan/kitap';
 import { Gorsel } from './gorsel';
+import { BasiliKapak } from './BasiliKapak';
 
 type Secenekler = { gorseller: { kayit: string; ad: string; gorsel: string }[]; haritalar: { kod: string; ad: string; gorsel: string | null }[]; sayilar: { kisiler: number; terimler: number }; takvimVar: boolean };
 
@@ -20,7 +21,7 @@ function Secim({ secili, onClick, children, baslik }: { secili: boolean; onClick
   return <button type="button" class={`cip kitap-cipi${secili ? ' aktif' : ''}`} aria-pressed={secili} title={baslik} aria-label={baslik} onClick={onClick}>{children}</button>;
 }
 
-export function KitapGorunumuAyarlari({ istemci, evren, eser, sahneler }: { istemci: Istemci; evren: string; eser: string; sahneler?: string[] }) {
+export function KitapGorunumuAyarlari({ istemci, evren, eser, sahneler, sahneBasliklari = false }: { istemci: Istemci; evren: string; eser: string; sahneler?: string[]; sahneBasliklari?: boolean }) {
   const [g, setG] = useState<KitapGorunumu | null>(null);
   const [s, setS] = useState<Secenekler | null>(null);
   const [kitap, setKitap] = useState<Kitap | null>(null);
@@ -30,20 +31,27 @@ export function KitapGorunumuAyarlari({ istemci, evren, eser, sahneler }: { iste
   const [bolumSecimi, setBolumSecimi] = useState<string | null>(null);
   const dosyaHedefi = useRef<string | null>(null);
   const dosya = useRef<HTMLInputElement>(null);
+  const son = useRef<KitapGorunumu | null>(null);
   const anahtar = sahneler?.join(',') ?? '';
   useEffect(() => {
     let iptal = false;
-    istemci.iste('kitapGorunumu', { evren, eser, sahneler }).then(({ gorunum, ...x }) => { if (!iptal) { setG(gorunum); setS(x); } }, (e) => setHata((e as Error).message));
+    istemci.iste('kitapGorunumu', { evren, eser, sahneler }).then(({ gorunum, ...x }) => { if (!iptal) { son.current = gorunum; setG(gorunum); setS(x); } }, (e) => setHata((e as Error).message));
     istemci.iste('eserKitabi', { evren, eser, sahneler }).then((r) => { if (!iptal) setKitap(r.kitap); }, () => { if (!iptal) setKitap(null); });
     return () => { iptal = true; };
   }, [evren, eser, anahtar]);
   if (!g || !s) return hata ? <p class="hata kucuk">{hata}</p> : null;
 
-  const degis = (d: Partial<KitapGorunumu>) => {
-    const yeni = { ...g, ...d };
-    setG(yeni); setHata(null);
+  // Son hâl ref'te: art arda iki değişiklikte ikincisi, ekran yenilenmeden önce gelse de ilkini silmez.
+  // Yazarken (kaydet false) yalnız ekrandaki hâl güncellenir: araya giren bir yenileme yazılanı geri almaz.
+  const degis = (d: Partial<KitapGorunumu>, kaydet = true) => {
+    const yeni = { ...(son.current ?? g), ...d };
+    son.current = yeni;
+    setG(yeni);
+    if (!kaydet) return;
+    setHata(null);
     istemci.iste('kitapGorunumuYaz', { evren, eser, gorunum: yeni }).catch((e) => setHata((e as Error).message));
   };
+  const kunyeYaz = (alan: keyof KitapGorunumu['kunye'], v: string, kaydet = true) => degis({ kunye: { ...(son.current ?? g).kunye, [alan]: v } }, kaydet);
   const dosyadan = async (f: File | undefined) => {
     if (!f) return;
     try {
@@ -54,7 +62,7 @@ export function KitapGorunumuAyarlari({ istemci, evren, eser, sahneler }: { iste
     } catch (e) { setHata((e as Error).message); }
   };
   const altYaz = (gorsel: string, v: string) => {
-    const { [gorsel]: _, ...kalan } = g.altMetinler;
+    const { [gorsel]: _, ...kalan } = (son.current ?? g).altMetinler;
     degis({ altMetinler: v.trim() ? { ...kalan, [gorsel]: v.trim() } : kalan });
   };
   const haritaGorseli = g.harita ? s.haritalar.find((h) => h.kod === g.harita)?.gorsel ?? null : null;
@@ -73,7 +81,7 @@ export function KitapGorunumuAyarlari({ istemci, evren, eser, sahneler }: { iste
         <div class="kitap-ayarlari">
           <div class="kitap-ayari">
             <label class="alan-adi" for="kitap-yazari">Yazar adı</label>
-            <input id="kitap-yazari" class="girdi" value={g.yazar} maxLength={120} placeholder="Kapakta ve kitap bilgisinde görünür" onChange={(e) => degis({ yazar: e.currentTarget.value })} />
+            <input id="kitap-yazari" class="girdi" value={g.yazar} maxLength={120} placeholder="Kapakta ve kitap bilgisinde görünür" onInput={(e) => degis({ yazar: e.currentTarget.value }, false)} onChange={(e) => degis({ yazar: e.currentTarget.value })} />
           </div>
           <div class="kitap-ayari">
             <span class="alan-adi">Kapak görseli</span>
@@ -165,6 +173,21 @@ export function KitapGorunumuAyarlari({ istemci, evren, eser, sahneler }: { iste
             {haritaGorseli && <AltMetin deger={g.altMetinler[haritaGorseli] ?? ''} etiket="Haritanın alternatif metni" ipucu="Haritanın alternatif metni (yazılmazsa harita adı)" yaz={(v) => altYaz(haritaGorseli, v)} />}
             <p class="soluk kucuk">Ekler yalnız çıktıya giren sahnelerde geçen kayıtlarla kitabın sonuna eklenir.</p>
           </div>
+          <div class="kitap-ayari">
+            <span class="alan-adi">Künye</span>
+            <div class="kunye-alanlari">
+              <input class="girdi" value={g.kunye.yayinevi} maxLength={200} aria-label="Yayınevi" placeholder="Yayınevi (yoksa boş bırakın)" onInput={(e) => kunyeYaz('yayinevi', e.currentTarget.value, false)} onChange={(e) => kunyeYaz('yayinevi', e.currentTarget.value)} />
+              <input class="girdi" value={g.kunye.isbn} maxLength={40} aria-label="ISBN" placeholder="ISBN" aria-describedby="isbn-durumu" onInput={(e) => kunyeYaz('isbn', e.currentTarget.value, false)} onChange={(e) => kunyeYaz('isbn', e.currentTarget.value)} />
+              <input class="girdi" value={g.kunye.baski} maxLength={200} aria-label="Baskı" placeholder="Baskı (ör. 1. baskı, Aralık 2026)" onInput={(e) => kunyeYaz('baski', e.currentTarget.value, false)} onChange={(e) => kunyeYaz('baski', e.currentTarget.value)} />
+              <input class="girdi" value={g.kunye.telif} maxLength={300} aria-label="Telif" placeholder={`Telif (ör. © 2026 ${g.yazar || 'Yazar Adı'})`} onInput={(e) => kunyeYaz('telif', e.currentTarget.value, false)} onChange={(e) => kunyeYaz('telif', e.currentTarget.value)} />
+            </div>
+            <span id="isbn-durumu" class={`kucuk ${isbnGecerli(g.kunye.isbn) === false ? 'hata' : 'soluk'}`}>{isbnGecerli(g.kunye.isbn) === null ? 'Doldurulan bilgiler ad sayfasının arkasında künye sayfası olur.' : isbnGecerli(g.kunye.isbn) ? 'ISBN doğru; basılı kapağa barkodu konur.' : 'ISBN’in son rakamı tutmuyor; yanlış yazılmış olabilir.'}</span>
+          </div>
+          <div class="kitap-ayari">
+            <label class="alan-adi" for="yazar-hakkinda">Yazar hakkında</label>
+            <textarea id="yazar-hakkinda" class="girdi" rows={3} maxLength={3000} value={g.yazarHakkinda} placeholder="Kitabın sonunda kendi sayfasında çıkar; boşsa sayfa konmaz." onInput={(e) => degis({ yazarHakkinda: e.currentTarget.value }, false)} onChange={(e) => degis({ yazarHakkinda: e.currentTarget.value })} />
+          </div>
+          <BasiliKapak istemci={istemci} evren={evren} eser={eser} sahneler={sahneler} sahneBasliklari={sahneBasliklari} g={g} degis={degis} kagitlar={KAGITLAR} kitapAdi={kitapAdi} guncel={() => son.current ?? g} />
           {hata && <p class="hata kucuk" role="alert">{hata}</p>}
         </div>
         <div class="kitap-onizleme" aria-label="Önizleme">

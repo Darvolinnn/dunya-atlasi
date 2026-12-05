@@ -89,6 +89,8 @@ import * as okurYayiniMod from './okur-yayini';
 import * as yogunluk from './yogunluk';
 import * as gokyuzu from './gokyuzu';
 import * as dunyaTablosu from './dunya-tablosu';
+import { yazmaIstatistigi } from './yazma-istatistigi';
+import { yazarlikKaniti, yazarlikKanitiDogrula } from './yazarlik-kaniti';
 import type { HesapSutunu } from '../alan/dunya-tablosu';
 import type { Donusum, KontrolCifti } from '../alan/hizalama';
 import * as gorunum from './gorunum';
@@ -112,7 +114,7 @@ import { EditorState } from 'prosemirror-state';
 import type { Node as PmNode } from 'prosemirror-model';
 import { pmNodeToSpans } from '@automerge/prosemirror';
 import { metinSemasi } from '../alan/metin-sema';
-import { gorunumDuzelt, type Kitap, type KitapEki, type KitapGorseli, type KitapGorunumu } from '../alan/kitap';
+import { gorunumDuzelt, isbnGecerli, type Kitap, type KitapEki, type KitapGorseli, type KitapGorunumu } from '../alan/kitap';
 import * as gecis from './gecis';
 import type { BaglamParcasiTanimi, GecisSartiGirdisi, KullanimBicimi } from '../veri/api';
 import type { DairInancTanimi } from '../veri/api';
@@ -2805,6 +2807,9 @@ export class Hizmet implements Omit<Istekler, 'jetonVer' | 'baglantiyiKes' | 'ye
   sablon({ evren, tur }: { evren: string; tur: string }) { return sablonlar.sablonBilgisi(this.evren(evren), tur); }
   // ---------- Dünya tablosu (K46) ----------
   dunyaTablosu({ evren, tur }: { evren: string; tur: string }) { return dunyaTablosu.tablo(this.evren(evren), tur); }
+  yazmaIstatistigi({ evren }: { evren: string }) { return yazmaIstatistigi(this.evren(evren)); }
+  yazarlikKaniti({ evren, eser }: { evren: string; eser: string }) { const e = this.evren(evren); this.eserKontrol(e, eser); return yazarlikKaniti(e, eser); }
+  yazarlikKanitiDogrula({ evren, dosya }: { evren: string; dosya: unknown }) { return yazarlikKanitiDogrula(this.evren(evren), dosya); }
   tabloHesaplariYaz({ evren, tur, sutunlar }: { evren: string; tur: string; sutunlar: HesapSutunu[] }) { dunyaTablosu.hesaplarYaz(this.sablonBaglami(evren), tur, sutunlar); }
   tabloAktar({ evren, tur, satirlar, guncelle, dene }: { evren: string; tur: string; satirlar: string[][]; guncelle: boolean; dene: boolean }) {
     return dunyaTablosu.aktar(this.sablonBaglami(evren), tur, satirlar, !!guncelle, !!dene);
@@ -3820,6 +3825,7 @@ export class Hizmet implements Omit<Istekler, 'jetonVer' | 'baglantiyiKes' | 'ye
     if (g.takvim) ekler.push(cikti.takvimEki(e));
     const h = g.harita ? cikti.haritaGorseli(e, g.harita) : null;
     if (h) { const gorsel = await this.kitapGorseli(e, h.gorsel); if (gorsel) ekler.push({ baslik: h.ad, girdiler: [], gorsel: { ...gorsel, alt: g.altMetinler[h.gorsel] || h.ad } }); }
+    if (g.yazarHakkinda) ekler.push({ baslik: 'Yazar Hakkında', girdiler: [], paragraflar: g.yazarHakkinda.split(/\n+/).map((x) => x.trim()).filter(Boolean) });
     const kapak = await this.kitapGorseli(e, g.kapak);
     if (kapak && g.kapak) kapak.alt = g.altMetinler[g.kapak] ?? '';
     return { kapak, ekler };
@@ -3878,6 +3884,13 @@ export class Hizmet implements Omit<Istekler, 'jetonVer' | 'baglantiyiKes' | 'ye
     const l: CiktiDenetimMaddesi[] = [];
     const boyut = (ad: string) => { const r = e.db.selectObject('SELECT en, boy FROM medya WHERE ad=?', [ad]); return r ? { en: Number(r.en) || 0, boy: Number(r.boy) || 0 } : null; };
     l.push(g.yazar ? { tur: 'tamam', baslik: `Yazar adı: ${g.yazar}` } : { tur: 'uyari', baslik: 'Yazar adı yok', aciklama: 'Mağazalar ve e-kitap okuyucuları yazar adını ister. Kitap görünümünde yazın.' });
+    const u = g.kunye, isbn = isbnGecerli(u.isbn);
+    if (!u.yayinevi && !u.isbn && !u.baski && !u.telif) l.push({ tur: 'uyari', baslik: 'Künye yok', aciklama: 'Basılı kitapta ve mağazalarda yayınevi, ISBN, baskı ve telif bilgisi istenir. Kitap görünümünde doldurun; boşsa künye sayfası konmaz.' });
+    else if (isbn === false) l.push({ tur: 'uyari', baslik: 'ISBN’in son rakamı tutmuyor', aciklama: `“${u.isbn}” yanlış yazılmış olabilir; barkod konmaz.` });
+    else if (isbn === null) l.push({ tur: 'bilgi', baslik: 'Künyede ISBN yok', aciklama: 'Mağazada satılacak basılı kitap için ISBN gerekir; kapağa barkod konmaz.' });
+    else l.push({ tur: 'tamam', baslik: `Künye: ISBN ${u.isbn}` });
+    if (g.qr.adres) l.push(/^https?:\/\//i.test(g.qr.adres) ? { tur: 'tamam', baslik: `Son sayfada QR kod: ${g.qr.adres}` } : { tur: 'uyari', baslik: 'QR kodun adresi “https://” ile başlamıyor', aciklama: `“${g.qr.adres}”: telefon bunu bağlantı olarak açmayabilir.` });
+    if (!g.yazarHakkinda.trim()) l.push({ tur: 'uyari', baslik: '“Yazar hakkında” sayfası yok', aciklama: 'Kitabın sonuna yazar hakkında kısa bir yazı konabilir. Kitap görünümünde yazın.' });
     if (!g.kapak) l.push({ tur: 'uyari', baslik: 'Kapak görseli yok', aciklama: 'Mağazalar kapak görseli ister; seçilmezse yalnız ad yazılı sade kapak çıkar.' });
     else {
       const b = boyut(g.kapak);
