@@ -19,6 +19,7 @@ import { KarsilastirmaSekmesi, SiradanGunSekmesi } from './Gundelik';
 import { GokyuzuSekmesi } from './Gokyuzu';
 import { DunyaTablosuSayfasi } from './DunyaTablosu';
 import { YazmaIstatistigiSayfasi } from './YazmaIstatistigi';
+import { YazarlikKanitiSayfasi } from './YazarlikKaniti';
 import { YogunlukSekmesi } from './Yogunluk';
 import { DerlemeSekmesi } from './Derleme';
 import { SozlukSekmesi } from './Sozluk';
@@ -87,6 +88,7 @@ export function EvrenEkrani({ istemci, kod, sekme, alt = null }: { istemci: Iste
           : sekme === 'matris' ? <BolumMatrisiGorunumu istemci={istemci} evren={kod} eser={alt} />
           : sekme === 'gun' ? <SiradanGunSekmesi istemci={istemci} evren={kod} surum={surum} />
           : sekme === 'istatistik' ? <YazmaIstatistigiSayfasi key={kod} istemci={istemci} evren={kod} />
+          : sekme === 'kanit' ? <YazarlikKanitiSayfasi key={kod} istemci={istemci} evren={kod} />
           : sekme === 'tablo' ? <DunyaTablosuSayfasi key={kod} istemci={istemci} evren={kod} />
           : sekme === 'gokyuzu' ? <GokyuzuSekmesi key={kod} istemci={istemci} evren={kod} surum={surum} />
           : sekme === 'yogunluk' ? <YogunlukSekmesi key={kod} istemci={istemci} evren={kod} surum={surum} />

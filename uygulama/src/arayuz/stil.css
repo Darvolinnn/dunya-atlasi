@@ -2251,3 +2251,13 @@ button.isi-hucre:hover, button.isi-hucre:focus-visible { outline: 2px solid var(
 .qr-alanlari .girdi { width: 100%; }
 .qr-onizleme { width: 92px; height: 92px; grid-row: span 3; }
 .qr-onizleme svg { width: 100%; height: 100%; display: block; border-radius: 4px; }
+
+/* Yazarlık kanıtı (K46) */
+.yazarlik-kaniti { display: grid; gap: 14px; max-width: 760px; }
+.kanit-karti { display: grid; gap: 10px; }
+.kanit-karti h3 { margin: 0; }
+.kanit-bilgileri { display: grid; grid-template-columns: max-content 1fr; gap: 6px 18px; margin: 0; font-size: 0.92rem; }
+.kanit-bilgileri dt { color: var(--soluk-yazi, inherit); opacity: 0.75; }
+.kanit-bilgileri dd { margin: 0; }
+.kanit-ozeti { font-variant-numeric: tabular-nums; letter-spacing: 0.02em; word-break: break-all; }
+.kanit-dogru { color: var(--basari, #4d8a4f); margin: 0; }

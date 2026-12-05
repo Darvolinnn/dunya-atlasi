@@ -1,5 +1,6 @@
 // Arayüz ile veritabanı çalışanı arasındaki istekler. Arayüz veritabanına yalnızca bunlarla erişir.
 import type { Islem } from '../alan/islem';
+import type { KanitDosyasi } from '../alan/yazarlik-kaniti';
 import type { BagGorunumu } from '../alan/bag-gorunumu';
 import type { Alfabe } from '../alan/alfabe';
 import type { Akis, EvrenTarihi, Fark, Karsilastirma, ParalelTakvim, Takvim, ZamanSeti } from '../alan/tarih';
@@ -1010,6 +1011,9 @@ import type { KenarOlgusu as KenarOlgusu_ } from '../alan/kenar-olgulari';
 /** Yazma ekranının kenarındaki olgular ve sahnedeki çelişkiler (K46). */
 export interface SahneOlgulari { kayitlar: { kod: string; ad: string; tur?: string; olgular: KenarOlgusu_[] }[]; bulgular: import('../alan/metin-denetimi').MetinBulgusu[] }
 /** Çıktı öncesi denetimin bir maddesi (K46). bag: ilgili araç sayfası. */
+/** Yazarlık kanıtının doğrulanması (K46): dosyanın biçimi, zincirin kendi tutarlılığı, kayıtların bu evrendeki metinle uyuşması. */
+export type KanitDogrulamasi = { durum: 'gecersiz'; aciklama: string }
+  | { durum: 'bozuk' | 'dogru' | 'eksik'; eser: string; olusturma: string; toplam: number; bozukHalka?: number; uyusan: number; bulunamayan: number; farkli: number[] };
 export interface CiktiDenetimMaddesi { tur: 'tamam' | 'uyari' | 'bilgi'; baslik: string; aciklama?: string; bag?: 'metin-denetimi' }
 export interface CiktiSahnesi { kod: string; ad: string; calisma: string | null; metinli: boolean }
 export interface CiktiAgaci { dogrudan: CiktiSahnesi[]; bolumler: { kod: string; ad: string; sahneler: CiktiSahnesi[] }[] }
@@ -1358,6 +1362,8 @@ export interface Istekler {
   gokyuzuAyi(a: { evren: string; yil: number; ay: number }): GokyuzuAyi;
   dunyaTablosu(a: { evren: string; tur: string }): DunyaTablosu;
   yazmaIstatistigi(a: { evren: string }): YazmaIstatistigi;
+  yazarlikKaniti(a: { evren: string; eser: string }): Promise<KanitDosyasi>;
+  yazarlikKanitiDogrula(a: { evren: string; dosya: unknown }): Promise<KanitDogrulamasi>;
   tabloHesaplariYaz(a: { evren: string; tur: string; sutunlar: import('../alan/dunya-tablosu').HesapSutunu[] }): void;
   tabloAktar(a: { evren: string; tur: string; satirlar: string[][]; guncelle: boolean; dene: boolean }): TabloAktarimi;
   gokyuzuCakismaAra(a: { evren: string; baslangic: string; bitis: string; kosullar: GokyuzuKosulu[]; mevsim?: string | null }): GokyuzuCakismalari;
