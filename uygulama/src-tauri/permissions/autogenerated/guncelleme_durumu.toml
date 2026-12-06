@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-guncelleme-durumu"
+description = "Enables the guncelleme_durumu command without any pre-configured scope."
+commands.allow = ["guncelleme_durumu"]
+
+[[permission]]
+identifier = "deny-guncelleme-durumu"
+description = "Denies the guncelleme_durumu command without any pre-configured scope."
+commands.deny = ["guncelleme_durumu"]
