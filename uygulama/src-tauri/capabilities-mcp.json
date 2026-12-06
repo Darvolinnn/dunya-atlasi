@@ -1,0 +1,6 @@
+{
+  "identifier": "mcp-kopru",
+  "description": "Yalnız deneme derlemesinde (mcp özelliği): Tauri MCP köprüsünün ana pencerede çalışması. Programa çalışırken eklenir; capabilities klasöründe değildir, kurulum derlemesine girmez.",
+  "windows": ["ana"],
+  "permissions": ["mcp-bridge:default"]
+}

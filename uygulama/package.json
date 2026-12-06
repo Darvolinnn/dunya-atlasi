@@ -10,6 +10,7 @@
     "test": "vitest run",
     "denetle": "tsc --noEmit",
     "uygulama": "tauri dev",
+    "uygulama:mcp": "tauri dev --features mcp --config src-tauri/tauri.mcp.conf.json",
     "kurulum": "tauri build",
     "sina:tarayici": "playwright test"
   },
