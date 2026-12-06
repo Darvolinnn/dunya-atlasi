@@ -21,6 +21,8 @@ jobs:
         working-directory: uygulama
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -53,7 +55,19 @@ jobs:
           else
             echo "::warning::GOOGLE_MASAUSTU_ISTEMCI / GOOGLE_MASAUSTU_GIZLI yok ya da biçimi yanlış; program Google girişi olmadan derleniyor."
           fi
-      - run: npx tauri build
+      # Derleme numarası (K47): `main`'deki işleme sayısı. Programın sürümü 0.1.<numara> olur ve numara programa gömülür;
+      # program Drive'daki derleme bundan büyükse kendini günceller. Yalnız `main`'de: deneme dalları güncellemeyi bozmasın.
+      - name: Derleme numarası
+        if: github.ref == 'refs/heads/main'
+        shell: bash
+        run: |
+          n=$(git rev-list --count HEAD)
+          echo "DUNYA_DERLEME=$n" >> "$GITHUB_ENV"
+          echo "SURUM_AYARI={\"version\":\"0.1.$n\"}" >> "$GITHUB_ENV"
+          echo "Derleme $n"
+      - name: Kurulum dosyası
+        shell: bash
+        run: npx tauri build ${SURUM_AYARI:+--config "$SURUM_AYARI"}
       - name: Kurulum dosyasını adlandır
         shell: pwsh
         run: |
@@ -77,3 +91,12 @@ jobs:
             gh release edit windows --notes $not
           }
           gh release upload windows Dunya-Atlasi-kurulum.exe --clobber
+      # Program Drive'dan kendini günceller (K47): kurulum dosyası kullanıcının Drive'ındaki programa ait gizli klasöre.
+      - name: Drive'a koy
+        if: github.ref == 'refs/heads/main'
+        shell: bash
+        env:
+          GOOGLE_MASAUSTU_ISTEMCI: ${{ secrets.GOOGLE_MASAUSTU_ISTEMCI }}
+          GOOGLE_MASAUSTU_GIZLI: ${{ secrets.GOOGLE_MASAUSTU_GIZLI }}
+          GOOGLE_GUNCELLEME_ANAHTARI: ${{ secrets.GOOGLE_GUNCELLEME_ANAHTARI }}
+        run: node betikler/drive-guncelleme-yukle.mjs Dunya-Atlasi-kurulum.exe guncelleme-windows.exe "$DUNYA_DERLEME"

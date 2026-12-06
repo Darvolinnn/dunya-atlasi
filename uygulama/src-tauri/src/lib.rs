@@ -4,6 +4,7 @@
 // değiştirilirse eski veri görünmez. Android'de sayfa uygulamanın kendi adresinden gelir (masaüstüne özgü parçalar
 // `cfg(desktop)` ile ayrılır; DEVIR §0.21).
 mod google;
+mod guncelleme;
 mod yerel_yedek;
 
 use tauri::ipc::{InvokeBody, Request, Response};
@@ -155,9 +156,43 @@ macro_rules! istekler {
     () => {
         tauri::generate_handler![
             google_izin, google_cikis, yerel_yedek_yeri, yerel_yedek_listele, yerel_yedek_oku, yerel_yedek_yaz,
-            yerel_yedek_sil, yerel_yedek_klasoru_ac, pencereyi_kapat
+            yerel_yedek_sil, yerel_yedek_klasoru_ac, pencereyi_kapat, guncelleme_durumu
         ]
     };
+}
+
+/// Programın Drive'dan inen yeni sürümü için klasör (K47).
+fn guncelleme_klasoru<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Option<guncelleme::Klasor> {
+    app.path().app_cache_dir().ok().map(|d| guncelleme::Klasor(d.join("guncelleme")))
+}
+
+/// İndirilmiş ve kurulmayı bekleyen yeni sürüm (tablette "Güncelle" şeridi için); yoksa `None`.
+#[derive(serde::Serialize)]
+struct GuncellemeBilgisi {
+    derleme: u64,
+}
+
+#[tauri::command]
+fn guncelleme_durumu<R: tauri::Runtime>(app: tauri::AppHandle<R>) -> Option<GuncellemeBilgisi> {
+    let kendi = guncelleme::derleme()?;
+    guncelleme_klasoru(&app)?.hazir(kendi).map(|h| GuncellemeBilgisi { derleme: h.derleme })
+}
+
+/// Arka planda Drive'a bakar (K47). Drive'a bağlı değilse (saklı Google bağlantısı yoksa) bir şey yapmaz.
+fn guncellemeyi_izle<R: tauri::Runtime>(app: tauri::AppHandle<R>) {
+    let Some(kendi) = guncelleme::derleme() else { return };
+    let Some(ist) = google::derlemedeki_istemci() else { return };
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(guncelleme::ILK_BEKLEME).await;
+        loop {
+            let durum = app.state::<google::Durum>();
+            let izin = durum.izin(&ist, &google::Uclar::default(), None, true, |_| Err(String::new())).await;
+            if let (Ok(Some(izin)), Some(klasor)) = (izin, guncelleme_klasoru(&app)) {
+                let _ = guncelleme::denetle(guncelleme::DRIVE, &izin.jeton, &klasor, kendi).await;
+            }
+            tokio::time::sleep(guncelleme::ARALIK).await;
+        }
+    });
 }
 
 /// Drive bağlantısı kesilince bu oturumdaki yenileme anahtarı Google'da geri alınır.
@@ -236,10 +271,20 @@ pub fn run() {
             #[cfg(all(feature = "mcp", debug_assertions))]
             app.add_capability(include_str!("../capabilities-mcp.json"))?;
             ana_pencere(app)?;
+            guncellemeyi_izle(app.handle().clone());
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("Dünya Atlası açılamadı");
+        .build(tauri::generate_context!())
+        .expect("Dünya Atlası açılamadı")
+        .run(|_app, _olay| {
+            // Windows: program kapanınca Drive'dan inmiş yeni sürüm sessiz kurulur (K47).
+            #[cfg(windows)]
+            if let tauri::RunEvent::Exit = _olay {
+                if let Some(k) = guncelleme_klasoru(_app) {
+                    guncelleme::kapanista_kur(&k);
+                }
+            }
+        });
 }
 
 /// Windows: kurulu programda sayfa sabit yerel adresten gelir; pencere son yerinde ya da ekranı kaplayarak açılır.

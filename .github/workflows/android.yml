@@ -25,6 +25,8 @@ jobs:
       IMZA_PAROLASI: ${{ secrets.ANDROID_IMZA_PAROLASI }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -72,9 +74,19 @@ jobs:
         run: |
           echo "$IMZA_DEPOSU" | base64 -d > src-tauri/gen/android/imza.jks
           printf 'storeFile=imza.jks\nkeyAlias=dunya-atlasi\npassword=%s\n' "$IMZA_PAROLASI" > src-tauri/gen/android/keystore.properties
+      # Derleme numarası (K47): `main`'deki işleme sayısı. Programın sürümü 0.1.<numara> olur ve numara programa gömülür;
+      # program Drive'daki derleme bundan büyükse kendini günceller. Yalnız `main`'de: deneme dalları güncellemeyi bozmasın.
+      - name: Derleme numarası
+        if: github.ref == 'refs/heads/main'
+        shell: bash
+        run: |
+          n=$(git rev-list --count HEAD)
+          echo "DUNYA_DERLEME=$n" >> "$GITHUB_ENV"
+          echo "SURUM_AYARI={\"version\":\"0.1.$n\"}" >> "$GITHUB_ENV"
+          echo "Derleme $n"
       - name: APK (imzalı)
         if: env.IMZA_DEPOSU != ''
-        run: npx tauri android build --apk --target aarch64
+        run: npx tauri android build --apk --target aarch64 ${SURUM_AYARI:+--config "$SURUM_AYARI"}
       - name: APK (deneme anahtarıyla)
         if: env.IMZA_DEPOSU == ''
         run: npx tauri android build --apk --target aarch64 --debug
@@ -109,3 +121,11 @@ jobs:
             gh release edit "$etiket" --notes "$not"
           fi
           gh release upload "$etiket" Dunya-Atlasi-tablet.apk --clobber
+      # Tablet kendini Drive'dan günceller (K47): yalnız `main`'in imzalı APK'sı.
+      - name: Drive'a koy
+        if: github.ref == 'refs/heads/main' && env.IMZA_DEPOSU != ''
+        env:
+          GOOGLE_MASAUSTU_ISTEMCI: ${{ secrets.GOOGLE_MASAUSTU_ISTEMCI }}
+          GOOGLE_MASAUSTU_GIZLI: ${{ secrets.GOOGLE_MASAUSTU_GIZLI }}
+          GOOGLE_GUNCELLEME_ANAHTARI: ${{ secrets.GOOGLE_GUNCELLEME_ANAHTARI }}
+        run: node betikler/drive-guncelleme-yukle.mjs Dunya-Atlasi-tablet.apk guncelleme-tablet.apk "$DUNYA_DERLEME"
