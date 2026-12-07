@@ -69,6 +69,7 @@ Belgedeki adlar (Velkar, Kaelen, Elin, Kuzey Kalesi…) yalnızca davranışı a
 | Soru kütüphanesinin başlangıç seti | Ek A |
 | Harita uzayı ve işaretler; harita ekranı | §8.1 |
 | Harita kipleri (geometri, süre ağı, kroki) | §8.4 |
+| Üç boyutlu dünya haritası, arazi, görünüş biçimleri, yolculuk | §8.8 |
 | Kural tabanlı denetimler | §9.1 |
 | İnceleme kuyruğu: ne açar, ne kapatır | §9.3 |
 | Eşitleme, çatışma, cihazlar, sürüm uyumu | §10 |
@@ -822,6 +823,21 @@ Kapılar, pencereler, katlar, görüşü kapatan unsurlar. Bir sahne için karak
 ### 8.7 Tablet kalemi
 
 Sayfayı kaydırma ile işaret taşıma birbirine karışmaz; kalem kipleri (seçme, çizme, taşıma) arasında görünür biçimde geçilir (§12.2).
+
+
+### 8.8 Üç boyutlu dünya haritası (K46)
+
+Bir evrende resimli haritaların (§8.1) yanında **üç boyutlu dünya haritaları** da olabilir. Üç boyutlu harita bir gezegenin, diskin ya da başka bir dünyanın bütün yüzeyidir; resimli haritaların yerini almaz, onlarla aynı listede durur ve bir mekân kaydına (gezegen, alem…) bağlanır.
+
+- **Şekil ve büyüklük:** dünyanın şekli seçilir: *küre*, *basık küre* (kutuplardan basık; basıklık oranı girilir; Dünya'nın geoit farkı bu ölçekte görünmediği için ayrıca modellenmez), *uzamış* (üç ekseni ayrı uzunlukta, yumurta ya da küçük uydu biçimi), *disk* (düz dünya; kenarı uçurum ya da duvar) ve *halka* (simit biçimi; dış ve kesit yarıçapı). Büyüklük kilometreyle girilir; varsayılan Dünya'nınkidir (6.371 km yarıçap). Şekil ve büyüklük sonradan değişebilir; arazi yüzeyin açılımında durduğu için yerinde kalır.
+- **Aynı dünya, iki görünüş:** *şekil görünüşü* dünyayı kendi biçiminde gösterir (döndürülür, yaklaşılır; yaklaştıkça arazi belirginleşir); *düz görünüş* yüzeyin açılımıdır. Küre, basık küre ve uzamış şekilde açılım enlem-boylam açılımıdır (kutuplara doğru şekiller uzar; uyarı lejantta yazar); diskte disk kendisidir; halkada açılım iki yönde de sarılan bir dikdörtgendir. İki görünüş aynı veriyi gösterir; her araç ikisinde de çalışır.
+- **Ayrıntı:** bütün yüzey yaklaşık 10 km'lik ızgarayla tutulur (Dünya büyüklüğünde 4.096 × 2.048 nokta). Yazar istediği yerlerde **ayrıntılı bölge** açar: bölge kendi ızgarasıyla 100 m'ye kadar ayrıntılıdır (bir bölge en çok 4.096 × 4.096 nokta, 100 m'de yaklaşık 400 km kenar; bölge sayısı sınırsız). Ekranda yakın yer ayrıntılı, uzak yer kaba çizilir; aynı anda çizilen üçgen sayısı cihazın kaldırabildiğiyle sınırlıdır (cihaz deneyi: Windows ve tablette yaklaşık 8 milyon üçgen akıcı).
+- **Arazi yapımı (Alhora 21):** *kendiliğinden üretim* (tohum, kara oranı, dağlıklık; aynı tohum her cihazda aynı araziyi verir); *hazır kara şekilleri* (kıta, dağlık kıyı, volkanik ada, takımada, sıradağ, yarımada, iç deniz) haritaya yerleştirilir, döndürülür, ölçeklenir; *fırçalar*: yükselt, oy, düzleştir, yumuşat, deniz seviyesine indir (yarıçap km olarak, güç; tablette kalem basıncı güce eklenir, §8.7); *deniz seviyesi* değiştirilebilir. **Nehir:** yazar kaynağı koyar, nehir en dik inişle denize kendiliğinden akar; çukura düşerse orada göl dolar ve taşınca sürer; denize döküldüğü yere istenirse haliç açılır. Arazi değişince nehrin yolu yeniden hesaplanır. **Göl** elle de konur (su yüzeyi yüksekliğiyle). **Bölge** (§8.2) ve **yazı** (yer adı, yüzey boyunca eğilebilen) üç boyutlu haritada da çizilir.
+- **Altlık:** yüklenmiş bir harita resmi isteğe bağlı olarak düz görünüşe oturtulur (§8.5 hizalamasıyla) ve şekil görünüşünde yüzeye sarılır; saydamlığı ayarlanır. Yükselti resimden çıkarılmaz; yazar resmin üstünden çizer.
+- **İşaretler, kayıtlar, rotalar, zaman:** §8.1–§8.2'deki işaretler, yaklaşık bölgeler, bölgeler, yollar, yer kartı, çekmece ve zaman kaydırıcısı üç boyutlu haritada da aynı anlamla çalışır. Haritanın uzayı yüzeyin açılımıdır; uzaklık yüzey boyunca ölçülür. Büyüklüğü bilinen bir dünya olduğu için ölçek kendiliğinden tanımlıdır (§8.4 ölçekli geometri).
+- **Görünüş biçimleri (Alhora 22):** *doğal* (varsayılan), *boyalı*, *parşömen*, *hologram*. Biçim yalnız görünüşü değiştirir, veriyi değil; haritanın künyesinde saklanır.
+- **Yolculuk (Alhora 23):** iki yer seçilir; çizilmiş bir yol varsa o, yoksa arazide en kolay yürüyüş yolu kullanılır (deniz geçilmez; dik yamaç yavaşlatır). Program yürüyüş süresini, evren takvimine göre varış gününü ve saatini, günde yürünen saate göre gece konaklama sayısını, yol boyunca **yükselti profilini** verir ve yolculuğu harita üstünde **canlandırır** (kafile yol boyunca ilerler, görünüş onu izler). Hız eğime göre hesaplanır; ulaşım biçimi ve rota koşulları §8.4'teki gibi uygulanır. Hesabın varsayımları (hız, günlük saat) sonuçla birlikte yazılır.
+- **Saklama:** arazi işlemlerden türetilir (§10.1): üretim ayarları, yerleştirilen kara şekilleri, her fırça darbesi, nehir kaynakları ve göller işlem günlüğüne yazılır ve eşitlenir; yükselti ızgaraları her cihazda bu işlemlerden yeniden hesaplanır ve yalnız o cihazda önbellekte tutulur. Hesap her cihazda aynı sonucu verecek biçimde (tarayıcının değişebilen matematik işlevleri kullanılmadan) yapılır. Hesap arka planda, parça parça yürür; program donmaz.
 
 ---
 
