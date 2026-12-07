@@ -18,7 +18,7 @@ function ilkKalite(): Kalite {
 }
 import type { AraziIstegi } from './arazi-calisani';
 
-export interface DunyaIsareti { kod: string; ad: string; u: number; v: number; kesinlik: 'kesin' | 'yaklasik'; tur?: string }
+export interface DunyaIsareti { kod: string; ad: string; u: number; v: number; kesinlik: 'kesin' | 'yaklasik'; tur?: string; /** Bağlı kaydın adresi. */ adres?: string }
 export interface DunyaYazisi { kod: string; metin: string; u: number; v: number; boy: number; aci: number }
 
 export interface DunyaHaritasi {
@@ -39,6 +39,8 @@ export interface DunyaEylemleri {
   /** Son arazi değişikliğini geri alır. */
   geriAl(): void;
   yazi(kod: string | null, deger: DunyaYazisiDegeri | null): void;
+  /** İşaret konacak yer seçildi: kayıt seçtirilip işaret konur. Ekran yeri sayfaya göredir. */
+  isaretYeri?(a: { u: number; v: number; kesinlik: 'kesin' | 'yaklasik'; yaricap: number | null; ekran: { left: number; top: number } }): void;
 }
 
 type Arac = 'gez' | FircaTuru | 'kara-sekli' | 'nehir' | 'gol' | 'bolge' | 'yazi' | 'kesin' | 'yaklasik' | 'yol' | 'yolculuk';
@@ -186,7 +188,7 @@ export function Dunya3BEkrani({ d, eylem, ilkKamera }: { d: DunyaHaritasi; eylem
     c.araziYukle(a); setKare((k) => k + 1);
   };
   const darbeBitir = () => { const dr = darbe.current; darbe.current = null; if (dr && dr.f.noktalar.length) eylem.islem({ tur: 'firca', darbe: dr.f }); };
-  const tikla = (x: number, y: number) => {
+  const tikla = (x: number, y: number, ekran: { left: number; top: number }) => {
     const c = cizici.current, a = yerelArazi.current; if (!c || !a) return;
     const uv = c.sec(x, y); if (!uv) return;
     if (arac === 'kara-sekli') {
@@ -198,6 +200,10 @@ export function Dunya3BEkrani({ d, eylem, ilkKamera }: { d: DunyaHaritasi; eylem
     } else if (arac === 'gol') {
       golKoy(a, uv[0], uv[1], golSeviye); c.araziYukle(a); setKare((n) => n + 1); eylem.islem({ tur: 'gol', u: uv[0], v: uv[1], seviye: golSeviye });
     } else if (arac === 'yazi') setYeniYazi({ u: uv[0], v: uv[1], metin: '' });
+    else if ((arac === 'kesin' || arac === 'yaklasik') && eylem.isaretYeri) {
+      // Yaklaşık bölgenin yarıçapı u biriminde: varsayılan 150 km.
+      eylem.isaretYeri({ u: uv[0], v: uv[1], kesinlik: arac, yaricap: arac === 'yaklasik' ? 150 / acilimOlcusu(d.sekil).en : null, ekran });
+    }
     else if (arac === 'yolculuk') {
       if (!yolculuk.bas || yolculuk.son) setYolculuk({ bas: uv });
       else setYolculuk({ bas: yolculuk.bas, son: uv, sonuc: yolBul(a, yolculuk.bas, uv) });
@@ -247,7 +253,7 @@ export function Dunya3BEkrani({ d, eylem, ilkKamera }: { d: DunyaHaritasi; eylem
   const isaretYukari = (e: PointerEvent) => {
     const s = surukle.current;
     dokunuslar.current.delete(e.pointerId);
-    if (s && !s.firca && Math.hypot(e.clientX - s.x, e.clientY - s.y) < 4 && e.button === 0) { const [x, y] = yerel(e); tikla(x, y); }
+    if (s && !s.firca && Math.hypot(e.clientX - s.x, e.clientY - s.y) < 4 && e.button === 0) { const [x, y] = yerel(e); tikla(x, y, { left: e.clientX, top: e.clientY + 8 }); }
     if (dokunuslar.current.size === 0) { surukle.current = null; darbeBitir(); }
   };
   const tekerlek = (e: WheelEvent) => {
@@ -317,9 +323,9 @@ export function Dunya3BEkrani({ d, eylem, ilkKamera }: { d: DunyaHaritasi; eylem
           </form>;
         })()}
         {yerler.filter((x) => x.y.gorunur).map(({ i, y }) => (
-          <button key={i.kod} class={`harita-isaret${i.kesinlik === 'yaklasik' ? ' yaklasik' : ''}`} style={{ left: `${y.x}px`, top: `${y.y}px` }} aria-label={i.ad}>
+          <a key={i.kod} class={`harita-isaret${i.kesinlik === 'yaklasik' ? ' yaklasik' : ''}`} style={{ left: `${y.x}px`, top: `${y.y}px` }} aria-label={i.ad} href={i.adres}>
             <span class="harita-etiket">{i.ad}</span>
-          </button>
+          </a>
         ))}
         <div class="harita-araclar" role="toolbar" aria-label="Harita araçları" aria-orientation="vertical">
           <span class="arac-grubu">Arazi</span>
@@ -367,7 +373,9 @@ export function Dunya3BEkrani({ d, eylem, ilkKamera }: { d: DunyaHaritasi; eylem
               <button class="dugme kucuk">Resim seç…</button>
             </>}
             {cekmece === 'yolculuk' && yolculuk && <YolculukCekmecesi y={yolculuk} oynat={() => setKafile(0)} />}
-            {cekmece === 'isaretler' && <ul class="isaret-listesi">{d.isaretler.map((i) => <li key={i.kod}>{i.ad}</li>)}</ul>}
+            {cekmece === 'isaretler' && (d.isaretler.length
+              ? <ul class="isaret-listesi">{d.isaretler.map((i) => <li key={i.kod}><a href={i.adres}>{i.ad}</a> <button class="dugme sade kucuk" onClick={() => { const c = cizici.current; if (c) { c.kamera.u = i.u; c.kamera.v = i.v; setKare((n) => n + 1); } }}>Göster</button></li>)}</ul>
+              : <p class="soluk kucuk">Henüz işaret yok. Soldan "Kesin yer" ya da "Yaklaşık bölge"yi seçip haritada yeri tıklayın; sonra bağlanacak kaydı seçin.</p>)}
           </aside>
         ) : <button class="dugme kucuk cekmece-ac" onClick={() => setCekmece('arazi')}>Arazi ve işaretler</button>}
       </div>
