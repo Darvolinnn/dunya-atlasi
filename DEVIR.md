@@ -523,9 +523,10 @@ Adımlar:
 - [x] `GOOGLE_GUNCELLEME_ANAHTARI` GitHub'da (6 Aralık 20:27 UTC; parola kasasındaki programın kendi kaydı, betik panoya aldı, kullanıcı yapıştırdı). İlk `main` derlemesinde iki "Drive'a koy" adımı da başarılı: derleme 566, `guncelleme-windows.exe` 7.682.917 bayt, `guncelleme-tablet.apk` 14.461.131 bayt.
 - [x] Windows'a 566 eski görevle kuruldu (7 Aralık 00:00 TR, günlükte `kurulum cikis 0`).
 - Sayfaya `<meta name="derleme">` yazılır (`vite.config.ts`): kurulu programın derlemesi program açıkken `curl http://localhost:41730/` ile okunur (gizli kopya sorunu olmadan). Deneme yolu (görev kapatılamazsa): eski görev yalnız program kapalıyken ve :00/:30'da kurar; yeni derleme Drive'a inince program masaüstü kısayolundan açılır, ~3 dk sonra kapatılır, hemen yeniden açılır ve etiket okunur; görev günlüğünde o arada kurulum olmamalı.
-- [ ] Eski görev geçici devre dışı (uzaktan `schtasks /change /disable` "Erişim engellendi"; kullanıcı Görev Zamanlayıcı'dan kapatacak). Kapalıyken 567 çıkar; program açılıp kapanınca Drive'dan kurulduğu ekrandan doğrulanır. Not: Claude'un uzaktan oturumu `%LOCALAPPDATA%`'yı gizli kopyadan görür, sürüm ekrandan (Dosya Gezgini › Özellikler › Ayrıntılar) okunmalı.
-- [ ] Windows'ta Drive'dan güncelleme gerçek ekrandan doğrulandı; sonra eski görev kaldırıldı.
-- [ ] Tablette "Güncelle" şeridiyle kurulum doğrulandı.
+- [x] Windows'ta Drive'dan güncelleme doğrulandı (7 Aralık 16:06–16:11 TR): kurulu 566, Drive'da 569; program kısayoldan açıldı (etiket yok), 4 dk sonra kapatıldı, yeniden açılınca `localhost:41730` etiketi 569; eski görev o arada çalışmadı (günlükte son kurulum 00:00).
+- [x] Eski görev "Dünya Atlası güncelleme" kullanıcı tarafından silindi (7 Aralık 16:24 TR; uzaktan değiştirme "Erişim engellendi"), sorguyla doğrulandı. Belgeler'deki eski betikler (dunya-denetle/kur/otomatik-ayarla/drive-anahtari.ps1, günlük, sürüm dosyası) duruyor, kullanıcı isterse kaldırılır.
+- [x] Tablete 569 bir kez `adb install -r` ile kuruldu (7 Aralık 14:5x UTC; sürüm kodu 1569, GitHub'daki APK ile aynı).
+- [ ] Tablette sonraki sürümün "Güncelle" şeridiyle kurulması görülecek (ilk yeni `main` derlemesinde).
 
 ## 1. Önce oku (sırayla)
 
