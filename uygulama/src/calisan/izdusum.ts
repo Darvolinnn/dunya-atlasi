@@ -21,6 +21,7 @@ import { BILGI_ALANLARI, IDDIA_ALANLARI, bilgiDegeri, iddiaDegeri } from '../ala
 import { akisGecerli, kisitGecerli, paralelGecerli, tarihCoz, tarihMi, takvimGecerli, VARSAYILAN_TAKVIM, type EvrenTarihi, type Takvim, type ZamanSeti } from '../alan/tarih';
 import { BIRIM, donusumGecerli } from '../alan/hizalama';
 import { goreliCoz } from '../alan/goreli';
+import { araziIslemiTemizle, bicimTemizle, sekilTemizle, uretimTemizle, yaziTemizle } from '../alan/dunya3b/denetim';
 
 /** Evrenin şu anki takvimi (§3.4). */
 export function takvimOku(db: Database): Takvim {
@@ -132,7 +133,7 @@ function tarihleriYenidenHesapla(db: Database) {
 }
 
 /** Görünen tabloların yapısı değişince artar; açılışta tablolar günlükten yeniden kurulur. */
-export const IZDUSUM_SURUMU = 61;
+export const IZDUSUM_SURUMU = 62;
 /**
  * Tabloları silmeden geçilebilen sürümler (K38, D2): anahtar, varılan sürümdür. Yalnız var olan tablolara dokunmadan
  * yeni tablo ekleyen ve yeni tabloyu var olan tablolardan doldurabilen sürüm buraya yazılır; öbür her değişiklikte
@@ -867,6 +868,30 @@ CREATE TABLE IF NOT EXISTS olcekli_araziler(
   deger TEXT NOT NULL,
   silindi INTEGER NOT NULL DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS dunyalar(
+  harita TEXT PRIMARY KEY,
+  sekil TEXT NOT NULL,
+  uretim TEXT,
+  bicim TEXT NOT NULL DEFAULT 'dogal',
+  duzenleme INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS dunya_islemleri(
+  kod TEXT PRIMARY KEY,
+  harita TEXT NOT NULL,
+  islem TEXT NOT NULL,
+  saat INTEGER NOT NULL, kurulum TEXT NOT NULL, sira INTEGER NOT NULL,
+  zaman INTEGER NOT NULL,
+  silindi INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS dunya_islemleri_harita ON dunya_islemleri(harita);
+CREATE TABLE IF NOT EXISTS dunya_yazilari(
+  kod TEXT PRIMARY KEY,
+  harita TEXT NOT NULL,
+  deger TEXT NOT NULL,
+  olusturma INTEGER NOT NULL,
+  silindi INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS dunya_yazilari_harita ON dunya_yazilari(harita);
 `;
 export const IZDUSUM_TABLOLARI = ['evren', 'kayitlar', 'metinler', 'baglantilar', 'iliskiler', 'degisimler', 'izler', 'iz_gozlemleri', 'alan_bosluklari', 'varsayilan_kararlari', 'fetih_cevaplari', 'surec_kurallari', 'surec_baglari', 'surec_adimlari', 'hukuk_kurallari', 'dayaniklilik', 'haber_kanallari', 'haber_cikislari', 'dil_tanimlari', 'ad_bicimleri', 'dil_yeterlilikleri', 'teknoloji_tanimlari', 'motif_yorumlari', 'kalitim_ozellikleri', 'kalitim_degerleri', 'veraset_kurallari', 'sahne_niyetleri', 'montaj_hedefleri', 'gundelik_kartlari', 'belge_sunumlari', 'kitap_gorunumleri', 'akilli_listeler', 'okur_yayinlari', 'metin_isaretleri', 'metin_isaret_yerleri', 'derlemeler', 'evren_surumleri', 'dallar', 'yayimlar', 'yayim_kararlari', 'masalar', 'paketler', 'medya',
   'gokyuzu_tanimi',
@@ -888,6 +913,7 @@ IZDUSUM_TABLOLARI.push('harita_kunyeleri');
 IZDUSUM_TABLOLARI.push('surec_sorumlulari');
 IZDUSUM_TABLOLARI.push('iz_kayitlari');
 IZDUSUM_TABLOLARI.push('olcekli_olcekler', 'olcekli_araziler');
+IZDUSUM_TABLOLARI.push('dunyalar', 'dunya_islemleri', 'dunya_yazilari');
 
 type Uygulayici = (db: Database, i: Islem) => void;
 
@@ -2644,6 +2670,52 @@ export const UYGULAYICILAR: Record<string, Uygulayici> = {
     });
     alanYaz(db, i, k, 'olcekli_arazi', deger);
     alanYaz(db, i, k, 'olcekli_arazi_silindi', false);
+  },
+  /** 3B dünya haritası (§8.8): işaret ve çizimler haritalar tablosundaki 1×1 uzayda (u, v) durur. */
+  dunya_olustur(db, i) {
+    const v = i.veri as { kod?: unknown; ad?: unknown; yer?: unknown; sekil?: unknown; uretim?: unknown; bicim?: unknown };
+    const sekil = sekilTemizle(v.sekil);
+    if (typeof v.kod !== 'string' || !sekil) return;
+    if (db.selectValue('SELECT 1 FROM haritalar WHERE kod=?', [v.kod]) !== undefined) return;
+    db.exec({ sql: "INSERT INTO haritalar(kod, ad, yer, en, boy, katmanlar, olusturma, duzenleme) VALUES(?,?,?,1,1,'[]',?,?)",
+      bind: [v.kod, String(v.ad ?? '').slice(0, 200), yonlendirNotla(db, (v.yer as string) ?? null, 'haritalar', 'yer', v.kod), i.zaman, i.zaman] });
+    db.exec({ sql: 'INSERT INTO dunyalar(harita, sekil, uretim, bicim, duzenleme) VALUES(?,?,?,?,?)',
+      bind: [v.kod, JSON.stringify(sekil), v.uretim ? JSON.stringify(uretimTemizle(v.uretim)) : null, bicimTemizle(v.bicim), i.zaman] });
+  },
+  dunya_yaz(db, i) {
+    const v = i.veri as { kod?: unknown; sekil?: unknown; uretim?: unknown; bicim?: unknown };
+    if (typeof v.kod !== 'string' || db.selectValue('SELECT 1 FROM dunyalar WHERE harita=?', [v.kod]) === undefined) return;
+    if (v.sekil !== undefined) { const s = sekilTemizle(v.sekil); if (s) db.exec({ sql: 'UPDATE dunyalar SET sekil=? WHERE harita=?', bind: [JSON.stringify(s), v.kod] }); }
+    if (v.uretim !== undefined) db.exec({ sql: 'UPDATE dunyalar SET uretim=? WHERE harita=?', bind: [v.uretim ? JSON.stringify(uretimTemizle(v.uretim)) : null, v.kod] });
+    if (v.bicim !== undefined) db.exec({ sql: 'UPDATE dunyalar SET bicim=? WHERE harita=?', bind: [bicimTemizle(v.bicim), v.kod] });
+    db.exec({ sql: 'UPDATE dunyalar SET duzenleme=? WHERE harita=?', bind: [i.zaman, v.kod] });
+  },
+  /** Arazi işlemleri (§8.8) günlükteki sırayla (saat, kurulum, sıra) uygulanır; hangi sırayla gelirse gelsin arazi aynı olur. */
+  dunya_islemi(db, i) {
+    const v = i.veri as { kod?: unknown; harita?: unknown; islem?: unknown };
+    const islem = araziIslemiTemizle(v.islem);
+    if (typeof v.kod !== 'string' || typeof v.harita !== 'string' || !islem) return;
+    if (db.selectValue('SELECT 1 FROM dunyalar WHERE harita=?', [v.harita]) === undefined) return;
+    db.exec({ sql: 'INSERT OR IGNORE INTO dunya_islemleri(kod, harita, islem, saat, kurulum, sira, zaman) VALUES(?,?,?,?,?,?,?)',
+      bind: [v.kod, v.harita, JSON.stringify(islem), i.saat ?? 0, i.kurulum, i.sira, i.zaman] });
+  },
+  dunya_islemi_sil(db, i) {
+    const v = i.veri as { kod?: unknown; silindi?: unknown };
+    if (typeof v.kod !== 'string') return;
+    db.exec({ sql: 'UPDATE dunya_islemleri SET silindi=? WHERE kod=?', bind: [v.silindi === false ? 0 : 1, v.kod] });
+  },
+  dunya_yazisi_yaz(db, i) {
+    const v = i.veri as { kod?: unknown; harita?: unknown; deger?: unknown };
+    const d = yaziTemizle(v.deger);
+    if (typeof v.kod !== 'string' || typeof v.harita !== 'string' || !d) return;
+    if (db.selectValue('SELECT 1 FROM dunyalar WHERE harita=?', [v.harita]) === undefined) return;
+    db.exec({ sql: 'INSERT INTO dunya_yazilari(kod, harita, deger, olusturma, silindi) VALUES(?,?,?,?,0) ON CONFLICT(kod) DO UPDATE SET deger=excluded.deger',
+      bind: [v.kod, v.harita, JSON.stringify(d), i.zaman] });
+  },
+  dunya_yazisi_sil(db, i) {
+    const v = i.veri as { kod?: unknown; silindi?: unknown };
+    if (typeof v.kod !== 'string') return;
+    db.exec({ sql: 'UPDATE dunya_yazilari SET silindi=? WHERE kod=?', bind: [v.silindi === false ? 0 : 1, v.kod] });
   },
   olcekli_arazi_sil(db, i) {
     const { kod, silindi } = i.veri as { kod?: unknown; silindi?: unknown };

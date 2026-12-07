@@ -17,6 +17,7 @@ import { tarihDegeri } from './sablon';
 import { cizgiParcasi, cizgiUstunde, varlikDurumu, yolOrani } from '../alan/harita-zaman';
 import { GUN_PARCA } from '../alan/tarih';
 import type { HaritaKafilesi } from '../veri/api';
+import { dunyaOku } from './dunya';
 
 export interface HaritaBaglami {
   e: EvrenVt;
@@ -65,12 +66,14 @@ export function haritaOlustur(b: HaritaBaglami, a: { ad: string; yer: string | n
 
 export function haritalar(e: EvrenVt, silinmis = false): HaritaOzeti[] {
   return e.db.selectObjects(`SELECT h.kod, h.ad, h.yer, k.ad yer_ad, k.tur yer_tur, h.katmanlar, h.en, h.boy,
-      (SELECT count(*) FROM isaretler i JOIN kayitlar ik ON ik.kod=i.kayit WHERE i.harita=h.kod AND i.silindi IS NULL AND ik.silindi IS NULL) isaret_sayisi
+      (SELECT count(*) FROM isaretler i JOIN kayitlar ik ON ik.kod=i.kayit WHERE i.harita=h.kod AND i.silindi IS NULL AND ik.silindi IS NULL) isaret_sayisi,
+      (SELECT sekil FROM dunyalar d WHERE d.harita=h.kod) dunya_sekil
       FROM haritalar h LEFT JOIN kayitlar k ON k.kod=h.yer WHERE h.silindi IS ${silinmis ? 'NOT ' : ''}NULL`)
     .map((r) => ({
       kod: r.kod as string, ad: r.ad as string, en: Number(r.en), boy: Number(r.boy),
       yer: r.yer ? { kod: r.yer as string, ad: (r.yer_ad as string) ?? 'Silinmiş kayıt', tur: (r.yer_tur as string) ?? 'diger' } : null,
       gorsel: katmanlarOku(r.katmanlar as string).find((k) => !k.silindi)?.gorsel ?? null, isaretSayisi: Number(r.isaret_sayisi),
+      dunya: r.dunya_sekil ? { sekil: JSON.parse(r.dunya_sekil as string) } : null,
     }))
     .sort((x, y) => turkceKarsilastir(x.ad, y.ad));
 }
@@ -215,7 +218,7 @@ export function harita(b: HaritaBaglami, kod: string, bakis: string | null = nul
   }
   const zamanAraligi = yillar.length ? { enKucuk: Math.min(...yillar), enBuyuk: Math.max(...yillar) } : null;
   return { kod, ad: h.ad, en: h.en, boy: h.boy, silindi: h.silindi, yer: h.yer ? { kod: h.yer, ad: yerAd ?? 'Silinmiş kayıt' } : null, katmanlar, isaretler, ustHaritalar, bakis: bk.kisa,
-    cizimler, an: an ? { ifade: an.ifade, gecerli: !!an.eksen } : null, zamanAraligi, buTarihte, kafileler };
+    cizimler, an: an ? { ifade: an.ifade, gecerli: !!an.eksen } : null, zamanAraligi, buTarihte, kafileler, dunya: dunyaOku(e, kod) };
 }
 
 export function haritaDegistir(b: HaritaBaglami, kod: string, alan: 'ad' | 'yer', deger: unknown) {
