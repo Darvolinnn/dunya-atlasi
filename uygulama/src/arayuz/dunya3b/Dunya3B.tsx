@@ -19,6 +19,7 @@ function ilkKalite(): Kalite {
 import type { AraziIstegi } from './arazi-calisani';
 
 export interface DunyaIsareti { kod: string; ad: string; u: number; v: number; kesinlik: 'kesin' | 'yaklasik'; tur?: string; /** Bağlı kaydın adresi. */ adres?: string }
+export interface DunyaCizimi { kod: string; ad: string; bicim: 'bolge' | 'yol'; noktalar: [number, number][]; renk: string; adres?: string }
 export interface DunyaYazisi { kod: string; metin: string; u: number; v: number; boy: number; aci: number }
 
 export interface DunyaHaritasi {
@@ -28,6 +29,7 @@ export interface DunyaHaritasi {
   islemler: AraziIslemi[];
   isaretler: DunyaIsareti[];
   yazilar: DunyaYazisi[];
+  cizimler?: DunyaCizimi[];
   bicim: Bicim;
 }
 
@@ -40,6 +42,8 @@ export interface DunyaEylemleri {
   geriAl(): void;
   yazi(kod: string | null, deger: DunyaYazisiDegeri | null): void;
   /** İşaret konacak yer seçildi: kayıt seçtirilip işaret konur. Ekran yeri sayfaya göredir. */
+  /** Bölge ya da yol çizildi: kayıt seçtirilip çizim kaydedilir. */
+  cizimBitti?(a: { bicim: 'bolge' | 'yol'; noktalar: [number, number][]; ekran: { left: number; top: number } }): void;
   isaretYeri?(a: { u: number; v: number; kesinlik: 'kesin' | 'yaklasik'; yaricap: number | null; ekran: { left: number; top: number } }): void;
 }
 
@@ -58,6 +62,11 @@ const YONERGE: Partial<Record<Arac, string>> = {
   nehir: 'Nehrin doğduğu yeri tıklayın; nehir denize kendiliğinden akar.',
   gol: 'Gölün ortasını tıklayın; suyun yüzey yüksekliği çekmecede.',
   yolculuk: 'Çıkış yerini, sonra varış yerini tıklayın.',
+  kesin: 'Yeri tıklayın, sonra bağlanacak kaydı seçin.',
+  yaklasik: 'Bölgenin ortasını tıklayın, sonra bağlanacak kaydı seçin.',
+  bolge: 'Köşeleri sırayla tıklayın; bitince Bitir ya da Enter. Sonra kaydı seçin.',
+  yol: 'Yolun noktalarını sırayla tıklayın; bitince Bitir ya da Enter. Sonra kaydı seçin.',
+  yazi: 'Yazının ortasını tıklayın ve metni yazın.',
 };
 
 let istekNo = 0;
@@ -110,6 +119,12 @@ export function Dunya3BEkrani({ d, eylem, ilkKamera }: { d: DunyaHaritasi; eylem
   const fircaIstegi = useRef(0);
   // Sürmekte olan fırça darbesi: bırakılınca tek değişiklik olarak kaydedilir.
   const darbe = useRef<{ f: FircaDarbesi; hedef: number } | null>(null);
+  const [cizim, setCizim] = useState<{ bicim: 'bolge' | 'yol'; noktalar: [number, number][]; ekran: { left: number; top: number } } | null>(null);
+  useEffect(() => { if (arac !== 'bolge' && arac !== 'yol') setCizim(null); }, [arac]);
+  const cizimBitir = () => {
+    if (cizim && cizim.noktalar.length >= (cizim.bicim === 'bolge' ? 3 : 2)) eylem.cizimBitti?.(cizim);
+    setCizim(null);
+  };
   const [yeniYazi, setYeniYazi] = useState<{ u: number; v: number; metin: string } | null>(null);
 
   useEffect(() => {
@@ -200,6 +215,7 @@ export function Dunya3BEkrani({ d, eylem, ilkKamera }: { d: DunyaHaritasi; eylem
     } else if (arac === 'gol') {
       golKoy(a, uv[0], uv[1], golSeviye); c.araziYukle(a); setKare((n) => n + 1); eylem.islem({ tur: 'gol', u: uv[0], v: uv[1], seviye: golSeviye });
     } else if (arac === 'yazi') setYeniYazi({ u: uv[0], v: uv[1], metin: '' });
+    else if (arac === 'bolge' || arac === 'yol') setCizim((c0) => ({ bicim: arac, noktalar: [...(c0?.bicim === arac ? c0.noktalar : []), uv], ekran }));
     else if ((arac === 'kesin' || arac === 'yaklasik') && eylem.isaretYeri) {
       // Yaklaşık bölgenin yarıçapı u biriminde: varsayılan 150 km.
       eylem.isaretYeri({ u: uv[0], v: uv[1], kesinlik: arac, yaricap: arac === 'yaklasik' ? 150 / acilimOlcusu(d.sekil).en : null, ekran });
@@ -266,7 +282,8 @@ export function Dunya3BEkrani({ d, eylem, ilkKamera }: { d: DunyaHaritasi; eylem
     const tus = (e: KeyboardEvent) => {
       const yazida = (e.target as HTMLElement | null)?.closest?.('input, textarea, [contenteditable]');
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && !yazida && d.islemler.length) { e.preventDefault(); eylem.geriAl(); }
-      if (e.key === 'Escape') setYeniYazi(null);
+      if (e.key === 'Escape') { setYeniYazi(null); setCizim(null); }
+      if (e.key === 'Enter' && !yazida) cizimBitir();
     };
     addEventListener('keydown', tus);
     return () => removeEventListener('keydown', tus);
@@ -308,6 +325,16 @@ export function Dunya3BEkrani({ d, eylem, ilkKamera }: { d: DunyaHaritasi; eylem
         <div class="dunya3b-ustu" aria-hidden="true">
           {yazilar.filter((x) => x.e.gorunur).map(({ y, e }) => <span key={y.kod} class={`dunya3b-yazi bicim-${d.bicim}`} style={{ left: `${e.x}px`, top: `${e.y}px`, fontSize: `${y.boy}px`, transform: `translate(-50%,-50%) rotate(${y.aci}deg)` }}>{y.metin}</span>)}
           {nehirParcalari.length > 0 && <svg class="dunya3b-nehir">{nehirParcalari.map((p, i) => <polyline key={i} points={p.nokta} style={{ strokeWidth: p.kalinlik }} />)}</svg>}
+          {c?.arazi && (d.cizimler?.length || cizim) && <svg class="dunya3b-cizimler">
+            {(d.cizimler ?? []).map((z) => {
+              const n = z.noktalar.map(([u, v]) => c.ekranYeri(u, v));
+              if (!n.some((p) => p.gorunur)) return null;
+              const nk = n.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+              return z.bicim === 'bolge' ? <polygon key={z.kod} points={nk} style={{ stroke: z.renk, fill: z.renk }} class="bolge"><title>{z.ad}</title></polygon>
+                : <polyline key={z.kod} points={nk} style={{ stroke: z.renk }} class="yol"><title>{z.ad}</title></polyline>;
+            })}
+            {cizim && <polyline class="taslak" points={cizim.noktalar.map(([u, v]) => c.ekranYeri(u, v)).map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ') + (cizim.bicim === 'bolge' && cizim.noktalar.length > 2 ? ' ' + (() => { const p = c.ekranYeri(...cizim.noktalar[0]); return `${p.x.toFixed(1)},${p.y.toFixed(1)}`; })() : '')} />}
+          </svg>}
           {yolNoktalari.length > 1 && <svg class="dunya3b-yol"><polyline points={yolNoktalari.filter((p) => p.gorunur).map((p) => `${p.x},${p.y}`).join(' ')} /></svg>}
           {yolculuk.bas && c?.arazi && (() => { const p = c.ekranYeri(...yolculuk.bas); return p.gorunur ? <span class="dunya3b-uc" style={{ left: `${p.x}px`, top: `${p.y}px` }}>A</span> : null; })()}
           {yolculuk.son && c?.arazi && (() => { const p = c.ekranYeri(...yolculuk.son); return p.gorunur ? <span class="dunya3b-uc" style={{ left: `${p.x}px`, top: `${p.y}px` }}>B</span> : null; })()}
@@ -335,7 +362,7 @@ export function Dunya3BEkrani({ d, eylem, ilkKamera }: { d: DunyaHaritasi; eylem
           {ISARET_ARACLARI.map(([k, ad]) => <button key={k} class="harita-araci" aria-pressed={arac === k} onClick={() => { setArac(k); if (k === 'yolculuk') setCekmece('yolculuk'); }}>{ad}</button>)}
         </div>
         {ilkKamera?.olcum && <div class="dunya3b-olcum" role="status">{KALITELER.find((k) => k.kod === kalite)!.ad} · {cizici.current?.son.ucgen.toLocaleString('tr-TR') ?? 0} üçgen · {kareHizi === null ? 'kare hızı için haritayı sürükleyin' : `saniyede ${kareHizi} kare`}</div>}
-        {(durum || hata || oran < 1) && <div class="harita-durum" role="status">{hata ? <span class="hata">{hata}</span> : oran < 1 ? `Arazi hazırlanıyor… %${Math.round(oran * 100)}` : durum}</div>}
+        {(durum || hata || oran < 1) && <div class="harita-durum" role="status">{hata ? <span class="hata">{hata}</span> : oran < 1 ? `Arazi hazırlanıyor… %${Math.round(oran * 100)}` : cizim ? <span class="satir">{cizim.noktalar.length} nokta. <button class="dugme kucuk ana" disabled={cizim.noktalar.length < (cizim.bicim === 'bolge' ? 3 : 2)} onClick={cizimBitir}>Bitir</button><button class="dugme kucuk sade" onClick={() => setCizim(null)}>Vazgeç</button></span> : durum}</div>}
         <div class="harita-alt-sol">
           <div class="satir zaman-kaydirici" role="group" aria-label="Zaman kaydırıcısı">
             <label class="satir kucuk">Tarih <input class="girdi kucuk" lang="tr" placeholder="Örn. 412" style="width:140px" /></label>
