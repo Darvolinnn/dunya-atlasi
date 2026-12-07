@@ -519,8 +519,11 @@ Kullanıcı (6 Aralık 20:09–20:22 UTC): baştan kurmak ve tablete USB yerine 
 
 Adımlar:
 - [x] Kod, sınamalar, tasarım §10.7 ve K47.
-- [ ] PR ve `main`.
-- [ ] `GOOGLE_GUNCELLEME_ANAHTARI` GitHub'a (kullanıcı yapıştırır).
+- [x] PR #90 `main`'de (6 Aralık 20:38 UTC, kullanıcı "Birleştir").
+- [x] `GOOGLE_GUNCELLEME_ANAHTARI` GitHub'da (6 Aralık 20:27 UTC; parola kasasındaki programın kendi kaydı, betik panoya aldı, kullanıcı yapıştırdı). İlk `main` derlemesinde iki "Drive'a koy" adımı da başarılı: derleme 566, `guncelleme-windows.exe` 7.682.917 bayt, `guncelleme-tablet.apk` 14.461.131 bayt.
+- [x] Windows'a 566 eski görevle kuruldu (7 Aralık 00:00 TR, günlükte `kurulum cikis 0`).
+- Sayfaya `<meta name="derleme">` yazılır (`vite.config.ts`): kurulu programın derlemesi program açıkken `curl http://localhost:41730/` ile okunur (gizli kopya sorunu olmadan). Deneme yolu (görev kapatılamazsa): eski görev yalnız program kapalıyken ve :00/:30'da kurar; yeni derleme Drive'a inince program masaüstü kısayolundan açılır, ~3 dk sonra kapatılır, hemen yeniden açılır ve etiket okunur; görev günlüğünde o arada kurulum olmamalı.
+- [ ] Eski görev geçici devre dışı (uzaktan `schtasks /change /disable` "Erişim engellendi"; kullanıcı Görev Zamanlayıcı'dan kapatacak). Kapalıyken 567 çıkar; program açılıp kapanınca Drive'dan kurulduğu ekrandan doğrulanır. Not: Claude'un uzaktan oturumu `%LOCALAPPDATA%`'yı gizli kopyadan görür, sürüm ekrandan (Dosya Gezgini › Özellikler › Ayrıntılar) okunmalı.
 - [ ] Windows'ta Drive'dan güncelleme gerçek ekrandan doğrulandı; sonra eski görev kaldırıldı.
 - [ ] Tablette "Güncelle" şeridiyle kurulum doğrulandı.
 
