@@ -105,6 +105,7 @@ impl Kasa for KasaYok {
 
 /// Android'de parola kasası yerine uygulamanın kendi veri klasöründe bir dosya: o klasörü başka uygulama okuyamaz,
 /// uygulama kaldırılınca silinir. Yazma geçici dosya + yerine taşıma ile; dosya bozuksa ya da yoksa anahtar yok sayılır.
+#[cfg_attr(not(any(mobile, test)), allow(dead_code))]
 pub struct DosyaKasasi(pub std::path::PathBuf);
 
 impl Kasa for DosyaKasasi {
