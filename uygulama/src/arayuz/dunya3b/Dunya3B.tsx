@@ -1,0 +1,409 @@
+// Üç boyutlu dünya haritası ekranı (§8.8). Düzen resimli haritayla aynıdır (§8.1, K30): solda araçlar, sağda çekmece,
+// altta solda zaman, sağda yakınlık. Görünüş (şekil / düz) ve görünüş biçimi üstte seçilir.
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import type { Arazi, AraziIslemi, FircaTuru, KaraSekliTuru, UretimAyari } from '../../alan/dunya3b/arazi';
+import { FIRCALAR, KARA_SEKILLERI, fircaUygula, karaSekliUygula, nehirAkit } from '../../alan/dunya3b/arazi';
+import { SEKILLER, acilimOlcusu, type Sekil } from '../../alan/dunya3b/sekil';
+import { gunlereBol, yolBul, type YolculukSonucu } from '../../alan/dunya3b/yolculuk';
+import { BICIMLER, DunyaCizici, type Bicim, type Gorunus } from './cizici';
+import type { AraziIstegi } from './arazi-calisani';
+
+export interface DunyaIsareti { kod: string; ad: string; u: number; v: number; kesinlik: 'kesin' | 'yaklasik'; tur?: string }
+export interface DunyaYazisi { kod: string; metin: string; u: number; v: number; boy: number; aci: number }
+
+export interface DunyaHaritasi {
+  ad: string;
+  sekil: Sekil;
+  uretim: UretimAyari | null;
+  islemler: AraziIslemi[];
+  isaretler: DunyaIsareti[];
+  yazilar: DunyaYazisi[];
+  bicim: Bicim;
+}
+
+type Arac = 'gez' | FircaTuru | 'kara-sekli' | 'nehir' | 'gol' | 'bolge' | 'yazi' | 'kesin' | 'yaklasik' | 'yol' | 'yolculuk';
+const ARAZI_ARACLARI: [Arac, string][] = [['gez', 'Gez ve seç'], ...FIRCALAR.map((f) => [f.tur, f.ad] as [Arac, string]), ['kara-sekli', 'Kara şekli'], ['nehir', 'Nehir'], ['gol', 'Göl']];
+const ISARET_ARACLARI: [Arac, string][] = [['kesin', 'Kesin yer'], ['yaklasik', 'Yaklaşık bölge'], ['bolge', 'Bölge çiz'], ['yol', 'Yol çiz'], ['yazi', 'Yazı'], ['yolculuk', 'Yolculuk']];
+
+const YONERGE: Partial<Record<Arac, string>> = {
+  gez: 'Sürükleyerek döndürün, tekerlek ya da iki parmakla yaklaşın. Sağ tuş ya da iki parmakla çevirip yatırın.',
+  yukselt: 'Sürükleyerek araziyi yükseltin. Kalemde bastırdıkça güç artar.',
+  oy: 'Sürükleyerek araziyi oyun; vadi ve koy açılır.',
+  duzlestir: 'Başladığınız yerin yüksekliğine düzleştirir.',
+  yumusat: 'Keskin yamaçları yumuşatır.',
+  denize: 'Karayı deniz seviyesinin altına indirir.',
+  'kara-sekli': 'Çekmeceden bir kara şekli seçin, sonra haritada yerini tıklayın.',
+  nehir: 'Nehrin doğduğu yeri tıklayın; nehir denize kendiliğinden akar.',
+  gol: 'Gölün ortasını tıklayın; suyun yüzey yüksekliği çekmecede.',
+  yolculuk: 'Çıkış yerini, sonra varış yerini tıklayın.',
+};
+
+let istekNo = 0;
+
+/** Arazi arka planda kurulur; kurulurken ilerleme gösterilir. */
+function useArazi(d: DunyaHaritasi): { arazi: Arazi | null; oran: number } {
+  const [arazi, setArazi] = useState<Arazi | null>(null);
+  const [oran, setOran] = useState(0);
+  const calisan = useMemo(() => new Worker(new URL('./arazi-calisani.ts', import.meta.url), { type: 'module' }), []);
+  useEffect(() => () => calisan.terminate(), [calisan]);
+  const anahtar = JSON.stringify([d.sekil, d.uretim, d.islemler]);
+  useEffect(() => {
+    const no = ++istekNo;
+    setOran(0);
+    calisan.onmessage = (e) => {
+      if (e.data.no !== no) return;
+      if (e.data.arazi) { setArazi(e.data.arazi); setOran(1); } else setOran(e.data.oran);
+    };
+    const istek: AraziIstegi = { no, sekil: d.sekil, uretim: d.uretim, islemler: d.islemler };
+    calisan.postMessage(istek);
+  }, [anahtar]);
+  return { arazi, oran };
+}
+
+export function Dunya3BEkrani({ d, degistir, ilkKamera }: { d: DunyaHaritasi; degistir: (y: DunyaHaritasi) => void; ilkKamera?: Partial<import('./cizici').Kamera> & { gorunus?: Gorunus; arac?: Arac; cekmece?: 'arazi' | 'isaretler' | 'katmanlar' | 'kunye' | 'yolculuk'; yolculuk?: [[number, number], [number, number]]; kafile?: number; firca?: [number, number] } }) {
+  const tuval = useRef<HTMLCanvasElement>(null);
+  const cizici = useRef<DunyaCizici | null>(null);
+  const [hata, setHata] = useState<string | null>(null);
+  const { arazi, oran } = useArazi(d);
+  const [gorunus, setGorunus] = useState<Gorunus>(ilkKamera?.gorunus ?? 'sekil');
+  const [arac, setArac] = useState<Arac>(ilkKamera?.arac ?? 'gez');
+  const [cekmece, setCekmece] = useState<string | null>(ilkKamera?.cekmece ?? 'arazi');
+  const [yaricap, setYaricap] = useState(150);
+  const [guc, setGuc] = useState(0.5);
+  const [karaSekli, setKaraSekli] = useState<KaraSekliTuru>('volkanik-ada');
+  const [golSeviye, setGolSeviye] = useState(300);
+  const [abarti, setAbarti] = useState(20);
+  const [cizgiler, setCizgiler] = useState(true);
+  const [kare, setKare] = useState(0);
+  const [yolculuk, setYolculuk] = useState<{ bas?: [number, number]; son?: [number, number]; sonuc?: YolculukSonucu | null }>({});
+  const [kafile, setKafile] = useState<number | null>(ilkKamera?.kafile ?? null);
+  const yerelArazi = useRef<Arazi | null>(null);
+  const [fircaYeri, setFircaYeri] = useState<[number, number] | null>(ilkKamera?.firca ?? null);
+  const fircaIstegi = useRef(0);
+
+  useEffect(() => {
+    try { cizici.current = new DunyaCizici(tuval.current!); } catch (e) { setHata((e as Error).message); }
+    return () => cizici.current?.birak();
+  }, []);
+  useEffect(() => {
+    const c = cizici.current; if (!c || !arazi) return;
+    yerelArazi.current = { ...arazi, h: arazi.h.slice(), su: arazi.su.slice(), suSeviyesi: arazi.suSeviyesi.slice(), nehirler: arazi.nehirler.map((n) => n.slice()) };
+    const ilk = !c.arazi;
+    c.araziYukle(arazi);
+    if (ilk) {
+      c.gorunus = gorunus; c.sigdir();
+      if (ilkKamera) Object.assign(c.kamera, Object.fromEntries(Object.entries(ilkKamera).filter(([k]) => ['u', 'v', 'uzaklik', 'yon', 'egim'].includes(k))));
+      if (ilkKamera?.yolculuk) {
+        const [b, s] = ilkKamera.yolculuk;
+        setYolculuk({ bas: b, son: s, sonuc: yolBul(yerelArazi.current, b, s) });
+      }
+    }
+    if (import.meta.env.DEV) (window as unknown as { __dunya3b: unknown }).__dunya3b = { cizici: c, arazi: yerelArazi.current, yeniKare: () => setKare((k) => k + 1) };
+    setKare((k) => k + 1);
+  }, [arazi]);
+  useEffect(() => { const c = cizici.current; if (!c) return; c.gorunus = gorunus; c.bicim = d.bicim; c.abarti = abarti; c.cizgiler = cizgiler; setKare((k) => k + 1); }, [gorunus, d.bicim, abarti, cizgiler]);
+
+  // Çizim döngüsü: yalnız bir şey değişince çizer.
+  useEffect(() => {
+    let istek = 0;
+    const ciz = () => { cizici.current?.ciz(); setYerler((n) => n + 1); };
+    istek = requestAnimationFrame(ciz);
+    return () => cancelAnimationFrame(istek);
+  }, [kare, arazi]);
+  const [, setYerler] = useState(0);
+  useEffect(() => { const ro = new ResizeObserver(() => setKare((k) => k + 1)); ro.observe(tuval.current!); return () => ro.disconnect(); }, []);
+
+  // Kafile canlandırması
+  useEffect(() => {
+    if (kafile === null || !yolculuk.sonuc || ilkKamera?.kafile !== undefined) return;
+    let bas = 0, istek = 0;
+    const adim = (z: number) => { if (!bas) bas = z; const t = Math.min(1, (z - bas) / 8000); setKafile(t); if (t < 1) istek = requestAnimationFrame(adim); };
+    istek = requestAnimationFrame(adim);
+    return () => cancelAnimationFrame(istek);
+  }, [kafile === null ? null : 'oynuyor', yolculuk.sonuc]);
+
+  // Fare ve dokunma
+  const surukle = useRef<{ x: number; y: number; tus: number; firca: boolean } | null>(null);
+  const dokunuslar = useRef(new Map<number, { x: number; y: number }>());
+  const yerel = (e: PointerEvent): [number, number] => { const r = tuval.current!.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  const fircaVur = (x: number, y: number, basinc: number) => {
+    const c = cizici.current, a = yerelArazi.current; if (!c || !a) return;
+    const uv = c.sec(x, y); if (!uv) return;
+    fircaUygula(a, { tur: arac as FircaTuru, yaricap, guc, noktalar: [[uv[0], uv[1], basinc || 0.5]] });
+    c.araziYukle(a); setKare((k) => k + 1);
+  };
+  const tikla = (x: number, y: number) => {
+    const c = cizici.current, a = yerelArazi.current; if (!c || !a) return;
+    const uv = c.sec(x, y); if (!uv) return;
+    if (arac === 'kara-sekli') { const k = KARA_SEKILLERI.find((s) => s.tur === karaSekli)!; karaSekliUygula(a, { tur: karaSekli, u: uv[0], v: uv[1], yaricap: k.yaricap, aci: 0, tohum: 1 }); c.araziYukle(a); setKare((n) => n + 1); }
+    else if (arac === 'nehir') { nehirAkit(a, { u: uv[0], v: uv[1], halic: true }); c.araziYukle(a); setKare((n) => n + 1); }
+    else if (arac === 'yolculuk') {
+      if (!yolculuk.bas || yolculuk.son) setYolculuk({ bas: uv });
+      else setYolculuk({ bas: yolculuk.bas, son: uv, sonuc: yolBul(a, yolculuk.bas, uv) });
+    }
+  };
+  const isaretAsagi = (e: PointerEvent) => {
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    dokunuslar.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const [x, y] = yerel(e);
+    const firca = FIRCALAR.some((f) => f.tur === arac) && e.button === 0 && dokunuslar.current.size === 1;
+    surukle.current = { x: e.clientX, y: e.clientY, tus: e.button, firca };
+    if (firca) fircaVur(x, y, e.pressure);
+  };
+  const isaretSur = (e: PointerEvent) => {
+    const s = surukle.current, c = cizici.current;
+    if (!s && c && FIRCALAR.some((f) => f.tur === arac) && !fircaIstegi.current) {
+      const [x, y] = yerel(e);
+      fircaIstegi.current = requestAnimationFrame(() => { fircaIstegi.current = 0; setFircaYeri(c.sec(x, y)); });
+    }
+    if (!s || !c) return;
+    const onceki = dokunuslar.current.get(e.pointerId);
+    dokunuslar.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const dx = e.clientX - s.x, dy = e.clientY - s.y;
+    s.x = e.clientX; s.y = e.clientY;
+    if (s.firca) { const [x, y] = yerel(e); fircaVur(x, y, e.pressure); return; }
+    const k = c.kamera;
+    if (dokunuslar.current.size === 2 && onceki) {
+      const [a, b] = [...dokunuslar.current.values()];
+      const diger = a === dokunuslar.current.get(e.pointerId) ? b : a;
+      const eski = Math.hypot(onceki.x - diger.x, onceki.y - diger.y), yeni = Math.hypot(e.clientX - diger.x, e.clientY - diger.y);
+      if (eski > 0) k.uzaklik = Math.max(0.5, Math.min(c.boyut() * 6, k.uzaklik * eski / yeni));
+      k.egim = Math.max(0, Math.min(80, k.egim + (e.clientY - onceki.y) * 0.15));
+    } else if (s.tus === 2 || e.shiftKey) {
+      k.yon = (k.yon + dx * 0.3) % 360; k.egim = Math.max(0, Math.min(80, k.egim + dy * 0.25));
+    } else {
+      const h = tuval.current!.clientHeight;
+      const kmPiksel = k.uzaklik * 2 * Math.tan(22.5 * Math.PI / 180) / h;
+      const ac = acilimOlcusu(d.sekil);
+      const yr = k.yon * Math.PI / 180;
+      const ileri = dy * Math.cos(yr) + dx * Math.sin(yr), yan = -dx * Math.cos(yr) + dy * Math.sin(yr);
+      const enlem = d.sekil.tur === 'kure' || d.sekil.tur === 'basik' || d.sekil.tur === 'uzamis' ? Math.max(0.05, Math.cos((0.5 - k.v) * Math.PI)) : 1;
+      k.u += yan * kmPiksel / (ac.en * (gorunus === 'duz' ? 1 : enlem));
+      k.v += -ileri * kmPiksel / ac.boy;
+    }
+    setKare((n) => n + 1);
+  };
+  const isaretYukari = (e: PointerEvent) => {
+    const s = surukle.current;
+    dokunuslar.current.delete(e.pointerId);
+    if (s && !s.firca && Math.hypot(e.clientX - s.x, e.clientY - s.y) < 4 && e.button === 0) { const [x, y] = yerel(e); tikla(x, y); }
+    if (dokunuslar.current.size === 0) surukle.current = null;
+  };
+  const tekerlek = (e: WheelEvent) => {
+    e.preventDefault(); const c = cizici.current; if (!c) return;
+    c.kamera.uzaklik = Math.max(0.5, Math.min(c.boyut() * 6, c.kamera.uzaklik * Math.pow(1.0015, e.deltaY)));
+    setKare((n) => n + 1);
+  };
+  useEffect(() => { const t = tuval.current!; t.addEventListener('wheel', tekerlek, { passive: false }); return () => t.removeEventListener('wheel', tekerlek); });
+
+  const c = cizici.current;
+  const yerler = c?.arazi ? d.isaretler.map((i) => ({ i, y: c.ekranYeri(i.u, i.v) })) : [];
+  const yazilar = c?.arazi ? d.yazilar.map((y) => ({ y, e: c.ekranYeri(y.u, y.v) })) : [];
+  const yolNoktalari = c?.arazi && yolculuk.sonuc ? yolculuk.sonuc.yol.map(([u, v]) => c.ekranYeri(u, v)) : [];
+  const kafileYeri = (() => {
+    if (!c?.arazi || !yolculuk.sonuc || kafile === null) return null;
+    const p = yolculuk.sonuc.profil, hedef = kafile * yolculuk.sonuc.km;
+    let k = p.findIndex((x) => x.km >= hedef); if (k < 0) k = p.length - 1;
+    const [u, v] = yolculuk.sonuc.yol[k]; return c.ekranYeri(u, v);
+  })();
+
+  const nehirParcalari = c?.arazi ? nehirCizgileri(c, yerelArazi.current?.nehirler ?? []) : [];
+  const arazidenMi = (a: Arac) => ARAZI_ARACLARI.some(([k]) => k === a);
+  const durum = YONERGE[arac];
+  const kmYaz = (x: number) => x.toLocaleString('tr-TR', { maximumFractionDigits: x < 10 ? 1 : 0 });
+
+  return (
+    <div class="harita-gorunumu dunya3b">
+      <div class="satir harita-ust">
+        <a href="#" class="dugme sade kucuk">← Haritalar</a>
+        <div class="harita-basligi"><input class="girdi buyuk" lang="tr" aria-label="Haritanın adı" value={d.ad} onInput={(e) => degistir({ ...d, ad: (e.target as HTMLInputElement).value })} /></div>
+        <div class="bolumlu-secim" role="radiogroup" aria-label="Görünüş">
+          {([['sekil', SEKILLER.find((s) => s.tur === d.sekil.tur)!.ad], ['duz', 'Düz harita']] as const).map(([k, ad]) => (
+            <button key={k} role="radio" aria-checked={gorunus === k} class="dugme kucuk" onClick={() => { setGorunus(k); if (cizici.current) { cizici.current.gorunus = k; cizici.current.sigdir(); } setKare((n) => n + 1); }}>{ad}</button>
+          ))}
+        </div>
+        <label class="satir kucuk bicim-secimi">Biçim <select class="girdi kucuk" value={d.bicim} onChange={(e) => degistir({ ...d, bicim: (e.target as HTMLSelectElement).value as Bicim })}>
+          {BICIMLER.map((b) => <option key={b.kod} value={b.kod}>{b.ad}</option>)}
+        </select></label>
+      </div>
+      <div class={`harita-sahne${cekmece ? ' cekmeceli' : ''}`}>
+        <canvas ref={tuval} class={`dunya3b-tuval arac-${arazidenMi(arac) && arac !== 'gez' ? 'firca' : arac}`} onPointerDown={isaretAsagi} onPointerMove={isaretSur} onPointerUp={isaretYukari} onPointerCancel={isaretYukari}
+          onContextMenu={(e) => e.preventDefault()} aria-label="Üç boyutlu harita" />
+        <div class="dunya3b-ustu" aria-hidden="true">
+          {yazilar.filter((x) => x.e.gorunur).map(({ y, e }) => <span key={y.kod} class={`dunya3b-yazi bicim-${d.bicim}`} style={{ left: `${e.x}px`, top: `${e.y}px`, fontSize: `${y.boy}px`, transform: `translate(-50%,-50%) rotate(${y.aci}deg)` }}>{y.metin}</span>)}
+          {nehirParcalari.length > 0 && <svg class="dunya3b-nehir">{nehirParcalari.map((p, i) => <polyline key={i} points={p.nokta} style={{ strokeWidth: p.kalinlik }} />)}</svg>}
+          {yolNoktalari.length > 1 && <svg class="dunya3b-yol"><polyline points={yolNoktalari.filter((p) => p.gorunur).map((p) => `${p.x},${p.y}`).join(' ')} /></svg>}
+          {yolculuk.bas && c?.arazi && (() => { const p = c.ekranYeri(...yolculuk.bas); return p.gorunur ? <span class="dunya3b-uc" style={{ left: `${p.x}px`, top: `${p.y}px` }}>A</span> : null; })()}
+          {yolculuk.son && c?.arazi && (() => { const p = c.ekranYeri(...yolculuk.son); return p.gorunur ? <span class="dunya3b-uc" style={{ left: `${p.x}px`, top: `${p.y}px` }}>B</span> : null; })()}
+          {fircaYeri && c?.arazi && FIRCALAR.some((f) => f.tur === arac) && <svg class="dunya3b-firca"><polyline points={c.daireEkrani(fircaYeri[0], fircaYeri[1], yaricap)} /></svg>}
+          {kafileYeri?.gorunur && <span class="harita-kafile" style={{ left: `${kafileYeri.x}px`, top: `${kafileYeri.y}px` }} />}
+        </div>
+        {yerler.filter((x) => x.y.gorunur).map(({ i, y }) => (
+          <button key={i.kod} class={`harita-isaret${i.kesinlik === 'yaklasik' ? ' yaklasik' : ''}`} style={{ left: `${y.x}px`, top: `${y.y}px` }} aria-label={i.ad}>
+            <span class="harita-etiket">{i.ad}</span>
+          </button>
+        ))}
+        <div class="harita-araclar" role="toolbar" aria-label="Harita araçları" aria-orientation="vertical">
+          <span class="arac-grubu">Arazi</span>
+          {ARAZI_ARACLARI.map(([k, ad]) => <button key={k} class="harita-araci" aria-pressed={arac === k} onClick={() => setArac(k)}>{ad}</button>)}
+          <span class="arac-grubu">İşaretleme</span>
+          {ISARET_ARACLARI.map(([k, ad]) => <button key={k} class="harita-araci" aria-pressed={arac === k} onClick={() => { setArac(k); if (k === 'yolculuk') setCekmece('yolculuk'); }}>{ad}</button>)}
+        </div>
+        {(durum || hata || oran < 1) && <div class="harita-durum" role="status">{hata ? <span class="hata">{hata}</span> : oran < 1 ? `Arazi hazırlanıyor… %${Math.round(oran * 100)}` : durum}</div>}
+        <div class="harita-alt-sol">
+          <div class="satir zaman-kaydirici" role="group" aria-label="Zaman kaydırıcısı">
+            <label class="satir kucuk">Tarih <input class="girdi kucuk" lang="tr" placeholder="Örn. 412" style="width:140px" /></label>
+          </div>
+        </div>
+        <div class="harita-yakinlik" role="group" aria-label="Yakınlık">
+          <button class="dugme kucuk" aria-label="Uzaklaştır" onClick={() => { if (c) { c.kamera.uzaklik *= 1.5; setKare((n) => n + 1); } }}>−</button>
+          <button class="dugme kucuk" aria-label="Yakınlaştır" onClick={() => { if (c) { c.kamera.uzaklik /= 1.5; setKare((n) => n + 1); } }}>+</button>
+          <button class="dugme kucuk" aria-label="Kuzey yukarı" title="Kuzey yukarı" onClick={() => { if (c) { c.kamera.yon = 0; c.kamera.egim = 0; setKare((n) => n + 1); } }}>K</button>
+          <button class="dugme kucuk" onClick={() => { if (c) { c.sigdir(); setKare((n) => n + 1); } }}>Sığdır</button>
+        </div>
+        {cekmece ? (
+          <aside class="harita-cekmece" aria-label="Harita bilgileri">
+            <button class="dugme sade kucuk cekmece-kapat" aria-label="Çekmeceyi kapat" onClick={() => setCekmece(null)}>✕</button>
+            <div class="sekmeler cekmece-sekmeleri" role="tablist" aria-label="Harita bilgileri">
+              {([['arazi', 'Arazi'], ['isaretler', 'İşaretler'], ['katmanlar', 'Katmanlar'], ['kunye', 'Künye']] as const).map(([k, ad]) => (
+                <button key={k} class="sekme" role="tab" aria-selected={cekmece === k || (k === 'arazi' && cekmece === 'yolculuk')} onClick={() => setCekmece(k)}>{ad}</button>
+              ))}
+            </div>
+            {cekmece === 'arazi' && <AraziCekmecesi d={d} degistir={degistir} arac={arac} yaricap={yaricap} setYaricap={setYaricap} guc={guc} setGuc={setGuc}
+              karaSekli={karaSekli} setKaraSekli={(k) => { setKaraSekli(k); setArac('kara-sekli'); }} golSeviye={golSeviye} setGolSeviye={setGolSeviye} />}
+            {cekmece === 'katmanlar' && <>
+              <h2>Görünüş</h2>
+              <label class="alan"><span class="alan-adi">Yükselti abartısı: {abarti}×</span>
+                <input type="range" min={1} max={60} value={abarti} onInput={(e) => setAbarti(Number((e.target as HTMLInputElement).value))} /></label>
+              <p class="soluk kucuk">Gerçek oranda dağlar bütün dünya ölçeğinde görünmez; abartı yalnız görünüşü değiştirir, hesaplar gerçek yükseklikle yapılır.</p>
+              <label class="kucuk"><input type="checkbox" checked={cizgiler} onChange={() => setCizgiler(!cizgiler)} /> Enlem ve boylam çizgileri</label>
+              <h2>Altlık resmi</h2>
+              <p class="soluk kucuk">Yüklediğiniz bir harita resmini düz görünüşe oturtup üstünden çizebilirsiniz; şekil görünüşünde yüzeye sarılır.</p>
+              <button class="dugme kucuk">Resim seç…</button>
+            </>}
+            {cekmece === 'yolculuk' && yolculuk && <YolculukCekmecesi y={yolculuk} oynat={() => setKafile(0)} />}
+            {cekmece === 'isaretler' && <ul class="isaret-listesi">{d.isaretler.map((i) => <li key={i.kod}>{i.ad}</li>)}</ul>}
+          </aside>
+        ) : <button class="dugme kucuk cekmece-ac" onClick={() => setCekmece('arazi')}>Arazi ve işaretler</button>}
+      </div>
+      <div class="harita-lejanti dunya3b-lejant kucuk">
+        <span class="lejant-olcek" aria-hidden="true" /> <span class="soluk">Derin deniz · kıyı · ova · yayla · dağ · kar</span>
+        {gorunus === 'duz' && d.sekil.tur !== 'disk' && d.sekil.tur !== 'halka' && <span class="soluk"> · Düz haritada kutuplara doğru şekiller uzar.</span>}
+        {c?.arazi && <span class="soluk"> · {d.sekil.tur === 'disk' ? `Yarıçap ${kmYaz(d.sekil.yaricap)} km` : `Çevre ${kmYaz(acilimOlcusu(d.sekil).en)} km`} · ayrıntı yaklaşık {kmYaz(acilimOlcusu(d.sekil).en / c.arazi.en)} km</span>}
+      </div>
+    </div>
+  );
+}
+
+/** Nehirler: kaynaktan ağza yumuşatılmış, ağza doğru kalınlaşan çizgiler; arkada kalan parçalar çizilmez. */
+function nehirCizgileri(c: DunyaCizici, nehirler: [number, number][][]): { nokta: string; kalinlik: number }[] {
+  const sonuc: { nokta: string; kalinlik: number }[] = [];
+  const yakin = c.kamera.uzaklik;
+  const temel = Math.max(1, Math.min(4, 3000 / yakin));
+  for (const n of nehirler) {
+    let y = n;
+    for (let k = 0; k < 3; k++) { // Chaikin yumuşatması (u'da dünyanın öbür ucuna atlamada kırılır)
+      const z: [number, number][] = [y[0]];
+      for (let i = 0; i < y.length - 1; i++) {
+        const [a, b] = [y[i], y[i + 1]];
+        if (Math.abs(a[0] - b[0]) > 0.5) { z.push(a, b); continue; }
+        z.push([a[0] * 0.75 + b[0] * 0.25, a[1] * 0.75 + b[1] * 0.25], [a[0] * 0.25 + b[0] * 0.75, a[1] * 0.25 + b[1] * 0.75]);
+      }
+      z.push(y[y.length - 1]); y = z;
+    }
+    const PARCA = 4;
+    for (let p = 0; p < PARCA; p++) {
+      const bas = Math.floor(y.length * p / PARCA), son = Math.min(y.length, Math.floor(y.length * (p + 1) / PARCA) + 1);
+      let cizgi: string[] = [];
+      const bitir = () => { if (cizgi.length > 1) sonuc.push({ nokta: cizgi.join(' '), kalinlik: temel * (0.6 + 0.5 * p) }); cizgi = []; };
+      for (let i = bas; i < son; i++) {
+        const e = c.ekranYeri(y[i][0], y[i][1]);
+        if (!e.gorunur || (i > bas && Math.abs(y[i][0] - y[i - 1][0]) > 0.5)) { bitir(); if (!e.gorunur) continue; }
+        cizgi.push(`${e.x.toFixed(1)},${e.y.toFixed(1)}`);
+      }
+      bitir();
+    }
+  }
+  return sonuc;
+}
+
+function AraziCekmecesi({ d, degistir, arac, yaricap, setYaricap, guc, setGuc, karaSekli, setKaraSekli, golSeviye, setGolSeviye }: {
+  d: DunyaHaritasi; degistir: (y: DunyaHaritasi) => void; arac: Arac; yaricap: number; setYaricap: (n: number) => void; guc: number; setGuc: (n: number) => void;
+  karaSekli: KaraSekliTuru; setKaraSekli: (k: KaraSekliTuru) => void; golSeviye: number; setGolSeviye: (n: number) => void;
+}) {
+  const s = d.sekil;
+  return <>
+    {FIRCALAR.some((f) => f.tur === arac) && <>
+      <h2>Fırça</h2>
+      <label class="alan"><span class="alan-adi">Yarıçap: {yaricap.toLocaleString('tr-TR')} km</span><input type="range" min={10} max={1500} step={10} value={yaricap} onInput={(e) => setYaricap(Number((e.target as HTMLInputElement).value))} /></label>
+      <label class="alan"><span class="alan-adi">Güç: %{Math.round(guc * 100)}</span><input type="range" min={0.05} max={1} step={0.05} value={guc} onInput={(e) => setGuc(Number((e.target as HTMLInputElement).value))} /></label>
+    </>}
+    {arac === 'gol' && <label class="alan"><span class="alan-adi">Su yüzeyi (m)</span><input class="girdi kucuk" type="number" value={golSeviye} onInput={(e) => setGolSeviye(Number((e.target as HTMLInputElement).value))} /></label>}
+    <h2>Kara şekilleri</h2>
+    <div class="kara-sekilleri">
+      {KARA_SEKILLERI.map((k) => <button key={k.tur} class="dugme kucuk" aria-pressed={arac === 'kara-sekli' && karaSekli === k.tur} onClick={() => setKaraSekli(k.tur)}>{k.ad}</button>)}
+    </div>
+    <h2>Dünyanın şekli</h2>
+    <div class="satir">
+      <select class="girdi kucuk" aria-label="Şekil" value={s.tur} onChange={(e) => degistir({ ...d, sekil: { ...s, tur: (e.target as HTMLSelectElement).value as Sekil['tur'] } })}>
+        {SEKILLER.map((x) => <option key={x.tur} value={x.tur}>{x.ad}</option>)}
+      </select>
+      <label class="satir kucuk">{s.tur === 'halka' ? 'Halka yarıçapı' : 'Yarıçap'} <input class="girdi kucuk" type="number" style="width:90px" value={s.yaricap} /> km</label>
+    </div>
+    {s.tur === 'basik' && <label class="satir kucuk">Basıklık <input class="girdi kucuk" type="number" step="0.001" style="width:90px" value={s.basiklik ?? 0.0034} /></label>}
+    {s.tur === 'halka' && <label class="satir kucuk">Kesit oranı <input class="girdi kucuk" type="number" step="0.05" style="width:90px" value={s.kesit ?? 0.35} /></label>}
+    {s.tur === 'disk' && <label class="satir kucuk">Kenar <select class="girdi kucuk" value={s.kenar ?? 'ucurum'}><option value="ucurum">Uçurum</option><option value="duvar">Duvar</option></select></label>}
+    <h2>Kendiliğinden üretim</h2>
+    {d.uretim ? <>
+      <label class="alan"><span class="alan-adi">Kara payı: %{Math.round(d.uretim.karaOrani * 100)}</span><input type="range" min={0.05} max={0.95} step={0.05} value={d.uretim.karaOrani} /></label>
+      <label class="alan"><span class="alan-adi">Dağlık: %{Math.round(d.uretim.daglik * 100)}</span><input type="range" min={0} max={1} step={0.05} value={d.uretim.daglik} /></label>
+      <div class="satir"><span class="kucuk">Tohum {d.uretim.tohum}</span><button class="dugme kucuk">Başka bir dünya üret</button></div>
+      <p class="soluk kucuk">Aynı tohum her cihazda aynı araziyi verir. Fırçayla yaptıklarınız ve kara şekilleri yeniden üretimde yerinde kalır.</p>
+    </> : <button class="dugme kucuk">Kendiliğinden üret</button>}
+    <h2>Ayrıntılı bölgeler</h2>
+    <p class="soluk kucuk">Bütün dünya yaklaşık 10 km ayrıntıdadır. Bir bölgeyi 100 metreye kadar ayrıntılı çalışmak için bölge açın.</p>
+    <button class="dugme kucuk">Ayrıntılı bölge aç</button>
+  </>;
+}
+
+function YolculukCekmecesi({ y, oynat }: { y: { bas?: [number, number]; son?: [number, number]; sonuc?: YolculukSonucu | null }; oynat: () => void }) {
+  const [gundeSaat, setGundeSaat] = useState(8);
+  if (!y.bas) return <><h2>Yolculuk</h2><p class="soluk kucuk">Haritada çıkış yerini tıklayın.</p></>;
+  if (!y.son) return <><h2>Yolculuk</h2><p class="soluk kucuk">Şimdi varış yerini tıklayın.</p></>;
+  const s = y.sonuc;
+  if (!s) return <><h2>Yolculuk</h2><p class="hata kucuk">Bu iki yer arasında yürüyerek gidilecek bir yol yok (deniz ya da göl ayırıyor).</p></>;
+  const g = gunlereBol(s.saat, gundeSaat);
+  const sayi = (x: number, b = 0) => x.toLocaleString('tr-TR', { maximumFractionDigits: b });
+  return <>
+    <h2>Yolculuk: yürüyerek</h2>
+    <dl class="yolculuk-ozeti">
+      <dt>Yol</dt><dd>{sayi(s.km)} km</dd>
+      <dt>Yürüyüş</dt><dd>{sayi(s.saat, 1)} saat</dd>
+      <dt>Süre</dt><dd>{g.gun} gün, {g.gece} gece konaklama</dd>
+      <dt>Varış</dt><dd>{3 + g.gun} Hasat 412, saat {String(8 + Math.round(g.sonGunSaat)).padStart(2, '0')}.00 dolayı</dd>
+      <dt>Tırmanış / iniş</dt><dd>{sayi(s.tirmanis)} m / {sayi(s.inis)} m</dd>
+    </dl>
+    <label class="alan"><span class="alan-adi">Günde yürünen saat: {gundeSaat}</span><input type="range" min={4} max={12} value={gundeSaat} onInput={(e) => setGundeSaat(Number((e.target as HTMLInputElement).value))} /></label>
+    <h2>Yükselti profili</h2>
+    <Profil s={s} />
+    <div class="satir"><button class="dugme kucuk ana" onClick={oynat}>Yolculuğu oynat</button><button class="dugme kucuk">Yolculuk kaydına bağla</button></div>
+    <p class="soluk kucuk">Varsayım: çıkış 4 Hasat 412 sabahı; hız eğime göre (düzde yaklaşık 5 km/sa, dik yokuşta yavaşlar); deniz ve göl geçilmez, nehir geçişi yarım saat ekler.</p>
+  </>;
+}
+
+function Profil({ s }: { s: YolculukSonucu }) {
+  const W = 290, H = 110;
+  const enAz = Math.min(0, s.enAlcak), enCok = Math.max(s.enYuksek, enAz + 100);
+  const x = (km: number) => 30 + (km / (s.km || 1)) * (W - 36), y = (m: number) => 8 + (1 - (m - enAz) / (enCok - enAz)) * (H - 26);
+  const nk = s.profil.map((p) => `${x(p.km).toFixed(1)},${y(p.m).toFixed(1)}`).join(' ');
+  return (
+    <svg class="yukselti-profili" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Yükselti profili: en yüksek ${Math.round(s.enYuksek)} m`}>
+      <polygon points={`30,${H - 18} ${nk} ${W - 6},${H - 18}`} class="profil-alan" />
+      <polyline points={nk} class="profil-cizgi" />
+      <text x="2" y={y(enCok) + 4} class="profil-yazi">{Math.round(enCok).toLocaleString('tr-TR')} m</text>
+      <text x="2" y={H - 18} class="profil-yazi">{Math.round(enAz).toLocaleString('tr-TR')} m</text>
+      <text x={W - 6} y={H - 4} class="profil-yazi" text-anchor="end">{Math.round(s.km).toLocaleString('tr-TR')} km</text>
+      <text x="30" y={H - 4} class="profil-yazi">0</text>
+    </svg>
+  );
+}
