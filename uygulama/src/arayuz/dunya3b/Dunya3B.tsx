@@ -8,13 +8,13 @@ import { SEKILLER, acilimOlcusu, type Sekil } from '../../alan/dunya3b/sekil';
 import { gunlereBol, yolBul, type YolculukSonucu } from '../../alan/dunya3b/yolculuk';
 import { BICIMLER, DunyaCizici, KALITELER, type Bicim, type Gorunus, type Kalite } from './cizici';
 
-// Çizim kalitesi bu cihazda saklanır, eşitlenmez. Dokunmatik büyük ekranda (tablet) en yüksekle başlar.
+// Çizim kalitesi bu cihazda saklanır, eşitlenmez. Her cihaz en yüksekle başlar (kullanıcı kararı); takılırsa kendisi iner.
 const KALITE_ANAHTARI = 'dunya3b-kalite';
 function ilkKalite(): Kalite {
   let k: string | null = null;
   try { k = localStorage.getItem(KALITE_ANAHTARI); } catch { /* saklanamıyorsa cihaz türüne göre */ }
   if (k === 'dengeli' || k === 'yuksek' || k === 'en-yuksek') return k;
-  return matchMedia('(pointer: coarse)').matches && navigator.maxTouchPoints > 0 ? 'en-yuksek' : 'yuksek';
+  return 'en-yuksek';
 }
 import type { AraziIstegi } from './arazi-calisani';
 
