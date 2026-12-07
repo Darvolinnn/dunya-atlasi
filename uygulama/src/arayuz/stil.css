@@ -2310,3 +2310,7 @@ button.isi-hucre:hover, button.isi-hucre:focus-visible { outline: 2px solid var(
 .hazir-boyutlar { align-self: flex-end; gap: 4px; }
 .dunya3b-firca { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .dunya3b-firca polyline { fill: rgb(255 255 255 / 0.08); stroke: #fff; stroke-width: 1.5; stroke-dasharray: 5 4; filter: drop-shadow(0 0 2px rgb(0 0 0 / 0.8)); }
+.haritalar-eylemleri { flex-wrap: wrap; align-items: flex-start; margin-bottom: 12px; }
+.haritalar-eylemleri > form { flex: 1 1 100%; }
+.dunya-onizleme { background: radial-gradient(circle at 38% 34%, #cfe3d4 0 8%, #8fb7a3 22%, #4f7f86 48%, #2f4f63 70%, transparent 71%) center / contain no-repeat, var(--yuzey-2, #eef1f4); }
+.dunya3b-olcum { position: absolute; left: 50%; transform: translateX(-50%); bottom: 64px; z-index: 3; padding: 6px 10px; border-radius: 8px; background: rgba(0,0,0,.6); color: #fff; font-size: 13px; pointer-events: none; }

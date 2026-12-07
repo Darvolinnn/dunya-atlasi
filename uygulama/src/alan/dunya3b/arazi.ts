@@ -334,11 +334,17 @@ export const FIRCALAR: { tur: FircaTuru; ad: string }[] = [
 /** Bir fırça darbesi: art arda noktalar (u, v, basınç 0–1). */
 export interface FircaDarbesi { tur: FircaTuru; yaricap: number; guc: number; noktalar: [number, number, number][] }
 
-export function fircaUygula(a: Arazi, f: FircaDarbesi): void {
+/** Düzleştirmenin hedefi: darbenin başladığı yerin yüksekliği. */
+export function fircaHedefi(a: Arazi, u: number, v: number): number {
+  const i = Math.min(a.en - 1, Math.floor(u * a.en)), j = Math.min(a.boy - 1, Math.floor(v * a.boy));
+  return a.h[j * a.en + i];
+}
+
+/** Darbeyi uygular. `hedef` yalnız darbe parça parça çizilirken verilir: düzleştirme ilk noktanın yüksekliğinde kalır. */
+export function fircaUygula(a: Arazi, f: FircaDarbesi, hedef?: number): void {
   const h = a.h;
   const ilk = f.noktalar[0];
-  let duz = 0;
-  if (f.tur === 'duzlestir' && ilk) { const i = Math.min(a.en - 1, Math.floor(ilk[0] * a.en)), j = Math.min(a.boy - 1, Math.floor(ilk[1] * a.boy)); duz = h[j * a.en + i]; }
+  const duz = hedef ?? (f.tur === 'duzlestir' && ilk ? fircaHedefi(a, ilk[0], ilk[1]) : 0);
   for (const [u, v, b] of f.noktalar) {
     const g = Math.max(0, Math.min(1, f.guc)) * (0.25 + 0.75 * Math.max(0, Math.min(1, b)));
     const once = f.tur === 'yumusat' ? new Map<number, number>() : null;

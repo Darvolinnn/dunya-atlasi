@@ -23,8 +23,11 @@ import { HaritaKunyeBolumu } from './HaritaKunye';
 import { OlcekliHaritaBolumu, OlcekliKatmanCizimi, olcekliTikla, useOlcekliKatman } from './OlcekliHarita';
 import { geriAlinabilir } from './onay';
 import { SayfaYardimi } from './SayfaYardimi';
+import { DunyaGorunumu } from './dunya3b/DunyaGorunumu';
+import { YeniDunyaFormu } from './dunya3b/YeniDunya';
 
 const hataYaz = (e: unknown) => (e as Error).message;
+const DUNYA_SEKIL_ADI: Record<string, string> = { kure: 'Küre', basik: 'Basık küre', uzamis: 'Uzamış', disk: 'Disk', halka: 'Halka' };
 const KESINLIKLER: { kod: IsaretGirdisi['kesinlik']; ad: string }[] = [
   { kod: 'kesin', ad: 'Kesin yer' }, { kod: 'yaklasik', ad: 'Yaklaşık bölge' }, { kod: 'bilinmiyor', ad: 'Yeri bilinmiyor' },
 ];
@@ -46,6 +49,8 @@ function HaritaListesi({ istemci, evren }: { istemci: Istemci; evren: string }) 
   const n = useYenile(istemci, evren);
   const [liste, setListe] = useState<HaritaOzeti[] | null>(null);
   const [kaldirilan, setKaldirilan] = useState<HaritaOzeti[]>([]);
+  const [yeniDunya, setYeniDunya] = useState(false);
+  const [dunyaHatasi, setDunyaHatasi] = useState<string | null>(null);
   useEffect(() => {
     istemci.iste('haritalar', { evren }).then(setListe, () => setListe([]));
     istemci.iste('haritalar', { evren, silinmis: true }).then(setKaldirilan, () => {});
@@ -53,22 +58,30 @@ function HaritaListesi({ istemci, evren }: { istemci: Istemci; evren: string }) 
   if (!liste) return <p class="soluk">Açılıyor…</p>;
   return (
     <div class="haritalar">
-      <p class="soluk kucuk">Bir harita görseli yükleyin, üstüne işaretler koyun ve her işareti bir kayda bağlayın. Bir yerin haritadaki yeri bilinmiyorsa bunu da belirtebilirsiniz; efsanevi bir şehir için nokta koymanız gerekmez.</p>
-      <HaritaYukle istemci={istemci} evren={evren} />
-      {liste.length === 0 && <BosSayfa baslik="İlk haritanızı ekleyin" eylem={{ ad: 'Harita ekle', yap: () => odakla('.haritalar > button.dugme', true) }} konu={19}>
+      <p class="soluk kucuk">Bir harita görseli yükleyin ya da üç boyutlu bir dünya oluşturun; üstüne işaretler koyun ve her işareti bir kayda bağlayın. Bir yerin haritadaki yeri bilinmiyorsa bunu da belirtebilirsiniz; efsanevi bir şehir için nokta koymanız gerekmez.</p>
+      <div class="satir haritalar-eylemleri">
+        <HaritaYukle istemci={istemci} evren={evren} />
+        {!yeniDunya && <button class="dugme" onClick={() => setYeniDunya(true)}>Üç boyutlu dünya oluştur</button>}
+      </div>
+      {yeniDunya && <YeniDunyaFormu vazgec={() => setYeniDunya(false)} olustur={(y) => {
+        istemci.iste('dunyaOlustur', { evren, ad: y.ad, sekil: y.sekil, uretim: y.uretim }).then(({ kod }) => git(`/e/${evren}/haritalar/${kod}`), (e) => setDunyaHatasi(hataYaz(e)));
+      }} />}
+      {dunyaHatasi && <p class="hata kucuk">{dunyaHatasi}</p>}
+      {liste.length === 0 && <BosSayfa baslik="İlk haritanızı ekleyin" eylem={{ ad: 'Harita ekle', yap: () => odakla('.haritalar-eylemleri > button.dugme', true) }} konu={19}>
         Harita, mekânlarınızı bir görselin üstünde işaretler; yolculuk süreleri ve kimin nerede olduğu buradan hesaplanır.
       </BosSayfa>}
       <ul class="harita-izgara">
         {liste.map((h) => (
           <li key={h.kod}>
             <a class="kart harita-karti" href={`#/e/${evren}/haritalar/${h.kod}`}>
-              {h.gorsel ? <Gorsel istemci={istemci} evren={evren} ad={h.gorsel} alt="" sinif="harita-onizleme" /> : <span class="gorsel-yer harita-onizleme" />}
+              {h.dunya ? <span class="gorsel-yer harita-onizleme dunya-onizleme" aria-hidden="true" />
+                : h.gorsel ? <Gorsel istemci={istemci} evren={evren} ad={h.gorsel} alt="" sinif="harita-onizleme" /> : <span class="gorsel-yer harita-onizleme" />}
               <strong>{h.ad}</strong>
-              <span class="soluk kucuk">{h.yer ? `${h.yer.ad} · ` : ''}{h.isaretSayisi} işaret</span>
+              <span class="soluk kucuk">{h.dunya ? `${DUNYA_SEKIL_ADI[h.dunya.sekil.tur]} dünya · ` : ''}{h.yer ? `${h.yer.ad} · ` : ''}{h.isaretSayisi} işaret</span>
             </a>
           </li>
         ))}
-        {liste.length > 0 && <li><YeniKarti ad="Yeni harita" yap={() => odakla('.haritalar > button.dugme', true)} /></li>}
+        {liste.length > 0 && <li><YeniKarti ad="Yeni harita" yap={() => odakla('.haritalar-eylemleri > button.dugme', true)} /></li>}
       </ul>
       {kaldirilan.length > 0 && (
         <details class="kaldirilan-haritalar">
@@ -181,6 +194,7 @@ function HaritaGorunumu({ istemci, evren, kod }: { istemci: Istemci; evren: stri
   }, []);
   if (hata) return <p class="hata">{hata} <a href={`#/e/${evren}/haritalar`}>Haritalara dön</a></p>;
   if (!h) return <p class="soluk">Açılıyor…</p>;
+  if (h.dunya) return <DunyaGorunumu istemci={istemci} evren={evren} h={h} />;
 
   const iste = <T,>(p: Promise<T>) => p.then((x) => { setHata(null); return x; }, (e) => { setHata(hataYaz(e)); return null; });
   const uzayNoktasi = (e: MouseEvent) => {

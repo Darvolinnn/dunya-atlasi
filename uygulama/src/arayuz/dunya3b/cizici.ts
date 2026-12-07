@@ -4,6 +4,14 @@
 import { acilimOlcusu, eksenler, kesitYaricapi, type Sekil } from '../../alan/dunya3b/sekil';
 
 export type Gorunus = 'sekil' | 'duz';
+/** Çizim kalitesi (cihaza özgü, eşitlenmez): arazi verisi her cihazda aynıdır, yalnız çizimin inceliği değişir. */
+export type Kalite = 'dengeli' | 'yuksek' | 'en-yuksek';
+export const KALITELER: { kod: Kalite; ad: string }[] = [{ kod: 'dengeli', ad: 'Dengeli' }, { kod: 'yuksek', ad: 'Yüksek' }, { kod: 'en-yuksek', ad: 'En yüksek' }];
+const KALITE_AYARI: Record<Kalite, { piksel: number; esik: number; sinir: number; kat: number }> = {
+  dengeli: { piksel: 1, esik: 10, sinir: 1500, kat: 3 },
+  yuksek: { piksel: 2, esik: 7, sinir: 2400, kat: 4 },
+  'en-yuksek': { piksel: 3, esik: 4.5, sinir: 4000, kat: 6 },
+};
 export type Bicim = 'dogal' | 'boyali' | 'parsomen' | 'hologram';
 export const BICIMLER: { kod: Bicim; ad: string }[] = [
   { kod: 'dogal', ad: 'Doğal' }, { kod: 'boyali', ad: 'Boyalı' }, { kod: 'parsomen', ad: 'Parşömen' }, { kod: 'hologram', ad: 'Hologram' },
@@ -97,6 +105,7 @@ uniform int bicim;
 uniform int cizgiler;
 uniform vec3 goz;
 uniform int secim;
+uniform int ayrintiKat;
 in vec2 uv; in vec3 dp;
 out vec4 o;
 vec3 rampa(float h, float lat) {
@@ -115,7 +124,7 @@ float dn(vec2 p) { vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 
 // Izgaranın altındaki ince kabartı: yalnız gölgelemeyi etkiler (veriyi değil); dağlık yerde güçlü, uzakta söner.
 vec2 ayrinti(vec2 g, float guc) {
   vec2 t = vec2(0.0); float a = 1.0;
-  for (int k = 0; k < 4; k++) { float e = 0.01; float c = dn(g); t += a * vec2(dn(g + vec2(e, 0)) - c, dn(g + vec2(0, e)) - c) / e; g = g * 2.13 + 7.1; a *= 0.55; }
+  for (int k = 0; k < 6; k++) { if (k >= ayrintiKat) break; float e = 0.01; float c = dn(g); t += a * vec2(dn(g + vec2(e, 0)) - c, dn(g + vec2(0, e)) - c) / e; g = g * 2.13 + 7.1; a *= 0.55; }
   return t * guc;
 }
 void main() {
@@ -226,6 +235,7 @@ export class DunyaCizici {
   bicim: Bicim = 'dogal';
   abarti = 20;
   cizgiler = true;
+  kalite: Kalite = 'yuksek';
   altlikSaydam = 0;
   kamera: Kamera = { u: 0.5, v: 0.45, uzaklik: 20000, yon: 0, egim: 0 };
   /** Son karede çizilen parça ve üçgen sayısı. */
@@ -248,7 +258,7 @@ export class DunyaCizici {
       return p;
     };
     this.prog = yap(KOSE, PARCA);
-    for (const a of ['sekil', 'duz', 'eks', 'halka', 'acilim', 'izg', 'abarti', 'yuk', 'parca', 'vp', 'goz', 'eteklik', 'suDoku', 'altlik', 'altlikSaydam', 'bicim', 'cizgiler', 'secim']) this.yer[a] = gl.getUniformLocation(this.prog, a);
+    for (const a of ['sekil', 'duz', 'eks', 'halka', 'acilim', 'izg', 'abarti', 'yuk', 'parca', 'vp', 'goz', 'eteklik', 'suDoku', 'altlik', 'altlikSaydam', 'bicim', 'cizgiler', 'secim', 'ayrintiKat']) this.yer[a] = gl.getUniformLocation(this.prog, a);
     this.halkaProg = yap(HALKA_KOSE, HALKA_PARCA);
     for (const a of ['vp', 'goz', 'r', 'alt', 'ust', 'renk']) this.hyer[a] = gl.getUniformLocation(this.halkaProg, a);
     // Parça ağı: P×P iç nokta + kenarda eteklik halkası.
@@ -436,7 +446,7 @@ export class DunyaCizici {
     const piksel = h / (2 * Math.tan(22.5 * Math.PI / 180));
     const ac = acilimOlcusu(s);
     const yigin = [...kok];
-    const sinir = 2400;
+    const { sinir, esik } = KALITE_AYARI[this.kalite];
     const disbukey = this.gorunus === 'sekil' && s.tur !== 'disk';
     while (yigin.length) {
       const d = yigin.pop()!;
@@ -459,7 +469,7 @@ export class DunyaCizici {
       const ucgenKm = Math.max(d.du * ac.en, d.dv * ac.boy) / (P - 1);
       const hucreSayisi = Math.max(d.du * a.en, d.dv * a.boy);
       const ekran = ucgenKm / enYakin * piksel;
-      if (ekran > 7 && hucreSayisi > (P - 1) && yigin.length + sonuc.length < sinir) {
+      if (ekran > esik && hucreSayisi > (P - 1) && yigin.length + sonuc.length < sinir) {
         const hu = d.du / 2, hv = d.dv / 2, sv = d.seviye + 1;
         yigin.push({ u0: d.u0, v0: d.v0, du: hu, dv: hv, seviye: sv }, { u0: d.u0 + hu, v0: d.v0, du: hu, dv: hv, seviye: sv },
           { u0: d.u0, v0: d.v0 + hv, du: hu, dv: hv, seviye: sv }, { u0: d.u0 + hu, v0: d.v0 + hv, du: hu, dv: hv, seviye: sv });
@@ -477,7 +487,7 @@ export class DunyaCizici {
   }
 
   private boyutla(): [number, number] {
-    const d = Math.min(devicePixelRatio || 1, 2);
+    const d = Math.min(devicePixelRatio || 1, KALITE_AYARI[this.kalite].piksel);
     const w = Math.max(1, Math.round(this.tuval.clientWidth * d)), h = Math.max(1, Math.round(this.tuval.clientHeight * d));
     if (this.tuval.width !== w || this.tuval.height !== h) { this.tuval.width = w; this.tuval.height = h; }
     return [w, h];
@@ -500,6 +510,7 @@ export class DunyaCizici {
     gl.uniform1i(Y.bicim, BICIMLER.findIndex((b) => b.kod === this.bicim));
     gl.uniform1i(Y.cizgiler, this.cizgiler ? 1 : 0);
     gl.uniform1i(Y.secim, secim ? 1 : 0);
+    gl.uniform1i(Y.ayrintiKat, KALITE_AYARI[this.kalite].kat);
     gl.uniform1f(Y.altlikSaydam, this.altlikDoku ? this.altlikSaydam : 0);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.yukDoku); gl.uniform1i(Y.yuk, 0);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.suDoku); gl.uniform1i(Y.suDoku, 1);
