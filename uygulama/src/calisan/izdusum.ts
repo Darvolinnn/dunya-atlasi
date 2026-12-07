@@ -150,6 +150,23 @@ export const YERINDE_GECISLER: Record<number, (db: Database) => void> = {
       UYGULAYICILAR[i.tur]?.(db, i);
     }
   },
+  // K46 Paket F: 3B dünya tabloları yenidir. Eski sürümün anlamadan bıraktığı dünya işlemleri ve o dünyalara konmuş
+  // (dünya olmadığı için düşmüş) işaret ve çizimler sırayla uygulanır.
+  62: (db) => {
+    const oku = (r: Record<string, unknown>) => ({ kod: r.kod, kurulum: r.kurulum, sira: Number(r.sira), saat: Number(r.saat), zaman: Number(r.zaman), tur: r.tur, veri: JSON.parse(r.veri as string) }) as unknown as Islem;
+    for (const r of db.selectObjects("SELECT * FROM islemler WHERE tur IN ('dunya_olustur','dunya_yaz','dunya_islemi','dunya_islemi_sil','dunya_yazisi_yaz','dunya_yazisi_sil') ORDER BY saat, kurulum, sira")) {
+      const i = oku(r); UYGULAYICILAR[i.tur]?.(db, i);
+    }
+    const dunyalar = new Set(db.selectValues('SELECT harita FROM dunyalar') as string[]);
+    if (!dunyalar.size) return;
+    const kodlar = new Set<string>();
+    for (const r of db.selectObjects("SELECT * FROM islemler WHERE tur IN ('isaret_koy','isaret_degistir','isaret_sil','isaret_geri_yukle','cizim_ekle','cizim_degistir','cizim_sil','cizim_geri_yukle') ORDER BY saat, kurulum, sira")) {
+      const i = oku(r);
+      const v = i.veri as { kod?: string; harita?: string };
+      if ((i.tur === 'isaret_koy' || i.tur === 'cizim_ekle') && v.harita && dunyalar.has(v.harita) && v.kod) kodlar.add(v.kod);
+      if (v.kod && kodlar.has(v.kod)) UYGULAYICILAR[i.tur]?.(db, i);
+    }
+  },
 };
 
 export const IZDUSUM_SEMA = `

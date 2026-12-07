@@ -75,6 +75,27 @@ describe('3B dünya haritasının saklanması (§8.8)', () => {
     expect(sira(a)).toEqual(sira(b));
   });
 
+  it('eski sürümden geçişte (61 → 62) düşmüş dünya işlemleri ve dünyaya konmuş işaretler tabloları silmeden geri gelir', () => {
+    const dosyalar = new Map<string, Database>();
+    const ac = (ad: string) => { let x = dosyalar.get(ad); if (!x) { x = new sqlite3.oo1.DB(':memory:'); dosyalar.set(ad, x); } return x; };
+    const h = new Hizmet(ac, 'A', 'A', () => {}, new BellekDeposu(), isleyici);
+    const { kod: evren } = h.evrenOlustur({ ad: 'Atlas' });
+    const { kod } = h.dunyaOlustur({ evren, ad: 'Erdemar', sekil: { tur: 'kure', yaricap: 3000 }, uretim: null });
+    const { kod: yer } = h.kayitOlustur({ evren, tur: 'yer', ad: 'Kuzey Kalesi' });
+    h.isaretKoy({ evren, harita: kod, kayit: yer, konum: { kesinlik: 'kesin', x: 0.2, y: 0.3, yaricap: null } });
+    h.dunyaIslemi({ evren, harita: kod, islem: firca(0.3) });
+    const db = ac(`/evren-${evren}.db`);
+    // Eski program bu işlemleri anlamamış: dünya satırı, işaret ve arazi işlemi yok.
+    db.exec("UPDATE meta SET v='61' WHERE k='izdusum_surumu'");
+    db.exec(`DELETE FROM dunyalar; DELETE FROM dunya_islemleri; DELETE FROM isaretler; DELETE FROM haritalar WHERE kod='${kod}'`);
+    db.exec("INSERT INTO meta VALUES('k46_iz', '1') ON CONFLICT(k) DO NOTHING");
+    const h2 = new Hizmet(ac, 'A', 'A', () => {}, new BellekDeposu(), isleyici);
+    const d = h2.harita({ evren, kod });
+    expect(d.isaretler).toHaveLength(1);
+    expect(d.dunya?.islemler).toHaveLength(1);
+    expect(db.selectValue("SELECT v FROM meta WHERE k='k46_iz'")).toBe('1');
+  });
+
   it('her yeni işlemin değişiklik geçmişinde okunur bir adı vardır', () => {
     for (const [tur, veri] of [['dunya_olustur', { ad: 'Erdemar' }], ['dunya_islemi', { haritaAd: 'Erdemar', islem: { tur: 'nehir' } }], ['dunya_islemi_sil', { haritaAd: 'Erdemar' }],
       ['dunya_yaz', { haritaAd: 'Erdemar', bicim: 'hologram' }], ['dunya_yazisi_yaz', { haritaAd: 'Erdemar', deger: { metin: 'Gümüş Deniz' } }], ['dunya_yazisi_sil', { haritaAd: 'Erdemar' }]] as const) {
