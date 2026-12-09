@@ -45,7 +45,7 @@ describe('32 sahneden büyük eserde Automerge önbellek tahliyesi', () => {
     expect(kanit.halkalar.filter((x) => x.sahne === sahneler[0])).toHaveLength(2);
     const dog = await h.yazarlikKanitiDogrula({ evren, dosya: kanit });
     expect(dog.durum).toBe('dogru');
-    expect(dog.uyusan).toBe(kanit.halkalar.length);
+    if (dog.durum !== 'gecersiz') expect(dog.uyusan).toBe(kanit.halkalar.length);
   });
 });
 
