@@ -58,24 +58,32 @@ const OPLAR: [string, Karsilastirici][] = [['<=', '<='], ['>=', '>='], ['!=', '!
 function jetonla(s: string): Jeton[] {
   const l: Jeton[] = [];
   let i = 0;
-  const kapali = (ac: string, kapa: string, t: 'kayit' | 'alan' | 'metin', ne: string) => {
-    const j = s.indexOf(kapa, i + 1);
-    if (j < 0) throw new FormulHatasi(`${ne} kapanmamış: “${kapa}” eksik.`, i, s.length - i);
-    const ic = s.slice(i + 1, j).replace(/\s+/g, ' ').trim();
+  // Kapanış işareti adın içinde ikiye katlanarak yazılır: [Kral []] → "Kral [", "Er ""Yeni""" → Er "Yeni".
+  // Eski formüllerde ikili kapanış zaten okunamıyordu (boş tırnak, tek başına "]"), yani eski yazılar aynen okunur.
+  const kapali = (kapa: string, t: 'kayit' | 'alan' | 'metin', ne: string) => {
+    let j = i + 1, ham = '';
+    for (;;) {
+      const n = s.indexOf(kapa, j);
+      if (n < 0) throw new FormulHatasi(`${ne} kapanmamış: “${kapa}” eksik.`, i, s.length - i);
+      ham += s.slice(j, n);
+      if (s[n + 1] === kapa) { ham += kapa; j = n + 2; continue; }
+      j = n;
+      break;
+    }
+    const ic = ham.replace(/\s+/g, ' ').trim();
     if (!ic) throw new FormulHatasi(`${ne} boş.`, i, j - i + 1);
     l.push({ t, s: ic, k: i, n: j - i + 1 });
     i = j + 1;
-    void ac;
   };
   while (i < s.length) {
     const c = s[i];
     if (/\s/.test(c)) { i++; continue; }
     if (c === '(') { l.push({ t: 'ac', k: i, n: 1 }); i++; continue; }
     if (c === ')') { l.push({ t: 'kapa', k: i, n: 1 }); i++; continue; }
-    if (c === '[') { kapali('[', ']', 'kayit', 'Kayıt adı'); continue; }
-    if (c === '{') { kapali('{', '}', 'alan', 'Alan adı'); continue; }
-    if (c === '"') { kapali('"', '"', 'metin', 'Tırnak'); continue; }
-    if (c === '“') { kapali('“', '”', 'metin', 'Tırnak'); continue; }
+    if (c === '[') { kapali(']', 'kayit', 'Kayıt adı'); continue; }
+    if (c === '{') { kapali('}', 'alan', 'Alan adı'); continue; }
+    if (c === '"') { kapali('"', 'metin', 'Tırnak'); continue; }
+    if (c === '“') { kapali('”', 'metin', 'Tırnak'); continue; }
     const op = OPLAR.find(([y]) => s.startsWith(y, i));
     if (op) { l.push({ t: 'op', s: op[1], k: i, n: op[0].length }); i += op[0].length; continue; }
     const sayi = SAYI.exec(s.slice(i));
@@ -267,6 +275,9 @@ export interface FormulAdlari { kayit(kod: string): string; alan(kod: string): s
 const OP_YAZI: Record<Karsilastirici, string> = { '=': '=', '!=': '!=', '<': '<', '<=': '<=', '>': '>', '>=': '>=' };
 const sayiYazi = sayiGirdisi;
 
+/** Kapanış işaretini adın içinde ikiye katlar (okuyucuyla eşleşir). */
+const kac = (ad: string, kapa: string) => ad.split(kapa).join(kapa + kapa);
+
 /** Saklanan formülün güncel adlarla yazısı. */
 export function formulYazisi(f: Formul, a: FormulAdlari): string {
   const yaz = (d: Dugum, ust: number): string => {
@@ -274,11 +285,11 @@ export function formulYazisi(f: Formul, a: FormulAdlari): string {
       case 'veya': { const s = d.l.map((x) => yaz(x, 1)).join(' veya '); return ust > 1 ? `(${s})` : s; }
       case 've': { const s = d.l.map((x) => yaz(x, 2)).join(' ve '); return ust > 2 ? `(${s})` : s; }
       case 'degil': return `değil ${yaz(d.a, 3)}`;
-      case 'iliski': return `${FORMUL_ILISKILERI.find((x) => x.kod === d.iliski)?.yazi ?? d.iliski} [${a.kayit(d.kayit)}]`;
-      case 'onay': return `{${a.alan(d.alan)}}`;
-      case 'secim': return `{${a.alan(d.alan)}} ${OP_YAZI[d.op]} "${a.secenek(d.alan, d.secenek)}"`;
-      case 'tarih': return `{${a.alan(d.alan)}} ${OP_YAZI[d.op]} "${d.tarih.ifade}"`;
-      case 'sayi': return `{${a.alan(d.alan)}} ${OP_YAZI[d.op]} ${sayiYazi(d.deger)} ${d.birim}`.trim();
+      case 'iliski': return `${FORMUL_ILISKILERI.find((x) => x.kod === d.iliski)?.yazi ?? d.iliski} [${kac(a.kayit(d.kayit), ']')}]`;
+      case 'onay': return `{${kac(a.alan(d.alan), '}')}}`;
+      case 'secim': return `{${kac(a.alan(d.alan), '}')}} ${OP_YAZI[d.op]} "${kac(a.secenek(d.alan, d.secenek), '"')}"`;
+      case 'tarih': return `{${kac(a.alan(d.alan), '}')}} ${OP_YAZI[d.op]} "${kac(d.tarih.ifade, '"')}"`;
+      case 'sayi': return `{${kac(a.alan(d.alan), '}')}} ${OP_YAZI[d.op]} ${sayiYazi(d.deger)} ${d.birim}`.trim();
       case 'yas': return `yaş ${OP_YAZI[d.op]} ${sayiYazi(d.deger)} yıl`;
     }
   };

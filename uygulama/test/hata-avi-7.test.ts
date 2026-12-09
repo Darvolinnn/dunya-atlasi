@@ -142,11 +142,31 @@ describe('formül: adında özel işaret olan seçenek / kayıt', () => {
   const f = { dil: 1, agac: { t: 'secim', alan: 'r', op: '=', secenek: 's2' } } as never;
   const f2 = { dil: 1, agac: { t: 'iliski', iliski: 'uye', kayit: 'k2' } } as never;
   const adlar = { kayit: () => K.ad, alan: () => 'Rütbe', secenek: () => 'Er "Yeni"' };
-  it.fails('seçenek adında tırnak (bilinen sorun, HATA-AVI-7.md): yazılan formül geri okunabilmeli', () => {
-    expect(() => formulOku(formulYazisi(f, adlar), c)).not.toThrow();
+  it('seçenek adında tırnak: yazılan formül geri okunur ve aynı seçeneğe varır', () => {
+    expect(formulOku(formulYazisi(f, adlar), c).agac).toEqual((f as { agac: unknown }).agac);
   });
-  it.fails('kayıt adında köşeli parantez (bilinen sorun, HATA-AVI-7.md): yazılan formül geri okunabilmeli', () => {
-    expect(() => formulOku(formulYazisi(f2, adlar), c)).not.toThrow();
+  it('kayıt adında köşeli parantez: yazılan formül geri okunur', () => {
+    expect(formulOku(formulYazisi(f2, adlar), c).agac).toEqual((f2 as { agac: unknown }).agac);
+  });
+  it('eski yazım aynen okunur; ikili kapanış yalnızca yeni kaçıştır', () => {
+    expect(formulOku('üyesi [Kral [Eski]', { ...c, kayitlar: (ad) => (ad === 'Kral [Eski' ? [K] : []) }).agac).toEqual({ t: 'iliski', iliski: 'uye', kayit: 'k2' });
+    expect(() => formulOku('{Rütbe} = ""', c)).toThrow();
+  });
+  it('gidiş-dönüş özelliği: rastgele (Türkçe harfli, işaretli) adlar', () => {
+    let tohum = 12345;
+    const rnd = (n: number) => { tohum = (tohum * 1103515245 + 12345) & 0x7fffffff; return tohum % n; };
+    const HARF = [...'abcçdefgğhıijklmnoöprsştuüvyzİŞĞÜÖÇ AB09[]{}()"“”\'’-.,!=<>'];
+    const ad = () => { let r = ''; for (let n = 1 + rnd(12); n > 0; n--) r += HARF[rnd(HARF.length)]; return r.replace(/\s+/g, ' ').trim() || 'x'; };
+    for (let n = 0; n < 400; n++) {
+      const kad = ad(), sad = ad(), aad = ad();
+      const kay = { kod: 'k9', ad: kad, turAdi: 'Karakter' };
+      const alan = { kod: 'r', ad: aad, tur: 'secim', secenekler: [{ kod: 's9', ad: sad }], turAdi: 'K' } as never;
+      const cz: FormulCozucu = { kayitlar: (x) => (x === kad ? [kay] : []), alanlar: (x) => (x === aad ? [alan] : []), tarih: (z) => tarihCoz(z) };
+      const ad2 = { kayit: () => kad, alan: () => aad, secenek: () => sad };
+      const g = { dil: 1, agac: { t: 've', l: [{ t: 'iliski', iliski: 'uye', kayit: 'k9' }, { t: 'secim', alan: 'r', op: '!=', secenek: 's9' }] } } as never;
+      const yazi = formulYazisi(g, ad2);
+      expect(formulOku(yazi, cz).agac, yazi).toEqual((g as { agac: unknown }).agac);
+    }
   });
 });
 
