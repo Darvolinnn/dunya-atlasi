@@ -117,17 +117,35 @@ export async function kapakAcilimiYaz(k: Kitap, yt: YaziTipleri, icSayfa: number
     s.drawText(metin, { x: x0 + W + S / 2 + boy * 0.35, y: y0 + H / 2 + gen / 2, size: boy, font: kalin, color: yazi, rotate: degrees(-90) });
   }
 
-  // Arka kapak: yazı yukarıdan, barkod sağ altta.
+  // Arka kapak: yazı yukarıdan, barkod sağ altta; taşarsa önce punt küçülür, hâlâ sığmazsa "…" ile kırpılır.
+  const r13 = isbn13(g.kunye.isbn);
   if (g.arkaKapak) {
-    const boy = 10.5, sat = boy * 1.45, gen = W - 36 * MM;
-    let y = y0 + H - 28 * MM;
-    for (const p of g.arkaKapak.split(/\n+/).filter((x) => x.trim())) {
-      for (const st of satirlar(p, duz, boy, gen)) { s.drawText(st, { x: x0 + 18 * MM, y, size: boy, font: duz, color: yazi }); y -= sat; }
-      y -= sat * 0.5;
+    const gen = W - 36 * MM, ustY = y0 + H - 28 * MM;
+    const altSinir = g.yazar ? y0 + 70 * MM : r13 ? y0 + 53 * MM : y0 + 18 * MM;
+    const paragraflar = g.arkaKapak.split(/\n+/).filter((x) => x.trim());
+    const yerlestir = (boy: number) => {
+      const sat = boy * 1.45, sonuc: { metin: string; y: number }[] = [];
+      let y = ustY;
+      for (const p of paragraflar) {
+        for (const st of satirlar(p, duz, boy, gen)) { sonuc.push({ metin: st, y }); y -= sat; }
+        y -= sat * 0.5;
+      }
+      return sonuc;
+    };
+    let boy = 10.5, duzen = yerlestir(boy);
+    while (boy > 8 && duzen.length > 0 && duzen[duzen.length - 1].y < altSinir) {
+      boy -= 0.5;
+      duzen = yerlestir(boy);
     }
+    const sigan = duzen.filter((d) => d.y >= altSinir);
+    if (sigan.length < duzen.length && sigan.length > 0) {
+      let l = Array.from(sigan[sigan.length - 1].metin.trimEnd());
+      while (l.length && duz.widthOfTextAtSize(l.join('') + '…', boy) > gen) l.pop();
+      sigan[sigan.length - 1].metin = l.join('').trimEnd() + '…';
+    }
+    for (const d of sigan) s.drawText(d.metin, { x: x0 + 18 * MM, y: d.y, size: boy, font: duz, color: yazi });
   }
   if (g.yazar && g.arkaKapak) s.drawText(g.yazar, { x: x0 + 18 * MM, y: y0 + 22 * MM + 40 * MM, size: 9.5, font: egik, color: yazi });
-  const r13 = isbn13(g.kunye.isbn);
   if (r13) barkod(s, r13, g.kunye.isbn, x0 + W - 18 * MM - 45.3 * MM, y0 + 16 * MM, duz);
 
   // Kesim ve sırt işaretleri: taşma payının dışında, ince siyah çizgi.
