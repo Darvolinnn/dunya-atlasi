@@ -143,7 +143,7 @@ export function metniOlc(sahneler: readonly DenetimSahnesi[]): MetinOlcumu {
   const okunabilirlik = atesman(kelime, cumle, heceT);
   const dolguToplam = [...dolgu.values()].reduce((t, n) => t + n, 0);
   return {
-    kelime, cumle, paragraf, ortCumle: yuvarla(ort), ortParagraf: paragraf ? yuvarla(kelime / paragraf) : 0, enUzunCumle: Math.max(0, ...uzunluklar),
+    kelime, cumle, paragraf, ortCumle: yuvarla(ort), ortParagraf: paragraf ? yuvarla(kelime / paragraf) : 0, enUzunCumle: uzunluklar.reduce((a, b) => (b > a ? b : a), 0),
     dagilim, sapma: yuvarla(sapma), diyalog: kelime ? yuvarla(Math.min(1, diyalogK / kelime), 2) : 0,
     okunabilirlik, okunabilirlikDuzeyi: okunabilirlikDuzeyi(okunabilirlik), cesitlilik: yuvarla(cesitlilik, 2),
     sikKelimeler: [...sayac].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'tr')).slice(0, 25).map(([k, n]) => ({ kelime: k, sayi: n })),

@@ -27,15 +27,14 @@ function olc(e: EvrenVt) {
     if (m === undefined) { m = duzMetin(A.spans(A.view(d, b), ['t']) as never); metinler.set(k, m); }
     return m;
   };
-  const belgeler = new Map<string, A.Doc<{ t: string }> | null>();
   db.exec('SAVEPOINT yazma_olcumu');
   try {
     for (const r of yeni) {
       const v = JSON.parse(r.veri as string) as { kayit: string; alan: string; basliklar?: string[]; temel?: string[] } & Record<string, unknown>;
       let olcum = { yazilan: 0, silinen: 0 };
       if (v.alan === 'govde' && sahne.has(v.kayit) && !yazmaDegil(v) && Array.isArray(v.temel) && Array.isArray(v.basliklar)) {
-        if (!belgeler.has(v.kayit)) belgeler.set(v.kayit, metinBelgesi(db, v.kayit, 'govde'));
-        const d = belgeler.get(v.kayit);
+        // metinBelgesi en çok 32 belgeyi LRU önbelleğinde tutup eskisini A.free ile bırakır; yerel Map ölü belge tutar.
+        const d = metinBelgesi(db, v.kayit, 'govde');
         // Belge bu hâli henüz içermiyorsa ölçülmez, sonraki açılışta yeniden denenir.
         if (!d) continue;
         try { olcum = kelimeFarki(metin(d, v.temel), metin(d, v.basliklar)); } catch { continue; }
