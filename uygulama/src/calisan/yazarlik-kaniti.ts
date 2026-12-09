@@ -12,12 +12,10 @@ import { ciktiAgaci, gorunumOku } from './cikti';
 const tur = (v: Record<string, unknown>): HalkaTuru =>
   v.ilk ? 'ilk' : v.geriYukleme ? 'geri-yukleme' : v.topluDegistirme ? 'toplu-degistirme' : v.adDuzeltme ? 'ad-duzeltme' : v.daldan ? 'kopyadan' : 'yazma';
 
-/** Bir sahne belgesinin verilen hâlindeki düz metni; belge önbelleğiyle. */
+/** Bir sahne belgesinin verilen hâlindeki düz metni; metinBelgesi kendi 32'lik LRU önbelleğini kullanır. */
 function metinOkuyucu(e: EvrenVt) {
-  const belgeler = new Map<string, A.Doc<{ t: string }> | null>();
   return (sahne: string, basliklar: string[]): string | null => {
-    if (!belgeler.has(sahne)) belgeler.set(sahne, metinBelgesi(e.db, sahne, 'govde'));
-    const d = belgeler.get(sahne);
+    const d = metinBelgesi(e.db, sahne, 'govde');
     if (!d) return null;
     try { return duzMetin(A.spans(A.view(d, basliklar), ['t']) as never); } catch { return null; }
   };

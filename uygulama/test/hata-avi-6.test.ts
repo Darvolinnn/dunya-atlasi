@@ -1,0 +1,47 @@
+// Altıncı kapsamlı hata avı (9 Aralık 2026). Her sınama düzeltmeden önce kırılıyordu. Adlar uydurmadır.
+import { beforeAll, describe, expect, it } from 'vitest';
+import sqlite3InitModule, { type Database } from '@sqlite.org/sqlite-wasm';
+import { Hizmet } from '../src/calisan/hizmet';
+import { duzMetindenSpans } from '../src/alan/metin-sema';
+import type { Spans } from '../src/veri/api';
+
+let sqlite: Awaited<ReturnType<typeof sqlite3InitModule>>;
+beforeAll(async () => { sqlite = await sqlite3InitModule(); });
+
+function kur() {
+  const dbler = new Map<string, Database>();
+  const h = new Hizmet((d) => { let db = dbler.get(d); if (!db) { db = new sqlite.oo1.DB(':memory:'); dbler.set(d, db); } return db; }, 'Uydurma aygıt', 'x');
+  const evren = h.evrenOlustur({ ad: 'Uydurma evren' }).kod;
+  return { h, evren };
+}
+
+describe('32 sahneden büyük eserde Automerge önbellek tahliyesi', () => {
+  it('yazma istatistiği ve yazarlık kanıtı ilk sahnenin sonraki kayıtlarını kaybetmez', async () => {
+    const { h, evren } = kur();
+    const eser = h.kayitOlustur({ evren, ad: 'Uydurma roman', tur: 'eser' }).kod;
+    const sahneler: string[] = [];
+    const basliklar = new Map<string, string[]>();
+    const yaz = (sahne: string, metin: string) => {
+      const temel = basliklar.get(sahne) ?? h.metinAc({ evren, kayit: sahne, alan: 'govde' }).basliklar;
+      const r = h.metinKaydet({ evren, kayit: sahne, alan: 'govde', spans: duzMetindenSpans(metin) as Spans, temel });
+      basliklar.set(sahne, r.basliklar);
+    };
+    for (let i = 0; i < 35; i++) {
+      const s = h.anlatiOlustur({ evren, ust: eser, ad: `Sahne ${i + 1}`, tur: 'sahne' }).kod;
+      sahneler.push(s);
+      yaz(s, `ilk metin sahne ${i + 1}`);
+    }
+    // 35 sahne yüklendikten sonra 1. sahne önbellekten (32 sınır) atıldı; 1. sahneye yeni kayıt ekleyelim.
+    yaz(sahneler[0], 'ilk metin sahne 1 ve eklenen yeni kelimeler burada');
+
+    const ist = h.yazmaIstatistigi({ evren });
+    const s1 = ist.gunler.flatMap((g) => g.sahneler).find((x) => x.kayit === sahneler[0]);
+    expect(s1?.yazilan).toBe(9);
+
+    const kanit = await h.yazarlikKaniti({ evren, eser });
+    expect(kanit.halkalar.filter((x) => x.sahne === sahneler[0])).toHaveLength(2);
+    const dog = await h.yazarlikKanitiDogrula({ evren, dosya: kanit });
+    expect(dog.durum).toBe('dogru');
+    expect(dog.uyusan).toBe(kanit.halkalar.length);
+  });
+});
