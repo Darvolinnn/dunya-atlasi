@@ -29,9 +29,10 @@ import { EvrenVt } from './evren-vt';
 import { Esitleme, IzinHatasi, type EsitlemeErisimi, type Tasiyici } from './esitleme';
 import type { DriveSecenekleri, YuklemeIlerlemesi } from './drive';
 import { KurulumVt } from './kurulum-vt';
+import { GORUNTU_DOSYASI, goruntuOzeti, type Sqlite3 } from './anlik-goruntu';
 import { DonemselYedek, donemselDurum, gunYaz, type DonemselYedekErisimi, type YedekTasiyici } from './donemsel-yedek';
 import { KlasorTasiyici, type YerelKlasor } from './klasor-tasiyici';
-import { metinBelgesi, takvimOku, yonlendir, zamanSetiOku } from './izdusum';
+import { IZDUSUM_SURUMU, metinBelgesi, takvimOku, yonlendir, zamanSetiOku } from './izdusum';
 const yonlendirKod = (e: EvrenVt, k: string) => yonlendir(e.db, k);
 import * as plan from './plan';
 import * as anlati from './anlati';
@@ -208,7 +209,9 @@ export class Hizmet implements Omit<Istekler, 'jetonVer' | 'baglantiyiKes' | 'ye
     /** Kapatılmış bir veritabanı dosyasını siler (evreni bu cihazdan kaldırırken). */
     private readonly dosyaSil: (ad: string) => void = () => {},
     /** Bu cihazdaki veritabanı dosyalarının adları (listede olmayan evren dosyalarını bulmak için). */
-    dosyaAdlari: () => string[] = () => []) {
+    dosyaAdlari: () => string[] = () => [],
+    /** SQLite modülü: yedeğe taşınabilir görüntü yazmak ve yedekten okumak için. Verilmezse görüntü kullanılmaz (yalnız hızlandırmadır). */
+    private readonly sqlite3: Sqlite3 | null = null) {
     this.kurulum = new KurulumVt(ac('/kurulum.db'), varsayilanKurulumAdi);
     this.aktor = aktor(this.kurulum.kod);
     this.sahipsizEvrenleriBul(dosyaAdlari);
@@ -4294,6 +4297,15 @@ export class Hizmet implements Omit<Istekler, 'jetonVer' | 'baglantiyiKes' | 'ye
     // Paket bu anın günlüğüdür: hazırlanırken yazılan değişiklikler pakete karışmaz (sayısı paket.json'dakiyle tutar).
     const enFazlaNo = e.sonNo();
     const islemSayisi = e.islemSayisi(enFazlaNo);
+    // Taşınabilir görüntü günlükle aynı anda (bu satırdan önce hiçbir await yok) alınır; yalnızca geri yüklemeyi hızlandırır.
+    // Alınamazsa paket görüntüsüz yazılır (eski biçim); geri yükleme bütün günlükten kurar.
+    let goruntu: { veri: Uint8Array; bilgi: { izdusumSurumu: number; anahtar: [number, string, number]; islemSayisi: number; ozet: string } } | null = null;
+    if (this.sqlite3) {
+      try {
+        const g = e.goruntuTasi(this.sqlite3);
+        if (g.bilgi.islemSayisi === islemSayisi) goruntu = { veri: g.veri, bilgi: { ...g.bilgi, ozet: await goruntuOzeti(g.veri) } };
+      } catch { goruntu = null; }
+    }
     // Bu cihazda dosyası olan deneme kopyaları da pakete girer (kendi günlükleriyle): yedek tek kaynak olsa da
     // dalda yazılanlar geri gelsin. Görselleri de pakete girer.
     const dallar = this.yedeklenecekDallar(e);
@@ -4315,7 +4327,7 @@ export class Hizmet implements Omit<Istekler, 'jetonVer' | 'baglantiyiKes' | 'ye
     const paket = { bicim: 'dunya-atlasi-paket', paketSurumu: 1, veriBicimi: VERI_BICIMI, evren: { kod: evren, ad: bilgi.ad },
       olusturma: simdi, kurulum: { kod: this.kurulum.kod, ad: this.kurulum.ad }, islemSayisi, kayitSayisi: bilgi.kayitSayisi,
       medya: medyaAdlari.length, eksikMedya: eksik, medyaAyri: !medyaDahil, medyaAdlari, ...(medyaDahil ? {} : { donemsel: yer }),
-      dallar: dallar.map((d) => ({ kod: d.kod, islemSayisi: d.islemSayisi })) };
+      dallar: dallar.map((d) => ({ kod: d.kod, islemSayisi: d.islemSayisi })), ...(goruntu ? { goruntu: goruntu.bilgi } : {}) };
     const aciklama = [
       'Dünya Atlası evren paketi',
       '',
@@ -4332,6 +4344,7 @@ export class Hizmet implements Omit<Istekler, 'jetonVer' | 'baglantiyiKes' | 'ye
       '- islemler.jsonl: evrende yapılmış bütün değişiklikler, yapıldıkları sırayla (her satır bir değişiklik).',
       '  Kayıtlar, metinler, bağlantılar, ilişkiler, tarihler ve sürüm geçmişi bunlardan yeniden kurulur.',
       ...(dallar.length ? ['- dallar/: deneme kopyalarının kendi değişiklikleri (her deneme kopyası için bir dosya)'] : []),
+      ...(goruntu ? ['- goruntu.sqlite: sonuçların o andaki hâli; yalnızca geri yüklemeyi hızlandırır, olmasa da her şey değişikliklerden kurulur.'] : []),
       medyaDahil ? '- medya/: görseller, içerikleriyle adlandırılmış olarak (her görsel bir kez)' : '- görseller: bu yedeğin durduğu klasördeki "medya" klasöründe',
       '',
       medyaDahil ? 'Geri yüklemek için: Dünya Atlası > Evrenler > Yedekten geri yükle.'
@@ -4353,6 +4366,7 @@ export class Hizmet implements Omit<Istekler, 'jetonVer' | 'baglantiyiKes' | 'ye
       { ad: 'paket.json', veri: kodla.encode(JSON.stringify(paket, null, 2)) },
       { ad: 'islemler.jsonl', veri: gunlukYaz(e, enFazlaNo) },
       ...dallar.map((d) => ({ ad: `dallar/${d.kod}.jsonl`, veri: gunlukYaz(d.e, d.son) })),
+      ...(goruntu ? [{ ad: GORUNTU_DOSYASI, veri: goruntu.veri }] : []),
       ...dosyalar,
     ]);
     // Günün adı bu bilgisayarın saatine göre (gece yarısından sonra alınan yedek yeni günün adını taşısın).
@@ -4528,6 +4542,18 @@ export class Hizmet implements Omit<Istekler, 'jetonVer' | 'baglantiyiKes' | 'ye
       }
       await this.medya.yaz(dosya, icerik);
     }
+    // Taşınabilir görüntü: yalnız paketin bildirdiği, bu sürümün tablolarına uyan, baytları özetiyle tutan görüntü ve
+    // deneme kopyası kodları değişmeyen durumda kullanılır. Değilse sessizce bütün günlük uygulanır (eski yol).
+    let goruntu: { veri: Uint8Array; bilgi: { izdusumSurumu: number; anahtar: [number, string, number]; islemSayisi: number } } | null = null;
+    const gb = paket.goruntu;
+    if (this.sqlite3 && !dalHaritasi.size && gb && gb.izdusumSurumu === IZDUSUM_SURUMU && Array.isArray(gb.anahtar) && gb.anahtar.length === 3
+      && typeof gb.anahtar[0] === 'number' && typeof gb.anahtar[1] === 'string' && typeof gb.anahtar[2] === 'number'
+      && gb.islemSayisi === beklenen && typeof gb.ozet === 'string' && arsiv.var(GORUNTU_DOSYASI)) {
+      try {
+        const v = await arsiv.oku(GORUNTU_DOSYASI);
+        if ((await goruntuOzeti(v)) === gb.ozet) goruntu = { veri: v, bilgi: { izdusumSurumu: gb.izdusumSurumu, anahtar: gb.anahtar as [number, string, number], islemSayisi: gb.islemSayisi } };
+      } catch { goruntu = null; }
+    }
     let e = this.evrenVt(kod);
     const yarimiSil = () => { e.db.close(); for (const ek of ['', '-journal']) this.dosyaSil(`/evren-${kod}.db${ek}`); };
     // Önceki bir geri yükleme yarıda kalmışsa onun yarım evreni silinir (asıl evren değildir; yedekten kuruluyordu).
@@ -4541,14 +4567,19 @@ export class Hizmet implements Omit<Istekler, 'jetonVer' | 'baglantiyiKes' | 'ye
       let parti: Islem[] = [];
       for await (const i of islemler()) {
         parti.push(dalKodunu(i));
-        if (parti.length >= Hizmet.geriYuklemePartisi) { alinan += e.disaridanAl(parti).alinan; parti = []; }
+        if (parti.length >= Hizmet.geriYuklemePartisi) { alinan += e.disaridanAl(parti, !!goruntu).alinan; parti = []; }
       }
-      const r = e.disaridanAl(parti);
+      const r = e.disaridanAl(parti, !!goruntu);
       alinan += r.alinan; bekleyen = r.bekleyen;
     } catch (x) { yarimiSil(); throw x; }
     if (bekleyen > 0 || alinan !== sayi || alinan !== beklenen) {
       yarimiSil();
       throw new Error(eksikMesaji(alinan));
+    }
+    // Günlük eksiksiz alındı; tablolar görüntüden (uymazsa bütün günlükten) kurulur.
+    if (goruntu) {
+      try { e.goruntudenKur(this.sqlite3!, goruntu.veri, goruntu.bilgi); }
+      catch (x) { yarimiSil(); throw x; }
     }
     const adi = (e.db.selectValue("SELECT v FROM evren WHERE k='ad'") as string | undefined) ?? String(paket.evren.ad);
     const gosterilen = ayri ? `${adi} (yedekten, ${new Date(Number(paket.olusturma)).toLocaleDateString('tr-TR')})` : adi;
