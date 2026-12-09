@@ -40,7 +40,7 @@ export function Masa({ istemci, evren, surum, ekler }: { istemci: Istemci; evren
         <SonCalismaOzeti istemci={istemci} evren={evren} surum={surum} />
         <label class="alan">
           <span class="alan-adi">Devam notu</span>
-          <textarea class="girdi" rows={2} lang="tr" value={not} placeholder="Örn. Kuşatma sahnesinde Elin'in kararı kaldı"
+          <textarea class="girdi" rows={2} lang="tr" value={not} placeholder="Ör. Kuşatma sahnesinde Elin'in kararı kaldı"
             onInput={(e) => setNot((e.target as HTMLTextAreaElement).value)}
             onBlur={() => { if (not !== (kaldigi?.not ?? '')) calisma?.notYaz(not); }} />
         </label>

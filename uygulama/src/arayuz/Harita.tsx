@@ -422,7 +422,7 @@ function HaritaGorunumu({ istemci, evren, kod }: { istemci: Istemci; evren: stri
             {h.kafileler.map((k, n) => {
               const p = k.nokta ?? (k.aralik ? k.aralik[Math.floor(k.aralik.length / 2)] : null);
               if (!p) return null;
-              const oran = k.oran ? (k.nokta ? `yolun ~${yuzdeYaz((k.oran[0] + k.oran[1]) / 2)}'ı` : `yolun ${yuzdeYaz(k.oran[0])}–${yuzdeYaz(k.oran[1])} arası`) : '';
+              const oran = k.oran ? (k.nokta ? `yolun yaklaşık ${yuzdeYaz((k.oran[0] + k.oran[1]) / 2)} kadarı` : `yolun ${yuzdeYaz(k.oran[0])}–${yuzdeYaz(k.oran[1])} arası`) : '';
               return <span key={`kafile${n}`} class={`harita-kafile${k.nokta ? '' : ' aralikta'}`} style={{ left: yuzde(p[0], h.en), top: yuzde(p[1], h.boy) }} role="img"
                 aria-label={`${k.yolculuk.ad}: ${oran}`}><span class="harita-etiket">{k.yolculuk.ad}{oran ? ` · ${oran}` : ''}</span></span>;
             })}
@@ -624,7 +624,7 @@ function ZamanKaydirici({ h, an, setAn, yilYaz }: { h: HaritaAyrintisi; an: stri
   return (
     <div class="satir zaman-kaydirici" role="group" aria-label="Zaman kaydırıcısı">
       <label class="satir kucuk">Tarih
-        <input class="girdi kucuk" lang="tr" aria-label="Haritayı bu tarihte göster" placeholder="Örn. 412" value={girdi} style="width:140px"
+        <input class="girdi kucuk" lang="tr" aria-label="Haritayı bu tarihte göster" placeholder="Ör. 412" value={girdi} style="width:140px"
           onInput={(e) => setGirdi((e.target as HTMLInputElement).value)} onKeyDown={(e) => { if (e.key === 'Enter') setAn(girdi.trim()); }} onBlur={() => setAn(girdi.trim())} /></label>
       {ar && ar.enBuyuk > ar.enKucuk && (
         <input type="range" min={ar.enKucuk - 1} max={ar.enBuyuk + 1} step={1} value={yil ?? ar.enKucuk - 1} aria-label="Yıl" style="flex:1;min-width:160px"

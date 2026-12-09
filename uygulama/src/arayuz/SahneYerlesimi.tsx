@@ -223,7 +223,7 @@ export function SahneYerlesimi({ istemci, evren, kod, surum, saltOkunur }: { ist
           {tur === 'karakter' && <select class="girdi" aria-label="Sahne katılımcısı" value={kisi} onChange={(e) => setKisi(e.currentTarget.value)}><option value="">Katılımcı seç…</option>{okuma?.katilimcilar.map((k) => <option value={k.kod}>{k.ad}</option>)}</select>}
         </div>
         <p>{kip === 'sec' ? 'Seçmek için öğeye ya da aşağıdaki adına tıklayın.' : kip === 'ciz' ? (ilk ? 'Çizginin ikinci ucuna tıklayın.' : 'Kalem ya da fareyle konumu seçin. Çizgi için iki ucuna sırayla tıklayın.') : kip === 'adim' ? 'Kalem ya da fareyle karakterin sonraki adımının yerine tıklayın.' : 'Kalem ya da fareyle seçilen öğenin yeni yerine tıklayın. Çizgilerde çizginin ortası buraya taşınır.'} Parmakla sayfayı kaydırabilirsiniz. Konumları aşağıdaki alanlardan da değiştirebilirsiniz.</p>
-        {!resim && <p class="uyari">Kaydedilen plan görseli bu cihazda açılamıyor. Yerleşim saklanıyor, ama görsel açılana kadar çizim yapılamaz.</p>}
+        {!resim && <p class="uyari">Kaydedilen plan görseli bu cihazda açılamıyor. Yerleşim saklanıyor ama görsel açılana kadar çizim yapılamaz.</p>}
         <div class="yerlesim-govde">
           <svg viewBox={`0 0 1 ${oran}`} role="img" aria-label={`Sahnenin kat planı ve geçici öğeleri${katlarVar ? ` · ${katAdi(y, kat)}` : ''}`} style={{ display: 'block', width: '100%', height: 'auto', aspectRatio: `${ky.plan.en}/${ky.plan.boy}`, touchAction: 'pan-y', border: '1px solid #999' }} onPointerDown={tikla}>
             {resim && <image href={resim} width="1" height={oran} />}{alan}

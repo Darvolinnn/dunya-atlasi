@@ -607,7 +607,7 @@ function KomutPaleti({ istemci, evren, baglam, kapat, hataylaAc }: { istemci: Is
     }));
   } else {
     const komutlar: Oge[] = [];
-    if (baglam.bagla) komutlar.push({ anahtar: 'bagla', baslik: 'Bağla', aciklama: 'Seçili metni ya da imleçteki yeri bir kayda bağla', yap: () => baglam.bagla!() });
+    if (baglam.bagla) komutlar.push({ anahtar: 'bagla', baslik: 'Bağla', aciklama: 'Seçili metni ya da imleçteki yeri bir kayda bağlayın', yap: () => baglam.bagla!() });
     komutlar.push({ anahtar: 'not', baslik: 'Hızlı not', aciklama: 'Aklınıza geleni yazın', kisayol: kisayolTusu('not'), yap: () => { document.dispatchEvent(new Event('hizli-not-ac')); } });
     if (document.querySelector('.yaz-kagidi')) komutlar.push({ anahtar: 'odak', baslik: 'Odak kipi', aciklama: 'Yalnız metin kalır', kisayol: kisayolTusu('odak'), yap: () => { window.dispatchEvent(new CustomEvent(ODAK_OLAYI, { detail: null })); } });
     if (document.querySelector('.yaz-kagidi')) komutlar.push({ anahtar: 'daktilo', baslik: 'Daktilo kipi', aciklama: 'Yazdığınız satır ekranın ortasında kalır', kisayol: kisayolTusu('daktilo'), yap: () => { window.dispatchEvent(new CustomEvent(DAKTILO_OLAYI, { detail: null })); } });

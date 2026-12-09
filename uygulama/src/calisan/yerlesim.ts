@@ -64,7 +64,7 @@ function planDogrula(e: EvrenVt, plan: YerlesimPlani, eski: YerlesimPlani | null
   }
   return { mekan: yonlendir(e.db, plan.mekan), gorsel: plan.gorsel, en: plan.en, boy: plan.boy };
 }
-const adDogrula = (ad: unknown, enCok: number, ne: string) => { if (typeof ad !== 'string' || !ad.trim() || ad.length > enCok) throw new Error(`${ne} adı boş olamaz, en çok ${enCok} karakter olabilir.`); return ad.trim(); };
+const adDogrula = (ad: unknown, enCok: number, ne: string) => { if (typeof ad !== 'string' || !ad.trim() || ad.length > enCok) throw new Error(`${ne} adı boş olamaz, en çok ${enCok} karakter olabilir (boşluklar dahil).`); return ad.trim(); };
 
 export function dogrula(e: EvrenVt, sahne: string, v: SahneYerlesimi, katilimcilar: string[]): SahneYerlesimi {
   kayit(e, sahne, 'sahne');

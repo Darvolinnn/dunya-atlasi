@@ -210,7 +210,7 @@ export const REHBERLER: Record<string, SayfaRehberi> = {
     adimlar: [
       '“İki cihazda yapılan değişiklikler” varsa her biri için hangi hâlin kalacağını seçin.',
       '“Değişikliklerin etkisi”nde bir olayın tarihi değişince etkilenen sahne ve kayıtlara bakın; düzelttiyseniz “Düzelttim”e basın.',
-      '“Tutarlılık denetimleri”nde her uyarıyı ya düzeltin, ya “Ertele”yin, ya da bir gerekçeyle “Bu hâliyle kabul et”in.',
+      '“Tutarlılık denetimleri”nde her uyarıyı ya düzeltin ya “Ertele”ye ya da bir gerekçeyle “Bu hâliyle kabul et”e basın.',
       '“Sağlık taraması” kopuk bağlantıları ve eksik görselleri gösterir.',
     ],
     ipuclari: [
@@ -228,7 +228,7 @@ export const REHBERLER: Record<string, SayfaRehberi> = {
     neZaman: 'Birçok kaydı birlikte düşünmeniz gereken bir konu ya da sahne dizisi üzerinde çalışırken.',
     adimlar: [
       'Yeni bir konu dosyası oluşturup ona bir ad verin.',
-      '“Bugün burada neyi çözmeye çalışıyorum?” sorusuna kısa bir cevap yazın.',
+      '“Bu dosyada neyi çözmeye çalışıyorsunuz?” sorusuna kısa bir cevap yazın.',
       'İsterseniz bir tarih aralığı seçin; dosya bu aralıktaki olayları gösterir.',
       'Kayıtları ve haritaları dosyaya bağlayın, notlarınızı yazın.',
       'Bir varsayımı denemek için bir varsayım paketi oluşturup bu konu dosyası için seçin; hesaplar o varsayımlarla yapılır.',
@@ -261,7 +261,7 @@ export const REHBERLER: Record<string, SayfaRehberi> = {
       'Üstten bir tür seçin.',
       '“Alan ekle” ile yeni alan ekleyin; adını, türünü (metin, sayı, tarih, seçenek…) ve isterseniz bir ipucu yazın.',
       'Sayı alanlarında ne ölçüldüğünü ve birimini seçebilirsiniz (ör. uzunluk, metre).',
-      '“Soru ekle” ile türün sorularını yazın ya da “Kütüphaneden set ekle” ile hazır soru setleri ekleyin.',
+      '“Soru ekle” ile türün sorularını yazın ya da “Kütüphaneden soru seti ekle” ile hazır soru setleri ekleyin.',
       '“Şablonu kaydet”e basın.',
     ],
     ipuclari: [
@@ -464,13 +464,13 @@ export const REHBERLER: Record<string, SayfaRehberi> = {
   'metin-denetimi': {
     baslik: 'Metin denetimi',
     ne: [
-      'Bir eserin ya da bölümün metnini üç kurala göre tarar: kayıtlı adlarınıza gelen eklerin okunuşa uyması (Kael’e, Kael’a değil), dizgi (çift boşluk, kapanmamış tırnak, karışık konuşma çizgisi ya da üç nokta) ve aynı harflerle başlayan sözcüklerin kısa bir aralıkta üç ya da daha çok kez geçmesi.',
+      'Bir eserin ya da bölümün metnini ek uyumu, yazım kararları, kenar olguları, dizgi, tekrarlar, uzun cümleler ve ritim kurallarına göre tarar.',
       'Program cümlenin anlamına bakmaz; her bulgu bakmanız için bir öneridir, metne dokunulmaz.',
     ],
     neZaman: 'Bir bölümü ya da kitabı bitirip düzeltiye geçerken.',
     adimlar: [
       'Eseri, isterseniz bölümü seçin; tekrar aralığını (50, 100 ya da 200 kelime) belirleyin.',
-      '“Denetle”ye basın; bulgular üç grupta, sahne sahne listelenir.',
+      '“Denetle”ye basın; bulgular gruplar hâlinde, sahne sahne listelenir.',
       'Sahnenin adına basarak metne gidin ve düzeltin.',
     ],
     ipuclari: ['Bir adın okunuşu yazımından belli değilse (ör. Saoirse) kaydın sayfasında “Okunuş” alanını doldurun; ek denetimi ona göre yapılır.'],
@@ -597,7 +597,7 @@ export const REHBERLER: Record<string, SayfaRehberi> = {
   terimler: {
     baslik: 'Sözlük',
     ne: ['Evreninizde uydurduğunuz kelimeler tek sayfada, alfabe sırasıyla. Üç yerden gelir: “Terim / kelime” türündeki kayıtlar, “sözlük” etiketi taşıyan herhangi bir kayıt ve dil kayıtlarının sözcükleri.', 'Yazarken sözlükteki kelimelerin altı noktalı çizilir; üstüne gelince (tablette dokununca) anlamı küçük bir kartta görünür.'],
-    neZaman: 'Bir kelimeyi uydurduğunuzda, ya da bir kelimenin ne anlama geldiğini ve metinde ne kadar geçtiğini görmek istediğinizde.',
+    neZaman: 'Bir kelimeyi uydurduğunuzda ya da bir kelimenin ne anlama geldiğini ve metinde ne kadar geçtiğini görmek istediğinizde.',
     adimlar: [
       '“+ Kelime ekle” ile kelimeyi, sözcük türünü, varsa dilini ve anlamını yazın.',
       'Var olan bir kaydı (eşya, yer, ritüel) sözlükte göstermek için “Kayıttan al…” ile seçin.',
@@ -608,7 +608,7 @@ export const REHBERLER: Record<string, SayfaRehberi> = {
   gorunum: {
     baslik: 'Görünüm',
     ne: ['Metindeki bağlantıların rengini ve biçimini seçtiğiniz sayfa. Seçim evrene yazılır; bütün cihazlarınızda aynı görünür.'],
-    neZaman: 'Bağlantılar metinde fazla ya da az göze çarpıyorsa, ya da kişileri, yerleri ayrı renkte görmek istediğinizde.',
+    neZaman: 'Bağlantılar metinde fazla ya da az göze çarpıyorsa ya da kişileri, yerleri ayrı renkte görmek istediğinizde.',
     adimlar: [
       'Bir renk seçin; “Türüne göre” her bağlantıyı bağlandığı kaydın tür grubunun rengiyle boyar.',
       'Vurgulu zemin, kalın ve altı çizili biçimlerinden istediklerinizi işaretleyin.',

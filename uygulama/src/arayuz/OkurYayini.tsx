@@ -13,7 +13,7 @@ const DURUM: Record<OkurKayitDurumu, { ad: string; sinif: string }> = {
   sonra: { ad: 'sınırdan sonra açılıyor', sinif: 'gizli' }, gizli: { ad: 'okurdan gizli', sinif: 'gizli' },
 };
 /** "2. bölüm" → "2. bölümde"; "eserin başı" → "eserin başında". */
-const yerde = (b: string | null) => (!b || b === 'eserin başı' ? 'eserin başında' : `${b}de`);
+const yerde = (b: string | null) => (!b || b === 'eserin başı' ? 'eserin başında' : /bölüm$/i.test(b) ? `${b}de` : `“${b}” bölümünde`);
 const tarihYaz = (z: number) => new Date(z).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' });
 
 export function OkurYayiniSekmesi({ istemci, evren, surum }: { istemci: Istemci; evren: string; surum: number }) {
@@ -46,7 +46,7 @@ function Yayin({ istemci, evren, eser, eserler, setEser, surum }: { istemci: Ist
     setCalisiyor(true); setHata(null);
     try { setTarama(await istemci.iste('okurYayiniTara', { evren, eser })); } catch (e) { setHata(hataYaz(e)); } finally { setCalisiyor(false); }
   };
-  const sinirAdi = y.ayar.kip === 'tercih' || !y.ayar.sinir ? 'eserin sonuna kadar' : ((b) => (!b ? 'seçilen bölüme kadar' : b.sira ? `${b.sira}. bölüme kadar` : `${b.kisa}e kadar`))(y.bolumler.find((b) => b.kod === y.ayar.sinir));
+  const sinirAdi = y.ayar.kip === 'tercih' || !y.ayar.sinir ? 'eserin sonuna kadar' : ((b) => (!b ? 'seçilen bölüme kadar' : b.sira ? `${b.sira}. bölüme kadar` : `“${b.kisa}” sonuna kadar`))(y.bolumler.find((b) => b.kod === y.ayar.sinir));
   if (tarama) return <Tarama istemci={istemci} evren={evren} y={y} t={tarama} sinirAdi={sinirAdi} yaz={yaz} geri={() => setTarama(null)} hata={hata} setHata={setHata} />;
   return (
     <>

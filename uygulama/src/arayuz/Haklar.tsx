@@ -95,7 +95,7 @@ export function HaklarBolumu({ istemci, evren, kod, ad, surum, saltOkunur = fals
         {(['baslangic', 'bitis'] as const).map((alan) => <fieldset key={alan}><legend>{alan === 'baslangic' ? 'Başlangıç' : 'Bitiş'}</legend>
           <SinirGirdi istemci={istemci} evren={evren} etiket={alan === 'baslangic' ? 'Başlangıç' : 'Bitiş'} ifade={form[alan].ifade} olay={form[alan].olay}
             setIfade={(ifade) => setForm({ ...form, [alan]: { ...form[alan], ifade } })} setOlay={(olay) => setForm({ ...form, [alan]: { ...form[alan], olay, ifade: '', fark: '' } })} />
-          {form[alan].olay && <label>Olaya göre fark <input class="girdi" placeholder="Örn. 3 gün sonra (boşsa olayın kendisi)" value={form[alan].fark} onInput={(e) => setForm({ ...form, [alan]: { ...form[alan], fark: e.currentTarget.value } })} /></label>}
+          {form[alan].olay && <label>Olaya göre fark <input class="girdi" placeholder="Ör. 3 gün sonra (boşsa olayın kendisi)" value={form[alan].fark} onInput={(e) => setForm({ ...form, [alan]: { ...form[alan], fark: e.currentTarget.value } })} /></label>}
         </fieldset>)}
         <label>Karar durumu <select class="girdi" value={form.karar} onChange={(e) => setForm({ ...form, karar: e.currentTarget.value })}>{KARARLAR.map((k) => <option value={k.kod}>{k.ad}</option>)}</select></label>{' '}
         <button class="dugme ana" type="button" disabled={!form.konu || !form.sahipler.length} onClick={hakKaydet}>Kaydet</button>{' '}

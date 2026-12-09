@@ -236,7 +236,7 @@ export function KayitEkrani({ istemci, evren, kod }: { istemci: Istemci; evren: 
           <div class="alanlar">
           <div class="alan">
             <span class="alan-adi satir">Okunuş <KararSecici etiket="Okunuş" karar={kayit.alanKararlari.okunus ?? 'kesin'} onDegis={(k) => istemci.iste('alanKarari', { evren, kod, alan: 'okunus', karar: k })} /></span>
-            <AlanGirdisi etiket="Okunuş" deger={kayit.okunus} kaydet={(v) => degistir('okunus', v)} ipucu="Örn. Jean → Jan" />
+            <AlanGirdisi etiket="Okunuş" deger={kayit.okunus} kaydet={(v) => degistir('okunus', v)} ipucu="Ör. Jean → Jan" />
           </div>
           <div class="alan genis">
             <span class="alan-adi">Lakaplar ve başka adlar</span>

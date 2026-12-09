@@ -29,7 +29,7 @@ export function SurecKurallariBolumu({ istemci, evren, kod, surum }: { istemci: 
   return (
     <section class="surecler" aria-label="Süreç kuralları">
       <h2>Süreç kuralları</h2>
-      <p class="soluk kucuk">Bir şeyin nasıl yapıldığını ya da kazanıldığını yazın: adımlar, önkoşullar, geri dönülmez eşikler ve sonuç için hangi adımların gerektiği. Program kendiliğinden kural koymaz, yalnızca sizin yazdığınızı uygular.</p>
+      <p class="soluk kucuk">Bir şeyin nasıl yapıldığını ya da kazanıldığını yazın: adımlar, ön koşullar, geri dönülmez eşikler ve sonuç için hangi adımların gerektiği. Program kendiliğinden kural koymaz, yalnızca sizin yazdığınızı uygular.</p>
       {l.map((k) => <KuralDuzenleyici key={k.kod} istemci={istemci} evren={evren} k={k} />)}
       <form class="satir" onSubmit={(e) => { e.preventDefault(); istemci.iste('surecKuraliOlustur', { evren, sahip: kod, ad }).then(() => { setAd(''); setHata(null); }, (x) => setHata(hataYaz(x))); }}>
         <input class="girdi" style="flex:1;min-width:180px" lang="tr" aria-label="Yeni süreç kuralının adı" placeholder="Yeni kural (ör. Kuzey geleneğine göre taç)" value={ad} onInput={(e) => setAd((e.target as HTMLInputElement).value)} />

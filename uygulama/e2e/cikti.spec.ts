@@ -43,5 +43,5 @@ test('PDF yazı tipinde olmayan karakterleri söyler', async ({ page: p }) => {
   const kart = p.locator('.kart').filter({ has: p.getByRole('heading', { name: 'Eseri dışa aktar (PDF, Word, EPUB)' }) });
   await Promise.all([p.waitForEvent('download'), kart.getByRole('button', { name: 'PDF indir' }).click()]);
   // Yedek yazı tipindeki ʃ sayılmaz; yalnız iki yazı tipinde de olmayanlar.
-  await expect(kart.getByRole('status')).toHaveText("PDF'in yazı tipinde olmayan karakterler boş çıktı: 🗝 漢. Word ve EPUB çıktısında görünürler.");
+  await expect(kart.getByRole('status')).toHaveText("PDF'nin yazı tipinde olmayan karakterler boş çıktı: 🗝 漢. Word ve EPUB çıktısında görünürler.");
 });

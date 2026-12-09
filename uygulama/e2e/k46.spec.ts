@@ -81,10 +81,10 @@ test('bölümü buradan böl, önsöz yap', async ({ page: p }) => {
   await bolumler.nth(1).getByRole('link', { name: 'Kalede' }).click();
   await p.getByRole('link', { name: 'Yazma ekranında aç' }).click();
   await p.locator('summary[aria-label="Bölüm işlemleri"]').click();
-  await p.getByRole('button', { name: 'Önsöz yap' }).click();
-  await expect(p.locator('.yaz-ust')).toContainText('Önsöz');
+  await p.getByRole('button', { name: 'Ön söz yap' }).click();
+  await expect(p.locator('.yaz-ust')).toContainText('Ön söz');
   await p.locator('.yaz-ust').getByRole('link', { name: 'Kuzey Yolu' }).click();
-  await expect(bolumler.nth(0)).toContainText('Önsöz: Kalede');
+  await expect(bolumler.nth(0)).toContainText('Ön söz: Kalede');
   await expect(bolumler.nth(1)).toContainText('1. bölüm: Kuzeye');
   await p.locator('.toast, [role="status"]').getByRole('button', { name: /Kapat|×/ }).first().click().catch(() => {});
   await bolumler.nth(1).scrollIntoViewIfNeeded();
