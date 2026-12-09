@@ -32,3 +32,145 @@ describe('tarih: gün ifadesi ↔ çözüm', () => {
     });
   }
 });
+
+// ---- 2. tur: izdusum (silme/geri alma/birleştirme), Türkçe harf kuralları, formül ----
+import { beforeAll } from 'vitest';
+import sqlite3InitModule from '@sqlite.org/sqlite-wasm';
+import type { Database } from '@sqlite.org/sqlite-wasm';
+import { Hizmet } from '../src/calisan/hizmet';
+import { BellekDeposu, type GorselIsleyici } from '../src/calisan/medya';
+import { katla, kelimeler, turkceKarsilastir } from '../src/alan/turkce';
+import { adDegistir, ayrilmaYazisi } from '../src/alan/turkce-ek';
+
+let sqlite3: Awaited<ReturnType<typeof sqlite3InitModule>>;
+beforeAll(async () => { sqlite3 = await sqlite3InitModule(); });
+const sahteIsleyici: GorselIsleyici = async (veri, tur) => ({ veri, tur, en: 800, boy: 500, onizleme: null });
+function cihaz(ad = 'Deneme') {
+  const dosyalar = new Map<string, Database>();
+  const ac = (d: string) => { let x = dosyalar.get(d); if (!x) { x = new sqlite3.oo1.DB(':memory:'); dosyalar.set(d, x); } return x; };
+  return new Hizmet(ac, ad, 'x', () => {}, new BellekDeposu(), sahteIsleyici);
+}
+
+describe('izdusum: silme / geri yükleme / birleştirme tutarlılığı', () => {
+  it('zincirleme birleştirme (A→B, B→C): geri alma sırası ne olursa olsun ilişki yetim kalmaz', () => {
+    for (const sira of [['a', 'b'], ['b', 'a']]) {
+      const h = cihaz();
+      const { kod: evren } = h.evrenOlustur({ ad: 'Kuzey' });
+      const A = h.kayitOlustur({ evren, ad: 'Aa', tur: 'karakter' }).kod;
+      const B = h.kayitOlustur({ evren, ad: 'Bb', tur: 'karakter' }).kod;
+      const C = h.kayitOlustur({ evren, ad: 'Cc', tur: 'karakter' }).kod;
+      const K = h.kayitOlustur({ evren, ad: 'Kale', tur: 'mekan' }).kod;
+      h.iliskiEkle({ evren, tur: 'yasar', a: A, b: K });
+      h.birlestir({ evren, kaynak: A, hedef: B, secimler: {} });
+      h.birlestir({ evren, kaynak: B, hedef: C, secimler: {} });
+      expect(h.iliskiler({ evren, kod: C }).map((i) => i.karsi.ad)).toEqual(['Kale']);
+      for (const x of sira) h.birlesmeyiGeriAl({ evren, kod: x === 'a' ? A : B });
+      const hepsi = [A, B, C].flatMap((k) => h.iliskiler({ evren, kod: k }).map((i) => `${k}:${i.karsi.ad}`));
+      // İlişki tam bir kayıtta görünmeli (çifte ya da kayıp olmamalı).
+      expect(hepsi.filter((x) => x.endsWith('Kale')).length).toBe(1);
+      expect(h.kayitlar({ evren }).map((k) => k.kod).sort()).toEqual([A, B, C, K].sort());
+    }
+  });
+
+  it('kayıt silinip geri yüklenince ilişkisi ve bağlantıları geri gelir; silinmişken kimsede görünmez', () => {
+    const h = cihaz();
+    const { kod: evren } = h.evrenOlustur({ ad: 'Kuzey' });
+    const A = h.kayitOlustur({ evren, ad: 'Aa', tur: 'karakter' }).kod;
+    const K = h.kayitOlustur({ evren, ad: 'Kale', tur: 'mekan' }).kod;
+    h.iliskiEkle({ evren, tur: 'yasar', a: A, b: K });
+    h.kayitSil({ evren, kod: A });
+    expect(h.iliskiler({ evren, kod: K })).toEqual([]);
+    h.kayitGeriYukle({ evren, kod: A });
+    expect(h.iliskiler({ evren, kod: K }).map((i) => i.karsi.ad)).toEqual(['Aa']);
+  });
+});
+
+describe('Türkçe harf kuralları', () => {
+  it('katla: İ/I/ı/i büyük-küçük harf', () => {
+    expect(katla('İSTANBUL')).toBe('istanbul');
+    expect(katla('ISPARTA')).toBe('isparta');
+    expect(katla('Iğdır')).toBe('igdir');
+    expect(katla('ığ')).toBe('ig');
+    expect(katla('Kılıç')).toBe(katla('KILIÇ'));
+    expect(katla('İ')).toBe('i');
+    expect(katla('Şİşli')).toBe('sisli');
+    expect(kelimeler("Velkar'dan Ela’yla")).toEqual(['velkar', 'dan', 'ela', 'yla']);
+  });
+  it('sıralama: Türkçe alfabe', () => {
+    const l = ['Zeki', 'Çınar', 'Cem', 'Işık', 'İpek', 'Ilgaz', 'Şule', 'Sait', 'Ömer', 'Oya', 'Üzeyir', 'Umut', 'Ğ', 'Gül'];
+    expect([...l].sort(turkceKarsilastir)).toEqual(['Cem', 'Çınar', 'Gül', 'Ğ', 'Ilgaz', 'Işık', 'İpek', 'Oya', 'Ömer', 'Sait', 'Şule', 'Umut', 'Üzeyir', 'Zeki'].filter((x) => l.includes(x)));
+    expect(['b10', 'b9', 'b2'].sort(turkceKarsilastir)).toEqual(['b2', 'b9', 'b10']);
+  });
+  it('ek: büyük harfli ve İ/I ile biten adlar', () => {
+    expect(adDegistir("Velkar'dan", 'Velkar', 'Elin')).toBe("Elin'den");
+    expect(adDegistir("İSMET'e", 'İsmet', 'Kemal')).toBe("Kemal'a");
+    expect(adDegistir("Işık'ı", 'Işık', 'Elin')).toBe("Elin'i");
+    expect(ayrilmaYazisi('Tufan')).toBe("Tufan'dan");
+    expect(ayrilmaYazisi('IRMAK')).toBe("IRMAK'tan");
+  });
+});
+
+import { formulOku, formulYazisi, type FormulCozucu } from '../src/alan/formul';
+import { xmlKacis } from '../src/alan/cikti';
+import { docxDosyalari } from '../src/alan/docx';
+import { VARSAYILAN_GORUNUM, type Kitap } from '../src/alan/kitap';
+
+describe('formül: yazı ↔ okuma gidiş-dönüş', () => {
+  const KAYITLAR = [{ kod: 'k1', ad: 'Kuzey Loncası', turAdi: 'Topluluk' }, { kod: 'k2', ad: 'Kral [Eski]', turAdi: 'Karakter' }];
+  const ALANLAR = [
+    { kod: 'a', ad: 'Mühürlü', tur: 'onay', turAdi: 'K' }, { kod: 'b', ad: 'Sağlam', tur: 'onay', turAdi: 'K' }, { kod: 'cc', ad: 'Gizli', tur: 'onay', turAdi: 'K' },
+    { kod: 'r', ad: 'Rütbe', tur: 'secim', secenekler: [{ kod: 's1', ad: 'Subay' }, { kod: 's2', ad: 'Er "Yeni"' }], turAdi: 'K' },
+  ] as never[];
+  const c: FormulCozucu = {
+    kayitlar: (ad) => KAYITLAR.filter((k) => k.ad === ad), alanlar: (ad) => (ALANLAR as { ad: string }[]).filter((a) => a.ad === ad) as never,
+    tarih: (s) => tarihCoz(s),
+  };
+  const adlar = { kayit: (k: string) => KAYITLAR.find((x) => x.kod === k)!.ad, alan: (k: string) => (ALANLAR as { kod: string; ad: string }[]).find((x) => x.kod === k)!.ad,
+    secenek: (a: string, s: string) => (ALANLAR as { kod: string; secenekler?: { kod: string; ad: string }[] }[]).find((x) => x.kod === a)!.secenekler!.find((y) => y.kod === s)!.ad };
+  it('öncelik: değil / ve / veya parantezleri korunur', () => {
+    for (const y of ['{Mühürlü} veya {Sağlam} ve {Gizli}', '({Mühürlü} veya {Sağlam}) ve {Gizli}', 'değil ({Mühürlü} veya {Sağlam})', 'değil {Mühürlü} ve değil ({Sağlam} ve ({Gizli} veya {Mühürlü}))']) {
+      const f = formulOku(y, c);
+      const g = formulOku(formulYazisi(f, adlar), c);
+      expect(JSON.stringify(g.agac)).toBe(JSON.stringify(f.agac));
+    }
+  });
+});
+describe('formül: adında özel işaret olan seçenek / kayıt', () => {
+  const ALAN = { kod: 'r', ad: 'Rütbe', tur: 'secim', secenekler: [{ kod: 's2', ad: 'Er "Yeni"' }], turAdi: 'K' } as never;
+  const K = { kod: 'k2', ad: 'Kral [Eski]', turAdi: 'Karakter' };
+  const c: FormulCozucu = { kayitlar: (ad) => (ad === K.ad ? [K] : []), alanlar: (ad) => (ad === 'Rütbe' ? [ALAN] : []), tarih: (s) => tarihCoz(s) };
+  const f = { dil: 1, agac: { t: 'secim', alan: 'r', op: '=', secenek: 's2' } } as never;
+  const f2 = { dil: 1, agac: { t: 'iliski', iliski: 'uye', kayit: 'k2' } } as never;
+  const adlar = { kayit: () => K.ad, alan: () => 'Rütbe', secenek: () => 'Er "Yeni"' };
+  it.fails('seçenek adında tırnak (bilinen sorun, HATA-AVI-7.md): yazılan formül geri okunabilmeli', () => {
+    expect(() => formulOku(formulYazisi(f, adlar), c)).not.toThrow();
+  });
+  it.fails('kayıt adında köşeli parantez (bilinen sorun, HATA-AVI-7.md): yazılan formül geri okunabilmeli', () => {
+    expect(() => formulOku(formulYazisi(f2, adlar), c)).not.toThrow();
+  });
+});
+
+describe('dışa aktarma: XML kaçışı ve Word', () => {
+  it('xmlKacis: eşsiz vekil yarım, denetim karakteri atılır; çift vekil korunur', () => {
+    expect(xmlKacis('a\uD800b')).toBe('ab');
+    expect(xmlKacis('a\uDC00b')).toBe('ab');
+    expect(xmlKacis('😀')).toBe('😀');
+    expect(xmlKacis('a\u0001b&<>"')).toBe('ab&amp;&lt;&gt;&quot;');
+  });
+  it('docx: başlık/ad/ek alanlarında özel karakterler belge XML’ini bozmaz', () => {
+    const k: Kitap = {
+      ad: 'A & B <c> "d" \uD800 \u0001', gorunum: { ...VARSAYILAN_GORUNUM, icindekiler: 'sahneler', yazar: 'Y\u0002 <z>', qr: { adres: '', aciklama: '' } },
+      bolumler: [{ baslik: 'Bölüm "1" & <x>\u0003', numara: 'Birinci', sahneler: [{ baslik: null, ad: 'Sahne "q"\uDC00', bloklar: [{ tur: 'paragraf', parcalar: [{ metin: 'Merhaba\tdünya\n&\u0004<>', kalin: true, dipnot: 'not "1" <b>\u0005' }] }] }] }],
+      ekler: [{ baslik: 'Ek & <1>', girdiler: [{ ad: 'ad\u0006', aciklama: '<açıklama>' }], not: 'n & m', paragraflar: ['p <1>'] }],
+    };
+    const d = docxDosyalari(k).filter((x) => x.ad.endsWith('.xml') || x.ad.endsWith('.rels'));
+    for (const x of d) {
+      if (!(x.veri instanceof Uint8Array)) continue;
+      const s = new TextDecoder().decode(x.veri);
+      // eslint-disable-next-line no-control-regex
+      expect(s, x.ad).not.toMatch(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/);
+      expect(s, x.ad).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/);
+      expect(s, x.ad).not.toMatch(/&(?!amp;|lt;|gt;|quot;|apos;|#)/);
+    }
+  });
+});
