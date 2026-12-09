@@ -2,7 +2,7 @@
 // (eser › bölüm › sahne) çubukta görünür. Çubukta yalnız seçili kipin sayfaları (§5.11, K43) ve sabitlenenler durur;
 // grafikler ve az kullanılan sayfalar Araçlar sayfasındadır.
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { gitVeYap, YENI_SAHNE_OLAYI } from './yonlendirme';
+import { gitVeYap, PALET_OLAYI, YENI_SAHNE_OLAYI } from './yonlendirme';
 import { AracTanitimi } from './AracTanitimi';
 import { bolumEtiketi } from '../veri/api';
 import type { Istemci } from '../veri/istemci';
@@ -15,7 +15,6 @@ import { SAHNE_CALISMA } from '../alan/sablon';
 import { hareketAzMi, hareketDegerleri } from './tema';
 import { GezintiSimgesi, simgesiVar } from './simgeler';
 import { KIPLER, kipKapsar, kipYaz, MENU_KIPI, useKip, useSabitler } from './kip';
-import { PALET_OLAYI } from './Calisma';
 
 /** İnceleme görünümleri (§7): aynı verinin farklı çizimleri. */
 export const GORUNUMLER = [['cizelge', 'Zaman çizelgesi'], ['ag', 'Ağ'], ['soy', 'Soy ağacı'], ['neden', 'Neden–sonuç'], ['durumlar', 'Durum geçmişi'],
