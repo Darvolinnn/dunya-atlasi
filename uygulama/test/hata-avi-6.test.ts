@@ -45,3 +45,14 @@ describe('32 sahneden büyük eserde Automerge önbellek tahliyesi', () => {
     expect(dog.uyusan).toBe(kanit.halkalar.length);
   });
 });
+
+describe('dünya tablosu onay sütunu yapıştırma', () => {
+  it('Türkçe "Doğru" / "doğru" değerini onaylı olarak tanır', () => {
+    const { h, evren } = kur();
+    const s = h.sablon({ evren, tur: 'karakter' }).sablon;
+    h.sablonYaz({ evren, tur: 'karakter', sablon: { ...s, alanlar: [...s.alanlar, { kod: 'canli', ad: 'Canlı', tur: 'onay' }] } });
+    h.tabloAktar({ evren, tur: 'karakter', satirlar: [['Ad', 'Canlı'], ['Kael', 'Doğru']], guncelle: true, dene: false });
+    const t = h.dunyaTablosu({ evren, tur: 'karakter' });
+    expect(t.satirlar.find((x) => x.ad === 'Kael')?.degerler.canli).toBe(true);
+  });
+});
