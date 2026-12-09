@@ -80,6 +80,8 @@ test('başka pencereyi kapatan Esc "Geri al" şeridini kapatmaz; boşta basılan
   await p.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await p.keyboard.press('Control+K');
   await expect(palet).toBeVisible();
+  // Palet girişine odak bir efektle, çizimden sonra verilir; Esc yalnız girişte dinlenir. Odak gelmeden basılırsa kaçar.
+  await expect(palet.getByRole('textbox')).toBeFocused();
   await p.keyboard.press('Escape');
   await expect(palet).toBeHidden();
   await expect(serit).toBeVisible();
