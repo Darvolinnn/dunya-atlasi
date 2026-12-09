@@ -2297,3 +2297,10 @@ button.isi-hucre:hover, button.isi-hucre:focus-visible { outline: 2px solid var(
   :root:not([data-dokunma="kapali"]) .panel-tutamagi { width: 24px; left: -12px; }
   :root:not([data-dokunma="kapali"]) .komut-dugmesi { min-height: 44px; padding: 8px 10px; border: 1px solid var(--cizgi); border-radius: 8px; background: var(--yuzey-2); color: var(--metin); }
 }
+
+/* Uzun basma bağlam menüsü (Tablet 4. aşama, Taslak 4) */
+.baglam-menusu { position: fixed; z-index: 60; min-width: 240px; max-width: 300px; padding: 6px; border-radius: 12px; background: var(--yuzey); border: 1px solid var(--vurgu); box-shadow: 0 14px 36px rgb(0 0 0 / 0.55); display: grid; gap: 2px; }
+.baglam-menu-basi { padding: 8px 12px; font-weight: 600; font-size: 0.9rem; border-bottom: 1px solid var(--cizgi); margin-bottom: 4px; color: var(--metin); }
+.baglam-menu-ogesi { font: inherit; min-height: 48px; padding: 8px 12px; border: none; border-radius: 8px; background: none; color: var(--metin); cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 12px; text-align: left; }
+.baglam-menu-ogesi:hover, .baglam-menu-ogesi:focus-visible { background: var(--yuzey-2); }
+.baglam-menu-ogesi.tehlikeli { color: var(--tehlike); }
