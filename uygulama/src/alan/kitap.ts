@@ -155,8 +155,8 @@ export function siraSayisi(n: number): string {
   return yazi.charAt(0).toLocaleUpperCase('tr-TR') + yazi.slice(1);
 }
 
-/** Denetim karakterleri (sekme ve satır sonu dışında) çıktıyı bozar; atılır. */
-const DENETIM = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F￾￿]/g;
+/** Denetim karakterleri (sekme ve satır sonu dışında) çıktıyı bozar; atılır. Satır başı (CR) da atılır: CR LF → LF. */
+const DENETIM = /[\u0000-\u0008\u000B-\u001F\u007F￾￿]/g;
 export const temizMetin = (s: string) => s.replace(DENETIM, '');
 
 function parcalar(n: PmNode): Parca[] {

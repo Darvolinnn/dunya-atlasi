@@ -227,8 +227,9 @@ async fn kodu_bekle(dinleyici: TcpListener, durum_kodu: &str) -> Result<String, 
             continue;
         }
         if sorgu_degeri(&yol, "state").as_deref() != Some(durum_kodu) {
+            // Yerel porta başka bir istek ya da eski bir girişin yanıtı geldi: reddedilir, bu giriş beklemeye devam eder.
             yanitla(&mut akis, SAYFA_HATA).await;
-            return Err("Google'ın yanıtı bu girişe ait değil. Yeniden deneyin.".into());
+            continue;
         }
         if let Some(hata) = sorgu_degeri(&yol, "error") {
             yanitla(&mut akis, SAYFA_HATA).await;
@@ -334,7 +335,9 @@ impl Durum {
                 .append_pair("code_challenge", &meydan)
                 .append_pair("code_challenge_method", "S256")
                 .append_pair("state", &durum_kodu)
-                .append_pair("access_type", "offline");
+                .append_pair("access_type", "offline")
+                // Buraya yalnız saklı yenileme anahtarı yokken ya da geçersizken gelinir; Google yeniden anahtar versin diye onay istenir.
+                .append_pair("prompt", "consent");
             if let Some(e) = eposta.as_deref().filter(|e| !e.is_empty()) {
                 q.append_pair("login_hint", e);
             }
@@ -426,13 +429,16 @@ mod sinama {
             let q = sorgu(&u);
             tokio::spawn(async move {
                 let donus = u.query_pairs().find(|(k, _)| k == "redirect_uri").unwrap().1.into_owned();
-                let mut akis = tokio::net::TcpStream::connect(donus.trim_start_matches("http://")).await.unwrap();
                 // Önce sekme simgesi isteği gelir; yok sayılmalı.
                 let mut f = tokio::net::TcpStream::connect(donus.trim_start_matches("http://")).await.unwrap();
                 f.write_all(b"GET /favicon.ico HTTP/1.1\r\n\r\n").await.unwrap();
                 let mut x = Vec::new(); let _ = f.read_to_end(&mut x).await;
-                akis.write_all(format!("GET /?{q} HTTP/1.1\r\nHost: x\r\n\r\n").as_bytes()).await.unwrap();
-                let mut y = Vec::new(); let _ = akis.read_to_end(&mut y).await;
+                // Boşlukla ayrılmış birden çok sorgu sırayla gönderilir.
+                for q in q.split(' ') {
+                    let mut akis = tokio::net::TcpStream::connect(donus.trim_start_matches("http://")).await.unwrap();
+                    akis.write_all(format!("GET /?{q} HTTP/1.1\r\nHost: x\r\n\r\n").as_bytes()).await.unwrap();
+                    let mut y = Vec::new(); let _ = akis.read_to_end(&mut y).await;
+                }
             });
             Ok(())
         }
@@ -450,6 +456,7 @@ mod sinama {
         let d = durum(&kasa);
         let ac = tarayici(|u| {
             assert_eq!(deger(u, "code_challenge_method"), "S256");
+            assert_eq!(deger(u, "prompt"), "consent");
             assert_eq!(deger(u, "login_hint"), "yazar@ornek.invalid");
             format!("state={}&code=KOD1", deger(u, "state"))
         });
@@ -538,9 +545,21 @@ mod sinama {
     async fn baska_girisin_yaniti_ve_reddedilen_izin_kabul_edilmez() {
         let uclar = Uclar { yetki: "https://ornek.invalid/auth".into(), jeton: "http://127.0.0.1:9/".into(), geri_al: "http://127.0.0.1:9/".into() };
         let d = durum(&BellekKasa::default());
-        let e = d.izin(&ist(), &uclar, None, false, tarayici(|_| "state=yanlis&code=KOD".into())).await.unwrap_err();
-        assert!(e.contains("bu girişe ait değil"), "{e}");
         let e = d.izin(&ist(), &uclar, None, false, tarayici(|u| format!("state={}&error=access_denied", deger(u, "state")))).await.unwrap_err();
         assert_eq!(e, "Google izni verilmedi.");
+    }
+
+    #[tokio::test]
+    async fn yanlis_stateli_istek_reddedilir_giris_beklemeye_devam_eder() {
+        let (jeton, gelen) = sahte_jeton(vec![
+            r#"{"access_token":"j1","expires_in":3599,"refresh_token":"r1","scope":"https://www.googleapis.com/auth/drive.appdata"}"#,
+        ]).await;
+        let uclar = Uclar { yetki: "https://ornek.invalid/auth".into(), jeton, geri_al: "http://127.0.0.1:9/".into() };
+        let kasa = BellekKasa::default();
+        let d = durum(&kasa);
+        let i = d.izin(&ist(), &uclar, None, false, tarayici(|u| format!("state=yanlis&code=KOTU state={}&code=KOD1", deger(u, "state")))).await.unwrap().unwrap();
+        assert_eq!(i.jeton, "j1");
+        assert!(gelen.lock().unwrap()[0].contains("code=KOD1"));
+        assert_eq!(kasa.oku().as_deref(), Some("r1"));
     }
 }
