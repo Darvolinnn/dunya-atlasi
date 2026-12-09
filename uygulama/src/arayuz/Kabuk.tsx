@@ -2,7 +2,7 @@
 // (eser › bölüm › sahne) çubukta görünür. Çubukta yalnız seçili kipin sayfaları (§5.11, K43) ve sabitlenenler durur;
 // grafikler ve az kullanılan sayfalar Araçlar sayfasındadır.
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { gitVeYap, YENI_SAHNE_OLAYI } from './yonlendirme';
+import { gitVeYap, PALET_OLAYI, YENI_SAHNE_OLAYI } from './yonlendirme';
 import { AracTanitimi } from './AracTanitimi';
 import { bolumEtiketi } from '../veri/api';
 import type { Istemci } from '../veri/istemci';
@@ -201,7 +201,7 @@ export function EvrenKabugu({ istemci, evren, etkin, acik = null, children }: {
         <div class="gezinti-alti">
           <DurumOzeti istemci={istemci} evren={evren} yedekVar={!bagli} />
           {!bagli && !!bilgi?.copSayisi && <a class="cop-bag" href={`#/e/${evren}/cop`}>Çöp kutusu ({bilgi.copSayisi})</a>}
-          <span>Komutlar: Ctrl+K</span>
+          <button type="button" class="komut-dugmesi" onClick={() => dispatchEvent(new Event(PALET_OLAYI))}>Komutlar: Ctrl+K</button>
         </div>
       </nav>
       <div class="kabuk-ic" ref={icRef}>{!bagli && etkin !== 'yaz' && <AracTanitimi istemci={istemci} evren={evren} />}<KurguBaglami.Provider value={kurgu}>{children}</KurguBaglami.Provider></div>
