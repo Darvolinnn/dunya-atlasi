@@ -7,10 +7,12 @@ import { Istemci, tekSekmeKilidi } from './veri/istemci';
 import { Uygulama, BaskaSekme } from './arayuz/Uygulama';
 import { dokunmaKipiUygula, temaUygula } from './arayuz/tema';
 import { cikisHayaletleriniKur } from './arayuz/kapanis';
+import { kalemDurumunuBaslat } from './arayuz/kalem-durumu';
 
 temaUygula();
 dokunmaKipiUygula();
 cikisHayaletleriniKur();
+kalemDurumunuBaslat();
 
 const kok = document.getElementById('uygulama')!;
 

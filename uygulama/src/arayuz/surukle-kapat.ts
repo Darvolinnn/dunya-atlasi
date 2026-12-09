@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'preact/hooks';
 import type { RefObject } from 'preact';
 import { hareketAzMi } from './tema';
+import { avucMu } from './kalem-durumu';
 
 /**
  * Kenardan gelen paneli parmakla, kalemle ya da fareyle geldiği yöne sürükleyerek kapatma.
@@ -55,7 +56,7 @@ function bagla(el: HTMLElement, kapat: () => void, secenek: () => SurukleSecenek
     document.documentElement.classList.remove('panel-surukleniyor');
   };
   const asagi = (e: PointerEvent) => {
-    if (!e.isPrimary || (e.pointerType === 'mouse' && e.button !== 0) || el.dataset.suruklendi) return;
+    if (!e.isPrimary || (e.pointerType === 'mouse' && e.button !== 0) || el.dataset.suruklendi || avucMu(e)) return;
     const s = secenek();
     const yon = s.yon ? s.yon() : 'sag';
     if (!yon) return;
