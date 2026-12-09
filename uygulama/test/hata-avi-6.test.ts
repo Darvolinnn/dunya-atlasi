@@ -4,6 +4,7 @@ import sqlite3InitModule, { type Database } from '@sqlite.org/sqlite-wasm';
 import { Hizmet } from '../src/calisan/hizmet';
 import { duzMetindenSpans } from '../src/alan/metin-sema';
 import { kararDenetimi } from '../src/alan/metin-denetimi';
+import { metniOlc } from '../src/alan/metin-olcumu';
 import type { Spans } from '../src/veri/api';
 
 let sqlite: Awaited<ReturnType<typeof sqlite3InitModule>>;
@@ -69,5 +70,15 @@ describe('yazım kararları taramasında Türkçe büyük-küçük harf', () => 
       serbest: [],
     });
     expect(bulgular.map((b) => b.isaretli)).toEqual(['İmparator', 'Işık']);
+  });
+});
+
+describe('çok büyük eserde metin ölçümü', () => {
+  it('130 bin cümlede yığın taşması olmadan en uzun cümleyi hesaplar', () => {
+    const paragraflar = Array.from({ length: 130_000 }, () => 'Kısa cümle.');
+    paragraflar[0] = 'Bu ilk cümle tam yedi kelimeden oluşuyor.';
+    const olcum = metniOlc([{ kod: 's1', ad: 'Büyük sahne', paragraflar }]);
+    expect(olcum.cumle).toBe(130_000);
+    expect(olcum.enUzunCumle).toBe(7);
   });
 });
