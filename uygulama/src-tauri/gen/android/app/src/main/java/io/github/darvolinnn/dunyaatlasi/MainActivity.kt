@@ -301,18 +301,31 @@ class DunyaYedek(
       if (dirId != null) {
         val cocukUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, dirId)
         val sutunlar = arrayOf(
+          DocumentsContract.Document.COLUMN_DOCUMENT_ID,
           DocumentsContract.Document.COLUMN_DISPLAY_NAME,
           DocumentsContract.Document.COLUMN_SIZE,
           DocumentsContract.Document.COLUMN_MIME_TYPE,
+          DocumentsContract.Document.COLUMN_LAST_MODIFIED,
         )
+        val esik = System.currentTimeMillis() - 86_400_000L
+        val silinecekler = mutableListOf<Uri>()
         etkinlik.contentResolver.query(cocukUri, sutunlar, null, null, null)?.use { c ->
           while (c.moveToNext()) {
-            val ad = c.getString(0) ?: continue
-            val boy = if (c.isNull(1)) 0L else c.getLong(1)
-            val mime = c.getString(2) ?: ""
-            if (mime == DocumentsContract.Document.MIME_TYPE_DIR || ad.endsWith(".yaziliyor")) continue
+            val docId = c.getString(0) ?: continue
+            val ad = c.getString(1) ?: continue
+            val boy = if (c.isNull(2)) 0L else c.getLong(2)
+            val mime = c.getString(3) ?: ""
+            val degisim = if (c.isNull(4)) 0L else c.getLong(4)
+            if (mime == DocumentsContract.Document.MIME_TYPE_DIR) continue
+            if (ad.endsWith(".yaziliyor")) {
+              if (degisim in 1 until esik) silinecekler.add(DocumentsContract.buildDocumentUriUsingTree(treeUri, docId))
+              continue
+            }
             dizi.put(JSONObject().apply { put("ad", ad); put("boy", boy) })
           }
+        }
+        for (artik in silinecekler) {
+          runCatching { DocumentsContract.deleteDocument(etkinlik.contentResolver, artik) }
         }
       }
       okJson { put("dosyalar", dizi) }
@@ -404,9 +417,29 @@ class DunyaYedek(
     }
   }
 
+  private fun dosyadanUriyeKopyala(kaynak: File, hedefUri: Uri): Boolean {
+    val pfd = etkinlik.contentResolver.openFileDescriptor(hedefUri, "wt") ?: return false
+    pfd.use {
+      FileOutputStream(it.fileDescriptor).use { cikis ->
+        FileInputStream(kaynak).use { giris ->
+          val tampon = ByteArray(64 * 1024)
+          while (true) {
+            val n = giris.read(tampon)
+            if (n <= 0) break
+            cikis.write(tampon, 0, n)
+          }
+        }
+        cikis.flush()
+        it.fileDescriptor.sync()
+      }
+    }
+    return true
+  }
+
   @JavascriptInterface
   fun yazBitir(islem: Int): String {
     val is_ = yazmalar.remove(islem) ?: return hataJson("HATA", "Yazma işlemi bulunamadı.")
+    var safGeciciUri: Uri? = null
     try {
       is_.akis.flush()
       is_.akis.fd.sync()
@@ -414,28 +447,61 @@ class DunyaYedek(
       val treeUri = gecerliTreeUri() ?: return hataJson("IZIN_YOK", "Yedek klasörüne erişim yok.")
       val dirId = hedefKlasorId(treeUri, is_.alt, true)
         ?: return hataJson("HATA", "Hedef klasör oluşturulamadı.")
-      val mevcut = cocukBul(treeUri, dirId, is_.ad, false)
-      val hedefUri = mevcut?.second ?: DocumentsContract.createDocument(
+      val dirUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, dirId)
+      val geciciAd = "${is_.ad}.yaziliyor"
+
+      // Önceki yarım kalmış .yaziliyor varsa temizle.
+      cocukBul(treeUri, dirId, geciciAd, false)?.let {
+        runCatching { DocumentsContract.deleteDocument(etkinlik.contentResolver, it.second) }
+      }
+
+      // Atomik yazma: önce <ad>.yaziliyor belgesine yaz+sync, sonra eski <ad>'ı silip renameDocument ile yerine koy.
+      val geciciDocUri = DocumentsContract.createDocument(
         etkinlik.contentResolver,
-        DocumentsContract.buildDocumentUriUsingTree(treeUri, dirId),
+        dirUri,
+        mimeTuru(is_.ad),
+        geciciAd,
+      )
+      if (geciciDocUri != null) {
+        safGeciciUri = geciciDocUri
+        if (!dosyadanUriyeKopyala(is_.gecici, geciciDocUri)) {
+          return hataJson("HATA", "Yedek dosyasına yazılamadı.")
+        }
+        val mevcut = cocukBul(treeUri, dirId, is_.ad, false)
+        if (mevcut != null) {
+          DocumentsContract.deleteDocument(etkinlik.contentResolver, mevcut.second)
+        }
+        val yeniden = try {
+          DocumentsContract.renameDocument(etkinlik.contentResolver, geciciDocUri, is_.ad)
+        } catch (_: UnsupportedOperationException) {
+          null
+        }
+        if (yeniden != null) {
+          safGeciciUri = null
+          return okJson()
+        }
+        // Sağlayıcı renameDocument desteklemiyorsa doğrudan <ad> belgesine yazma yedek yoluna düş.
+        val yedekHedef = cocukBul(treeUri, dirId, is_.ad, false)?.second ?: DocumentsContract.createDocument(
+          etkinlik.contentResolver,
+          dirUri,
+          mimeTuru(is_.ad),
+          is_.ad,
+        ) ?: return hataJson("HATA", "Yedek dosyası oluşturulamadı.")
+        if (!dosyadanUriyeKopyala(is_.gecici, yedekHedef)) {
+          return hataJson("HATA", "Yedek dosyasına yazılamadı.")
+        }
+        return okJson()
+      }
+
+      val hedefUri = cocukBul(treeUri, dirId, is_.ad, false)?.second ?: DocumentsContract.createDocument(
+        etkinlik.contentResolver,
+        dirUri,
         mimeTuru(is_.ad),
         is_.ad,
       ) ?: return hataJson("HATA", "Yedek dosyası oluşturulamadı.")
-
-      etkinlik.contentResolver.openFileDescriptor(hedefUri, "wt")?.use { pfd ->
-        FileOutputStream(pfd.fileDescriptor).use { cikis ->
-          FileInputStream(is_.gecici).use { giris ->
-            val tampon = ByteArray(64 * 1024)
-            while (true) {
-              val n = giris.read(tampon)
-              if (n <= 0) break
-              cikis.write(tampon, 0, n)
-            }
-          }
-          cikis.flush()
-          pfd.fileDescriptor.sync()
-        }
-      } ?: return hataJson("HATA", "Yedek dosyasına yazılamadı.")
+      if (!dosyadanUriyeKopyala(is_.gecici, hedefUri)) {
+        return hataJson("HATA", "Yedek dosyasına yazılamadı.")
+      }
       return okJson()
     } catch (e: SecurityException) {
       return hataJson("IZIN_YOK", "Yedek klasörüne erişim yok.")
@@ -444,6 +510,7 @@ class DunyaYedek(
     } catch (e: Exception) {
       return hataJson("HATA", "Yedek dosyası tamamlanamadı.")
     } finally {
+      safGeciciUri?.let { runCatching { DocumentsContract.deleteDocument(etkinlik.contentResolver, it) } }
       is_.akis.runCatching { close() }
       is_.gecici.runCatching { delete() }
     }
