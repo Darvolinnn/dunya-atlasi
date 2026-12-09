@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { Istemci } from '../veri/istemci';
 import type { DonemselYedekDurumu, DriveYedegi, GeriYuklemeSonucu, IceAktarimRaporu, YedekBilgisi, YedekDogrulamasi, YerelYedekDurumu } from '../veri/api';
-import { kabuk, yedekKlasorunuAc } from '../veri/kabuk';
+import { androidYedek, kabuk, yedekKlasoruDurumu, yedekKlasoruSec, yedekKlasorunuAc, YEDEK_IZIN_YOK_ILETISI, type AndroidYedekDurumu } from '../veri/kabuk';
 import { useEsitleme } from './Esitleme';
 import { zamanYaz } from '../alan/islem-metni';
 import { turBul } from '../alan/turler';
@@ -176,25 +176,44 @@ function GorselUyarisi({ sonuc, nerede = 'yedekte' }: { sonuc: GeriYuklemeSonucu
   );
 }
 
-/** Bu bilgisayardaki günlük yedekler (K31, §10.10): yalnız Windows uygulamasında görünür. */
+/** Bu bilgisayardaki / cihazdaki günlük yedekler (K31, §10.10): Windows'ta sabit klasör, Android'de SAF klasörü. */
 export function YerelYedekler({ istemci, evren, surum }: { istemci: Istemci; evren: string; surum: number }) {
   const [d, setD] = useState<YerelYedekDurumu | null>(null);
+  const [androidDurum, setAndroidDurum] = useState<AndroidYedekDurumu | null>(() => yedekKlasoruDurumu());
   const [liste, setListe] = useState<DriveYedegi[] | null>(null);
   const [mesgul, setMesgul] = useState<string | null>(null);
   const [hata, setHata] = useState<string | null>(null);
   const [sonuc, setSonuc] = useState<GeriYuklemeSonucu | null>(null);
 
   const yukle = async () => {
+    const ad = yedekKlasoruDurumu();
+    setAndroidDurum(ad);
+    if (ad && ad.durum === 'hazir') {
+      await istemci.iste('yerelKlasorBagla', { yer: ad.ad }).catch(() => {});
+    }
     const x = await istemci.iste('yerelYedekDurumu', { evren });
     setD(x);
-    if (x.var) istemci.iste('yerelYedekleri', { evren }).then(setListe, (e) => setHata(hataMetni(e)));
+    if (x.var && (!ad || ad.durum === 'hazir')) {
+      istemci.iste('yerelYedekleri', { evren }).then(setListe, (e) => {
+        const m = hataMetni(e);
+        if (ad && m === YEDEK_IZIN_YOK_ILETISI) { setAndroidDurum(yedekKlasoruDurumu()); setListe(null); return; }
+        setHata(m);
+      });
+    } else {
+      setListe(null);
+    }
   };
   useEffect(() => { void yukle(); }, [evren, surum]);
 
   const simdi = async () => {
     setHata(null); setMesgul('yedekleniyor');
     try { setD(await istemci.iste('yerelYedekAl', { evren })); setListe(await istemci.iste('yerelYedekleri', { evren })); }
-    catch (e) { setHata(hataMetni(e)); void yukle(); }
+    catch (e) {
+      const m = hataMetni(e);
+      if (androidYedek() && m === YEDEK_IZIN_YOK_ILETISI) { setAndroidDurum(yedekKlasoruDurumu()); setListe(null); }
+      else setHata(m);
+      void yukle();
+    }
     setMesgul(null);
   };
   const ac = async (acik: boolean) => {
@@ -205,12 +224,110 @@ export function YerelYedekler({ istemci, evren, surum }: { istemci: Istemci; evr
     setHata(null);
     try { await yedekKlasorunuAc(); } catch (e) { setHata(hataMetni(e)); }
   };
+  const klasorSec = async () => {
+    setHata(null); setMesgul('seciliyor');
+    try {
+      const r = await yedekKlasoruSec();
+      if ('durum' in r && r.durum === 'hazir') {
+        await istemci.iste('yerelKlasorBagla', { yer: r.ad });
+        await yukle();
+      }
+    } catch (e) { setHata(hataMetni(e)); }
+    setMesgul(null);
+  };
   const geriYukle = async (y: DriveYedegi) => {
     setHata(null); setMesgul(y.id);
     try { setSonuc(await istemci.iste('yereldenGeriYukle', { id: y.id })); }
-    catch (e) { setHata(hataMetni(e)); }
+    catch (e) {
+      const m = hataMetni(e);
+      if (androidYedek() && m === YEDEK_IZIN_YOK_ILETISI) { setAndroidDurum(yedekKlasoruDurumu()); setListe(null); }
+      else setHata(m);
+    }
     setMesgul(null);
   };
+
+  // Android SAF: 3 durumlu kart (klasör seçilmemiş / seçili / erişim yok).
+  if (androidDurum) {
+    if (androidDurum.durum === 'secilmedi') {
+      return (
+        <div class="kart" style="margin-top:12px">
+          <h3>Bu cihazdaki yedekler</h3>
+          <p class="soluk kucuk">Program her gün seçtiğiniz klasöre bu evrenin yedeğini alır; internet gerekmez. Görseller o klasörün içindeki “medya” klasöründe tek kopya olarak saklanır. Uygulama silinse bile seçtiğiniz klasördeki yedekleriniz cihazda kalır.</p>
+          <p class="soluk kucuk">Günlük yedeklerin kaydedileceği klasör henüz seçilmedi. Önerilen yer: <strong>Belgeler › Dünya Atlası yedekleri</strong>.</p>
+          <div class="satir" style="margin-top:8px">
+            <button class="dugme ana" onClick={klasorSec} disabled={!!mesgul}>{mesgul === 'seciliyor' ? 'Klasör seçiliyor…' : 'Yedek klasörü seç'}</button>
+          </div>
+          {hata && <p class="hata" role="alert">{hata}</p>}
+        </div>
+      );
+    }
+    if (androidDurum.durum === 'izin_yok') {
+      return (
+        <div class="kart" style="margin-top:12px">
+          <h3>Bu cihazdaki yedekler</h3>
+          <p class="soluk kucuk">Program her gün seçtiğiniz klasöre bu evrenin tam yedeğini alır; internet gerekmez.</p>
+          <div class="uyari kucuk" role="alert" style="margin:8px 0">
+            <p style="margin:0 0 4px"><strong>Yedek klasörüne erişim yok — yeniden seçin.</strong></p>
+            <p style="margin:0">Önceki klasör izni kalkmış olabilir (örneğin uygulama kaldırılıp yeniden kurulduysa ya da klasör taşındıysa). Aynı klasörü yeniden seçtiğinizde eski yedekleriniz ve görselleriniz olduğu gibi görünür; hiçbir veri silinmez.</p>
+          </div>
+          {(androidDurum.sonAd || d?.son) && (
+            <p class="soluk kucuk">
+              {androidDurum.sonAd && <>Son bilinen klasör: <strong>{androidDurum.sonAd}</strong></>}
+              {androidDurum.sonAd && d?.son && ' · '}
+              {d?.son && <>Son yedek: <strong>{zamanYaz(d.son.zaman)}</strong></>}
+            </p>
+          )}
+          <div class="satir" style="margin-top:8px">
+            <button class="dugme ana" onClick={klasorSec} disabled={!!mesgul}>{mesgul === 'seciliyor' ? 'Klasör seçiliyor…' : 'Yedek klasörünü yeniden seç'}</button>
+            <button class="dugme" disabled>Şimdi yedekle</button>
+          </div>
+          {hata && <p class="hata" role="alert">{hata}</p>}
+        </div>
+      );
+    }
+    if (!d) return null;
+    return (
+      <div class="kart" style="margin-top:12px">
+        <h3>Bu cihazdaki yedekler</h3>
+        <p class="soluk kucuk">Program her gün seçtiğiniz klasöre bu evrenin tam yedeğini alır; internet gerekmez. Görseller “medya” alt klasöründe tek kopya olarak saklanır. Günlük yedekler {d.gunSayisi} gün, her ayın ilk yedeği {d.aySayisi} ay saklanır.</p>
+        <p class="kucuk" style="margin:8px 0"><span class="cip">Klasör: <strong>{androidDurum.ad}</strong></span></p>
+        <label class="kucuk" style="display:flex;gap:8px;align-items:center">
+          <input type="checkbox" checked={d.acik} onChange={(e) => void ac((e.target as HTMLInputElement).checked)} /> Her gün kendiliğinden yedek al
+        </label>
+        <p class="kucuk">{d.son
+          ? <>Son yedek: <strong>{zamanYaz(d.son.zaman)}</strong>{d.son.dogrulandi ? ' · geri okunup doğrulandı' : ' · doğrulanamadı'}
+            {d.son.eksikGorsel ? ` · ${d.son.eksikGorsel} görsel bu cihazda olmadığı için yedekte yok` : ''}</>
+          : 'Bu evrenin bu cihazda günlük yedeği henüz yok.'}</p>
+        {!d.acik && <p class="soluk kucuk">Bu evren için günlük yedek kapalı. Elle yedek yine alınabilir.</p>}
+        {d.hata && d.hata !== YEDEK_IZIN_YOK_ILETISI && <p class="uyari kucuk">Son yedekleme denemesi başarısız oldu: {d.hata}</p>}
+        <div class="satir" style="margin-top:8px">
+          <button class="dugme" onClick={simdi} disabled={!!mesgul}>{mesgul === 'yedekleniyor' ? 'Yedekleniyor…' : 'Şimdi yedekle'}</button>
+          <button class="dugme sade" onClick={klasorSec} disabled={!!mesgul}>Klasörü değiştir</button>
+        </div>
+        {sonuc && (
+          <div style="margin-top:12px" role="status">
+            <p>{sonuc.ayri ? 'Yedek ayrı bir evren olarak açıldı. Bu evrene dokunulmadı.' : 'Evren geri yüklendi.'}</p>
+            <GorselUyarisi sonuc={sonuc} nerede="yedek klasöründe" />
+            <button class="dugme ana" onClick={() => git(`/e/${sonuc.kod}`)}>Evreni aç</button>
+          </div>
+        )}
+        {liste && liste.length > 0 && (
+          <ul style="margin-top:12px;list-style:none;padding:0">
+            {liste.map((y) => (
+              <li key={y.id} class="satir">
+                <span>{gunMetni(y.gun)} <span class="soluk kucuk">{y.zaman ? saatMetni(y.zaman) : ''}</span></span>
+                <span class="bosluk" />
+                <button class="dugme sade" onClick={() => geriYukle(y)} disabled={!!mesgul}
+                  title="Bu evren değişmez, yedek ayrı bir evren olarak açılır.">{mesgul === y.id ? 'Geri yükleniyor…' : 'Ayrı evren olarak aç'}</button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {liste && liste.length > 0 && <YedekleriDogrula istemci={istemci} evren={evren} yer="yerel" />}
+        {hata && <p class="hata" role="alert">{hata}</p>}
+      </div>
+    );
+  }
 
   if (!d?.var) return null;
   return (
