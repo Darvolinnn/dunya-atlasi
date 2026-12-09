@@ -9,7 +9,7 @@ import type { Database } from '@sqlite.org/sqlite-wasm';
 import { VERI_BICIMI, type Islem, type IslemGirdisi } from '../alan/islem';
 import { kodGecerliMi, yeniKod } from '../alan/kod';
 import { UYGULAYICILAR, sonrasi, IZDUSUM_SEMA, IZDUSUM_SURUMU, YERINDE_GECISLER, IZDUSUM_TABLOLARI, metinBelleginiTemizle, topluBaslat, topluBirak, topluBitir } from './izdusum';
-import { goruntuAl, goruntuBul, goruntuleriSil, goruntuSemasi, goruntuYukle, sonGoruntuIslemi, type Goruntu } from './anlik-goruntu';
+import { goruntuAl, goruntuBul, goruntuDisaAktar, goruntuIceAl, goruntuleriSil, goruntuSemasi, goruntuYukle, sonGoruntuIslemi, type Goruntu, type GoruntuBilgisi, type Sqlite3 } from './anlik-goruntu';
 
 /**
  * K37–K39'da eklenen işlemler ve var olan işlemlere eklenen bilgiler. Eski program bunları günlükte bırakır ama
@@ -301,8 +301,11 @@ export class EvrenVt {
    * gördükleri korunur. Zaten olan işlem atlanır. Gördüğü işlemlerden biri henüz bu cihazda yoksa işlem
    * bekletilir ve eksik gelince uygulanır (yarım ulaşan grup hesaplara girmez, §10.4). Hepsi tek veritabanı
    * işleminde yazılır.
+   *
+   * `uygulamasiz` (yedekten geri yükleme, görüntüyle): işlemler günlüğe yazılır, bütün denetimler (sıra, gördüğü,
+   * çatallanma) aynen çalışır, ama sonuç tablolarına uygulanmaz; tablolar sonra `goruntudenKur` ile kurulur.
    */
-  disaridanAl(gelenler: Islem[]): AlmaSonucu {
+  disaridanAl(gelenler: Islem[], uygulamasiz = false): AlmaSonucu {
     // Toplu yazma kendi veritabanı işlemini açık tutar; içine başka kaynaktan yazılmaz (geri alınırsa onlar da giderdi).
     if (this.topluDerinlik) throw new Error('Evrene şu anda çok sayıda değişiklik yazılıyor; eşitleme biraz sonra yeniden denenecek.');
     const onceki = { ...this.gorulen };
@@ -358,7 +361,10 @@ export class EvrenVt {
           const i = islem;
           this.kaydet(islem);
           const a = anahtari(islem);
-          if (!bastan && anahtarKarsilastir(a, this.son) > 0) { this.uygula(islem); this.son = a; }
+          if (uygulamasiz) {
+            this.anlasilmayaniNotEt(islem);
+            if (anahtarKarsilastir(a, this.son) > 0) this.son = a;
+          } else if (!bastan && anahtarKarsilastir(a, this.son) > 0) { this.uygula(islem); this.son = a; }
           else {
             bastan = true;
             if (anahtarKarsilastir(a, this.son) > 0) this.son = a;
@@ -378,7 +384,7 @@ export class EvrenVt {
       for (const i of kalan) {
         this.db.exec({ sql: 'INSERT INTO bekleyen_islemler(kod, islem, ikili) VALUES(?,?,?)', bind: [i.kod, JSON.stringify({ ...i, ikili: null }), i.ikili ?? null] });
       }
-      if (bastan) {
+      if (bastan && !uygulamasiz) {
         topluBirak(this.db);
         // Önce gelen işlemden önce alınmış görüntü kullanılır; ondan sonra alınmışlar artık yanlıştır.
         const g = enErkenGec ? goruntuBul(this.db, enErkenGec) : null;
@@ -411,6 +417,12 @@ export class EvrenVt {
     const u = UYGULAYICILAR[i.tur];
     // Anlaşılmayan işlem atılmaz: günlükte kalır, yalnızca uygulanmaz (§10.7).
     if (u) { u(this.db, i); sonrasi(this.db, i); return; }
+    this.anlasilmayaniNotEt(i);
+  }
+
+  /** Uygulayıcısı olmayan türü anlaşılmayanlar listesine yazar (uygulanmadan günlüğe alınan işlemler için de). */
+  private anlasilmayaniNotEt(i: Islem) {
+    if (UYGULAYICILAR[i.tur]) return;
     if (!this.anlasilmayan.has(i.tur)) {
       const l = new Set(JSON.parse(this.meta('anlasilmayan') ?? '[]') as string[]);
       if (!l.has(i.tur)) { l.add(i.tur); this.anlasilmayaniYaz([...l]); }
@@ -454,6 +466,38 @@ export class EvrenVt {
     this.db.exec('BEGIN IMMEDIATE');
     try { goruntuAl(this.db, this.son, this.islemAdedi); this.db.exec('COMMIT'); }
     catch { this.db.exec('ROLLBACK'); } // görüntü yalnızca hızlandırmadır; alınamazsa baştan kurma yine çalışır
+  }
+
+  /**
+   * Yedek paketine konacak taşınabilir görüntü: sonuç tablolarının şimdiki hâli ve dosyayı açmadan uygunluğu söyleyen
+   * bilgi. Günlükle aynı anın hâlidir (eşzamanlı çalışır; arada işlem yazılamaz). Hata verirse paket görüntüsüz yazılır.
+   */
+  goruntuTasi(sqlite3: Sqlite3): { veri: Uint8Array; bilgi: Omit<GoruntuBilgisi, 'ozet'> } {
+    const veri = goruntuDisaAktar(sqlite3, this.db, this.son, this.islemAdedi);
+    return { veri, bilgi: { izdusumSurumu: IZDUSUM_SURUMU, anahtar: this.son, islemSayisi: this.islemAdedi } };
+  }
+
+  /**
+   * `uygulamasiz` alınmış bir günlüğün sonuç tablolarını taşınabilir görüntüden kurar. Görüntü paketin bildirdiğiyle
+   * ya da günlüğün gerçek durumuyla (son işlem, işlem sayısı) tutmuyorsa ya da bozuksa tablolar bütün günlükten
+   * baştan kurulur: sonuç aynıdır, yalnız yavaştır. Görüntü kullanıldıysa true döner.
+   */
+  goruntudenKur(sqlite3: Sqlite3, veri: Uint8Array, bilgi: Pick<GoruntuBilgisi, 'izdusumSurumu' | 'anahtar' | 'islemSayisi'>): boolean {
+    let kullanildi = false;
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      metinBelleginiTemizle(this.db);
+      if (this.islemAdedi !== bilgi.islemSayisi || anahtarKarsilastir(this.son, bilgi.anahtar) !== 0) throw new Error('Görüntü günlükle tutmuyor.');
+      goruntuIceAl(sqlite3, this.db, veri, bilgi);
+      this.sonKurma = { goruntudenMi: true, uygulanan: 0 };
+      this.db.exec('COMMIT');
+      kullanildi = true;
+    } catch {
+      this.db.exec('ROLLBACK');
+      metinBelleginiTemizle(this.db);
+    }
+    if (!kullanildi) this.yenidenKur('kurulum');
+    return kullanildi;
   }
 
   /** İzdüşüm tablolarını silip bütün günlüğü baştan uygular. Sınama ve onarım için. */
