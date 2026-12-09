@@ -1,5 +1,6 @@
 // Elle çizilen alfabe (K46, §15-4): harf kutuları, kalemle ya da fareyle çizim, deneme yazısı ve yazı tipi indirme.
 import { useRef, useState } from 'preact/hooks';
+import { kalemIsaretle, parmakCizimiEngelliMi } from './kalem-durumu';
 import type { Istemci } from '../veri/istemci';
 import { KALINLIK, KARE, TABAN, TURK_ALFABESI, harfAnahtari, harfGecerli, yataySinir, yaziyaCevir, type Alfabe, type AlfabeIsareti, type Nokta } from '../alan/alfabe';
 import { yaziTipiUret } from '../alan/yazi-tipi';
@@ -55,7 +56,7 @@ function CizimKaresi({ cizgiler, setCizgiler, kalinlik, harf }: { cizgiler: Nokt
   };
   return (
     <svg ref={ref} class="alfabe-karesi" viewBox={`0 0 ${KARE} ${KARE}`} role="img" aria-label={`“${harf}” işaretinin çizim alanı`}
-      onPointerDown={(e) => { e.preventDefault(); (e.currentTarget as Element).setPointerCapture(e.pointerId); canliRef.current = [nokta(e)]; setCanli(canliRef.current); }}
+      onPointerDown={(e) => { if (e.pointerType === 'pen') kalemIsaretle(); if (parmakCizimiEngelliMi(e)) return; e.preventDefault(); (e.currentTarget as Element).setPointerCapture(e.pointerId); canliRef.current = [nokta(e)]; setCanli(canliRef.current); }}
       onPointerMove={(e) => {
         const c = canliRef.current;
         if (!c) return;

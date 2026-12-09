@@ -41,3 +41,38 @@ export function hareketDegerleri() {
 
 /** "Animasyonları azalt" açık mı (cihaz ayarı). */
 export const hareketAzMi = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/** Dokunma kipi (Tablet 4. aşama, Taslak 5): Kendiliğinden (@media pointer: coarse), Açık ya da Kapalı. */
+export type DokunmaKipi = 'kendiliginden' | 'acik' | 'kapali';
+export const DOKUNMA_KIPLERI: { kod: DokunmaKipi; ad: string }[] = [
+  { kod: 'kendiliginden', ad: 'Kendiliğinden' },
+  { kod: 'acik', ad: 'Açık' },
+  { kod: 'kapali', ad: 'Kapalı' },
+];
+const DOKUNMA_ANAHTAR = 'dunya-atlasi:dokunma-kipi';
+
+export function dokunmaKipiOku(): DokunmaKipi {
+  try {
+    const k = localStorage.getItem(DOKUNMA_ANAHTAR);
+    if (k === 'acik' || k === 'kapali' || k === 'kendiliginden') return k;
+  } catch { /* depolama kapalı */ }
+  return 'kendiliginden';
+}
+
+export function dokunmaKipiUygula(k: DokunmaKipi = dokunmaKipiOku()) {
+  const kok = document.documentElement;
+  if (k === 'kendiliginden') delete kok.dataset.dokunma;
+  else kok.dataset.dokunma = k;
+}
+
+export function dokunmaKipiYaz(k: DokunmaKipi) {
+  try { localStorage.setItem(DOKUNMA_ANAHTAR, k); } catch { /* yalnız bu açılışta */ }
+  dokunmaKipiUygula(k);
+}
+
+export function dokunmaKipiEtkinMi(): boolean {
+  const k = dokunmaKipiOku();
+  if (k === 'acik') return true;
+  if (k === 'kapali') return false;
+  return typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+}

@@ -12,6 +12,7 @@ import { BaglantiSecici } from './BaglantiSecici';
 import { geriAlinabilir } from './onay';
 import { SayfaYardimi } from './SayfaYardimi';
 import { TurSecici } from './ortak';
+import { avucMu, kalemIsaretle, parmakCizimiEngelliMi } from './kalem-durumu';
 
 type Arac = 'sec' | 'not' | 'yazi' | 'balon' | 'sekil' | 'ok' | 'kalem';
 type Nokta = { x: number; y: number };
@@ -203,12 +204,13 @@ function TuvalAlani({ istemci, evren, kod, surum }: { istemci: Istemci; evren: s
     const hedef = (e.target as HTMLElement).closest('[data-oge]') as HTMLElement | null;
     const id = hedef?.dataset.oge ?? null;
     const tutamak = (e.target as HTMLElement).closest('[data-tutamak]') as HTMLElement | null;
-    // Kalem ve parmak ayrı (§12.2): bu oturumda kalem kullanıldıysa parmak çizmez, tuvali kaydırır. Kalemi olmayan
-    // dokunmatik ekranda parmak çizmeye devam eder.
-    if (e.pointerType === 'pen') kalemGoruldu.current = true;
+    // Kalem ve parmak ayrı (§12.2, Taslak 6): ortak kalem durumuyla bu oturumda kalem kullanıldıysa parmak çizmez,
+    // tuvali kaydırır; geniş avuç içi dokunuşları sessizce yoksayılır.
+    if (e.pointerType === 'pen') { kalemGoruldu.current = true; kalemIsaretle(); }
+    if (avucMu(e)) return;
     // Kalemin yan tuşu ya da silgi ucu: kalem aracında sürüklenen yerdeki kalem çizimleri silinir (tek geri alma adımı).
     if (arac === 'kalem' && e.pointerType === 'pen' && (e.buttons & 2 || e.buttons & 32)) { surukle.current = { tur: 'sil', idler: new Set() }; kalemSil(e, surukle.current.idler); return; }
-    if (arac === 'kalem' && !(e.pointerType === 'touch' && kalemGoruldu.current)) { surukle.current = { tur: 'ciz', noktalar: [p] }; setCizgi([p]); return; }
+    if (arac === 'kalem' && !parmakCizimiEngelliMi(e) && !(e.pointerType === 'touch' && kalemGoruldu.current)) { surukle.current = { tur: 'ciz', noktalar: [p] }; setCizgi([p]); return; }
     if (arac === 'kalem') { surukle.current = { tur: 'kaydir', bas: { x: e.clientX, y: e.clientY }, gor }; return; }
     if (arac === 'ok') {
       if (!id || harita.get(id)?.tur === 'ok') { setOkBas(null); return; }

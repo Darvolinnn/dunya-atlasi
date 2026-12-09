@@ -2261,3 +2261,46 @@ button.isi-hucre:hover, button.isi-hucre:focus-visible { outline: 2px solid var(
 .kanit-bilgileri dd { margin: 0; }
 .kanit-ozeti { font-variant-numeric: tabular-nums; letter-spacing: 0.02em; word-break: break-all; }
 .kanit-dogru { color: var(--basari, #4d8a4f); margin: 0; }
+
+/* Dokunma kipi (Tablet 4. aşama, Taslak 5): Windows fareyle kullanımda etkisiz; yalnız pointer: coarse ya da data-dokunma="acik". */
+.komut-dugmesi { font: inherit; color: inherit; background: none; border: none; padding: 2px 0; text-align: left; cursor: pointer; }
+.komut-dugmesi:hover { color: var(--metin); text-decoration: underline; }
+
+:root[data-dokunma="acik"] .dugme,
+:root[data-dokunma="acik"] .arac,
+:root[data-dokunma="acik"] .harita-araci,
+:root[data-dokunma="acik"] .tuval-araclar button,
+:root[data-dokunma="acik"] .tuval-yakinlik button { min-height: 44px; min-width: 44px; }
+:root[data-dokunma="acik"] .dugme.kucuk { min-height: 44px; padding: 6px 12px; }
+:root[data-dokunma="acik"] .cip button,
+:root[data-dokunma="acik"] .geri-al-kapat { min-width: 44px; min-height: 44px; }
+:root[data-dokunma="acik"] .agac-ok { width: 40px; min-height: 40px; }
+:root[data-dokunma="acik"] .yaz-kagidi .arac-cubugu { gap: 8px; padding: 8px 10px; }
+:root[data-dokunma="acik"] .yaz-kagidi .arac-cubugu > * { opacity: 1; }
+:root[data-dokunma="acik"] .harita-isaret::after { content: ''; position: absolute; inset: -14px; }
+:root[data-dokunma="acik"] .panel-tutamagi { width: 24px; left: -12px; }
+:root[data-dokunma="acik"] .komut-dugmesi { min-height: 44px; padding: 8px 10px; border: 1px solid var(--cizgi); border-radius: 8px; background: var(--yuzey-2); color: var(--metin); }
+
+@media (pointer: coarse) {
+  :root:not([data-dokunma="kapali"]) .dugme,
+  :root:not([data-dokunma="kapali"]) .arac,
+  :root:not([data-dokunma="kapali"]) .harita-araci,
+  :root:not([data-dokunma="kapali"]) .tuval-araclar button,
+  :root:not([data-dokunma="kapali"]) .tuval-yakinlik button { min-height: 44px; min-width: 44px; }
+  :root:not([data-dokunma="kapali"]) .dugme.kucuk { min-height: 44px; padding: 6px 12px; }
+  :root:not([data-dokunma="kapali"]) .cip button,
+  :root:not([data-dokunma="kapali"]) .geri-al-kapat { min-width: 44px; min-height: 44px; }
+  :root:not([data-dokunma="kapali"]) .agac-ok { width: 40px; min-height: 40px; }
+  :root:not([data-dokunma="kapali"]) .yaz-kagidi .arac-cubugu { gap: 8px; padding: 8px 10px; }
+  :root:not([data-dokunma="kapali"]) .yaz-kagidi .arac-cubugu > * { opacity: 1; }
+  :root:not([data-dokunma="kapali"]) .harita-isaret::after { content: ''; position: absolute; inset: -14px; }
+  :root:not([data-dokunma="kapali"]) .panel-tutamagi { width: 24px; left: -12px; }
+  :root:not([data-dokunma="kapali"]) .komut-dugmesi { min-height: 44px; padding: 8px 10px; border: 1px solid var(--cizgi); border-radius: 8px; background: var(--yuzey-2); color: var(--metin); }
+}
+
+/* Uzun basma bağlam menüsü (Tablet 4. aşama, Taslak 4) */
+.baglam-menusu { position: fixed; z-index: 60; min-width: 240px; max-width: 300px; padding: 6px; border-radius: 12px; background: var(--yuzey); border: 1px solid var(--vurgu); box-shadow: 0 14px 36px rgb(0 0 0 / 0.55); display: grid; gap: 2px; }
+.baglam-menu-basi { padding: 8px 12px; font-weight: 600; font-size: 0.9rem; border-bottom: 1px solid var(--cizgi); margin-bottom: 4px; color: var(--metin); }
+.baglam-menu-ogesi { font: inherit; min-height: 48px; padding: 8px 12px; border: none; border-radius: 8px; background: none; color: var(--metin); cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 12px; text-align: left; }
+.baglam-menu-ogesi:hover, .baglam-menu-ogesi:focus-visible { background: var(--yuzey-2); }
+.baglam-menu-ogesi.tehlikeli { color: var(--tehlike); }
