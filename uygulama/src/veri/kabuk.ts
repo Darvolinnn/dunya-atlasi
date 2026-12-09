@@ -1,7 +1,41 @@
 // Windows uygulamasının kabuğu (Tauri, src-tauri/). Tarayıcıda yoktur. Kabuğun istekleri yalnızca sayfadan çağrılabilir;
 // veri bölümü (çalışan) bu bilgisayardaki yedek klasörüne istemci üzerinden ulaşır (K31).
-type Kabuk = { invoke<T>(komut: string, arg?: unknown, secenek?: { headers?: Record<string, string> }): Promise<T> };
+type Kabuk = {
+  invoke<T>(komut: string, arg?: unknown, secenek?: { headers?: Record<string, string> }): Promise<T>;
+  transformCallback?: (cb: (e: unknown) => void, once?: boolean) => number;
+  unregisterCallback?: (id: number) => void;
+};
 export const kabuk = (): Kabuk | undefined => (globalThis as { window?: { __TAURI_INTERNALS__?: Kabuk } }).window?.__TAURI_INTERNALS__;
+
+/** Kabuktan (`app.emit`) gelen olayı dinler; tarayıcıda ya da olay desteği olmayan kabukta boş işlev döner. */
+export function kabukDinle<T>(olay: string, islem: (veri: T) => void): () => void {
+  const k = kabuk();
+  if (!k?.transformCallback) return () => {};
+  let kapali = false;
+  let olayNo: number | null = null;
+  const cbNo = k.transformCallback((e) => {
+    if (kapali) return;
+    const veri = e && typeof e === 'object' && 'payload' in e ? (e as { payload: T }).payload : (e as T);
+    islem(veri);
+  });
+  void k.invoke<number>('plugin:event|listen', { event: olay, target: { kind: 'Any' }, handler: cbNo })
+    .then((no) => {
+      if (kapali) {
+        void k.invoke('plugin:event|unlisten', { event: olay, eventId: no }).catch(() => {});
+        k.unregisterCallback?.(cbNo);
+      } else {
+        olayNo = no;
+      }
+    })
+    .catch(() => { k.unregisterCallback?.(cbNo); });
+  return () => {
+    kapali = true;
+    if (olayNo !== null) {
+      void k.invoke('plugin:event|unlisten', { event: olay, eventId: olayNo }).catch(() => {});
+      k.unregisterCallback?.(cbNo);
+    }
+  };
+}
 
 /** Windows uygulamasında kapat düğmesine basılınca kabuğun sayfaya gönderdiği olay (K38). */
 export const KAPANIS_OLAYI = 'dunya-atlasi:kapanis';
