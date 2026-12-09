@@ -50,6 +50,7 @@ export function KitapModeli({ g, ad, sirt, kapakAdresi }: { g: KitapGorunumu; ad
         onPointerDown={(e) => { surukle.current = { x: e.clientX, y: e.clientY, a: aci }; (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); }}
         onPointerMove={(e) => { const s = surukle.current; if (s) setAci({ y: s.a.y + (e.clientX - s.x) * 0.6, x: Math.max(-40, Math.min(40, s.a.x - (e.clientY - s.y) * 0.4)) }); }}
         onPointerUp={() => { surukle.current = null; }}
+        onPointerCancel={() => { surukle.current = null; }}
         onKeyDown={(e) => {
           const d: Record<string, [number, number]> = { ArrowLeft: [-15, 0], ArrowRight: [15, 0], ArrowUp: [0, 8], ArrowDown: [0, -8] };
           const x = d[e.key]; if (!x) return;
