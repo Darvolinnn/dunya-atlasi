@@ -4,7 +4,7 @@
   "platforms": ["android"],
   "windows": ["ana"],
   "permissions": [
-    "core:default", "allow-guncelleme-durumu", "allow-google-izin", "allow-google-cikis", "allow-yerel-yedek-yeri", "allow-yerel-yedek-listele", "allow-yerel-yedek-oku", "allow-yerel-yedek-yaz",
+    "core:default", "allow-guncelleme-durumu", "allow-guncelleme-denetle", "allow-google-izin", "allow-google-cikis", "allow-yerel-yedek-yeri", "allow-yerel-yedek-listele", "allow-yerel-yedek-oku", "allow-yerel-yedek-yaz",
     "allow-yerel-yedek-sil"
   ]
 }
