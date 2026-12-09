@@ -1,7 +1,8 @@
 // Programın Drive'dan güncellenmesi (K47): kabuk yeni sürümü Drive'dan kendiliğinden indirir
 // (`src-tauri/src/guncelleme.rs`) ve her aşamada `guncelleme-durumu` olayı gönderir.
 // Android sessiz kuruluma izin vermediği için tablette indirilince üstte bir şerit çıkar; "Güncelle"ye dokununca
-// Android'in "Yükle" sorusu gelir. Windows'ta şerit yoktur: orada program kapanınca kendiliğinden kurulur.
+// Android'in "Yükle" sorusu gelir. Windows'ta program kapanınca kendiliğinden kurulur; orada yalnız sakin bir bilgi
+// şeridi "kapattığınızda kurulacak" der ve kurulumdan sonraki ilk açılışta bir kez "Güncellendi" der.
 // Ayarlardaki "Güncelleme" kartı hem tablette hem Windows'ta son denetimi gösterir ve "Şimdi denetle" sunar.
 import { useEffect, useState } from 'preact/hooks';
 import { zamanYaz } from '../alan/islem-metni';
@@ -67,6 +68,52 @@ export function GuncellemeSeridi() {
       <button class="dugme ana" onClick={guncelle}>Güncelle</button>
       <button class="dugme" onClick={() => setSonra(true)}>Sonra</button>
       {not && <span>{not}</span>}
+    </div>
+  );
+}
+
+/** Windows'ta kapatılan bilgi şeridinin derlemesi (aynı oturumda o derleme için yeniden çıkmaz). */
+const KAPATILAN_ANAHTAR = 'dunya.guncelleme.kapatilan';
+/** Windows'ta önceki çalışmadaki kurulu derleme: büyümüşse bir kez "Güncellendi" denir. */
+const ONCEKI_ANAHTAR = 'dunya.guncelleme.oncekiKurulu';
+
+function depoOku(d: Storage | undefined, a: string): number | null {
+  try { const v = d?.getItem(a); return v ? Number(v) || null : null; } catch { return null; }
+}
+function depoYaz(d: Storage | undefined, a: string, v: number) {
+  try { d?.setItem(a, String(v)); } catch { /* depo kapalıysa yalnız bu kez gösterilir */ }
+}
+
+/** Windows (Tauri masaüstü kabuğu, Android köprüsü yok): "indi, kapatınca kurulacak" ve "Güncellendi" bilgisi. */
+export function WindowsGuncellemeSeridi() {
+  const windows = !!kabuk() && !kopru();
+  const [durum] = useGuncellemeDurumu(windows);
+  const [kapatilan, setKapatilan] = useState(() => depoOku(globalThis.sessionStorage, KAPATILAN_ANAHTAR));
+  const [guncellendi, setGuncellendi] = useState<number | null>(null);
+  const kurulu = durum?.kurulu ?? null;
+
+  useEffect(() => {
+    if (!windows || kurulu == null) return;
+    const onceki = depoOku(globalThis.localStorage, ONCEKI_ANAHTAR);
+    if (onceki != null && kurulu > onceki) setGuncellendi(kurulu);
+    if (onceki !== kurulu) depoYaz(globalThis.localStorage, ONCEKI_ANAHTAR, kurulu);
+  }, [windows, kurulu]);
+
+  if (!windows) return null;
+  const hazir = durum?.sonuc === 'hazir' && durum.hazir != null && durum.hazir !== kapatilan ? durum.hazir : null;
+  if (hazir == null && guncellendi == null) return null;
+  const kapat = () => {
+    if (hazir != null) { depoYaz(globalThis.sessionStorage, KAPATILAN_ANAHTAR, hazir); setKapatilan(hazir); }
+    setGuncellendi(null);
+  };
+  return (
+    <div class="esitleme-seridi" role="status">
+      <span>
+        {hazir != null
+          ? `Yeni sürüm (derleme ${hazir}) indi. Programı kapattığınızda kurulacak.`
+          : `Program güncellendi: derleme ${guncellendi}.`}
+      </span>
+      <button class="dugme" onClick={kapat}>Tamam</button>
     </div>
   );
 }

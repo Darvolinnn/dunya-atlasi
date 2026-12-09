@@ -11,7 +11,7 @@ import { HizliNot } from './HizliNot';
 import { CalismaSaglayici } from './Calisma';
 import { EsitlemeEkrani, EsitlemeOzeti, EsitlemeSaglayici, EsitlemeSeridi } from './Esitleme';
 import { HazirlanmaSeridi } from './Hazirlanma';
-import { GuncellemeSeridi } from './Guncelleme';
+import { GuncellemeSeridi, WindowsGuncellemeSeridi } from './Guncelleme';
 import { YazarlikRehberiPaneli } from './YazarlikRehberi';
 import { kabuk, KAPANIS_OLAYI, pencereyiKapat, yedekKlasoruYeri } from '../veri/kabuk';
 
@@ -100,6 +100,7 @@ export function Uygulama({ istemci }: { istemci: Istemci }) {
         <EsitlemeSeridi />
         <HazirlanmaSeridi istemci={istemci} />
         <GuncellemeSeridi />
+        <WindowsGuncellemeSeridi />
       </UstSeritler>
       <YazarlikRehberiPaneli />
       {yol.ekran === 'evrenler' ? <EvrenlerEkrani istemci={istemci} />
