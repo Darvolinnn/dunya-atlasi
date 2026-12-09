@@ -266,6 +266,7 @@ Adımlar:
 - [x] Alt şerit tablete uyarlandı: kurulum adı "Android · uygulama" (sayfa görüntüleyici "; wv)" imi), tablet uygulamasında tarayıcı kalıcılık yazısı gösterilmez. Windows ve tarayıcı değişmedi. Tablette görülecek (sonraki APK).
 - Kullanıcının bilgisayarındaki klon `Documents\Writing` deposudur; tablet denemelik dosyalar `Writing\tablet\` altında, `.git/info/exclude` ile dışarıda tutulur.
 - [ ] 2. aşama: depolama, büyük evrenle ölçüm (4 GB altı), yedek klasörü (Android'de `document_dir` yerine), yedek dosyasıyla taşıma.
+- [x] (9 Aralık, eski PR #52'den alındı) Tablette "Yedek al" ve dışa aktarmalar (Markdown, PDF, Word, EPUB, kapak, alfabe yazı tipi, yazarlık kanıtı, görünüm resimleri) sayfa görüntüleyicisi indirme yapamadığı için kaybolmuyor: kabuk isteği `indirilenlere_kaydet` dosyayı tabletin İndirilenler klasörüne yazar (aynı adda dosya varsa "(2)" eki; üstüne yazmaz), Çıktı ekranı kaydedilen adı gösterir (`veri/indir.ts` `dosyaKaydet`, `Cikti.tsx` `indir`). İstek yalnız `capabilities/android.json`'da izinli; Windows'ta kapalı (Rust sınaması). Android'in buluta otomatik yedeği kapalı (`allowBackup=false`). #52'nin Google girişi parçası K40 (§0.27) ile zaten main'deydi, alınmadı. [ ] Tablette denenecek.
 - [ ] 4. aşama: dokunma ve S Pen arayüzü (önce taslaklar).
 - [ ] Tasarım belgesinde tablet satırları (§14.3, §17) "ertelendi"den çıkarılacak.
 
