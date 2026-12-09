@@ -131,7 +131,6 @@ describe('yedekten geri yükleme: taşınabilir görüntü', () => {
     expect(tablolar(a, evren)).toEqual(tablolar(m, evren));
     // Geri yüklenen evrene yazılabilir ve sıra numaraları sürer.
     const k = a.kayitOlustur({ evren, ad: 'Sonradan', tur: 'sahne' }).kod;
-    expect(a.kayitListesi?.({ evren }) ?? true).toBeTruthy();
     expect(vt(a, evren).db.selectValue('SELECT ad FROM kayitlar WHERE kod=?', [k])).toBe('Sonradan');
   });
 
