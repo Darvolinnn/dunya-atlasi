@@ -194,3 +194,18 @@ describe('dışa aktarma: XML kaçışı ve Word', () => {
     }
   });
 });
+
+describe('temizMetin ve içindekiler', () => {
+  it('temizMetin \r atar, \n ve sekmeyi korur', async () => {
+    const { temizMetin } = await import('../src/alan/kitap');
+    expect(temizMetin('a\r\nb\rc\td\u0001')).toBe('a\nbc\td');
+  });
+  it('docx içindekiler "sahneler" kipinde adsız sahne boş satır üretmez', () => {
+    const k: Kitap = {
+      ad: 'K', gorunum: { ...VARSAYILAN_GORUNUM, icindekiler: 'sahneler', qr: { adres: '', aciklama: '' } },
+      bolumler: [{ baslik: 'B1', numara: '', sahneler: [{ baslik: null, ad: null, bloklar: [] }, { baslik: null, ad: 'Adlı', bloklar: [] }] }], ekler: [],
+    } as never;
+    const doc = new TextDecoder().decode(docxDosyalari(k).find((x) => x.ad.endsWith('document.xml'))!.veri as Uint8Array);
+    expect((doc.match(/w:val="TOC2"/g) ?? []).length).toBe(1);
+  });
+});
