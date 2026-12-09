@@ -61,7 +61,7 @@ test('program koyu temayla açılır; Görünüm ayarı açık temaya geçirir v
   await p.goto('/');
   await expect(p.locator('html')).toHaveAttribute('data-tema', 'koyu');
   await p.getByRole('link', { name: 'Eşitleme ve cihazlar' }).click();
-  await p.getByRole('radio', { name: 'Açık' }).check();
+  await p.getByRole('radiogroup', { name: 'Görünüm' }).getByRole('radio', { name: 'Açık' }).check();
   await expect(p.locator('html')).toHaveAttribute('data-tema', 'acik');
   await p.reload();
   await expect(p.locator('html')).toHaveAttribute('data-tema', 'acik');
