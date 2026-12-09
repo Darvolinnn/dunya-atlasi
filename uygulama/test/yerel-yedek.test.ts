@@ -10,7 +10,7 @@ import { BellekTasiyici } from '../src/calisan/bellek-tasiyici';
 import { gunYaz } from '../src/calisan/donemsel-yedek';
 import { zipYaz } from '../src/alan/zip';
 import { Istemci, type CalisanBenzeri } from '../src/veri/istemci';
-import { klasorIstegi, yedekKlasoruYeri } from '../src/veri/kabuk';
+import { klasorIstegi, yedekKlasoruDurumu, yedekKlasoruSec, yedekKlasoruYeri, YEDEK_IZIN_YOK_ILETISI, type AndroidYedekKoprusu } from '../src/veri/kabuk';
 import { sessizIzin } from '../src/arayuz/google';
 
 let sqlite3: Awaited<ReturnType<typeof sqlite3InitModule>>;
@@ -281,5 +281,135 @@ describe('Windows uygulamasında Google bağlantısı hatırlanır', () => {
     expect(await sessizIzin()).toBeNull();
     g.window = { __TAURI_INTERNALS__: { invoke: async () => { throw 'Google\'a ulaşılamadı.'; } } };
     expect(await sessizIzin()).toBeNull();
+  });
+});
+
+describe('Android SAF yedek klasörü köprüsü (DunyaYedek)', () => {
+  const g = globalThis as unknown as { window?: Record<string, unknown> };
+  afterEach(() => { delete g.window; });
+
+  function sahteAndroid(baslangic: { durum: 'secilmedi' | 'hazir' | 'izin_yok'; ad?: string; sonAd?: string }) {
+    let durumObj = { ...baslangic };
+    const dosyalar = new Map<string, Uint8Array>();
+    const okumalar = new Map<number, { veri: Uint8Array; yer: number }>();
+    const yazmalar = new Map<number, { alt: string; ad: string; parcalar: Uint8Array[] }>();
+    let no = 0;
+    const dinleyiciler = new Set<(e: Event) => void>();
+    const yol = (alt: string, ad: string) => (alt ? `${alt}/${ad}` : ad);
+    const kopru: AndroidYedekKoprusu = {
+      durum: () => JSON.stringify(durumObj),
+      klasorSec: () => 'acildi',
+      listele(alt) {
+        if (durumObj.durum !== 'hazir') return JSON.stringify({ ok: false, kod: 'IZIN_YOK', mesaj: 'İzin yok' });
+        const liste = [...dosyalar].filter(([y]) => (alt ? y.startsWith(`${alt}/`) : !y.includes('/')))
+          .map(([y, v]) => ({ ad: alt ? y.slice(alt.length + 1) : y, boy: v.byteLength }));
+        return JSON.stringify({ ok: true, dosyalar: liste });
+      },
+      okuBasla(alt, ad) {
+        if (durumObj.durum !== 'hazir') return JSON.stringify({ ok: false, kod: 'IZIN_YOK', mesaj: 'İzin yok' });
+        const v = dosyalar.get(yol(alt, ad));
+        if (!v) return JSON.stringify({ ok: false, kod: 'YOK', mesaj: 'Dosya bulunamadı.' });
+        const islem = ++no;
+        okumalar.set(islem, { veri: v, yer: 0 });
+        return JSON.stringify({ ok: true, islem });
+      },
+      okuParca(islem, uzunluk) {
+        const o = okumalar.get(islem);
+        if (!o) return JSON.stringify({ ok: false, kod: 'HATA', mesaj: 'Okuma yok' });
+        if (o.yer >= o.veri.byteLength) { okumalar.delete(islem); return JSON.stringify({ ok: true, veri: '', bitti: true }); }
+        const son = Math.min(o.yer + uzunluk, o.veri.byteLength);
+        const dilim = o.veri.subarray(o.yer, son);
+        o.yer = son;
+        return JSON.stringify({ ok: true, veri: Buffer.from(dilim).toString('base64'), bitti: false });
+      },
+      okuBitir(islem) { okumalar.delete(islem); return JSON.stringify({ ok: true }); },
+      yazBasla(alt, ad) {
+        if (durumObj.durum !== 'hazir') return JSON.stringify({ ok: false, kod: 'IZIN_YOK', mesaj: 'İzin yok' });
+        const islem = ++no;
+        yazmalar.set(islem, { alt, ad, parcalar: [] });
+        return JSON.stringify({ ok: true, islem });
+      },
+      yazParca(islem, veriB64) {
+        const y = yazmalar.get(islem);
+        if (!y) return JSON.stringify({ ok: false, kod: 'HATA', mesaj: 'Yazma yok' });
+        y.parcalar.push(new Uint8Array(Buffer.from(veriB64, 'base64')));
+        return JSON.stringify({ ok: true });
+      },
+      yazBitir(islem) {
+        const y = yazmalar.get(islem);
+        yazmalar.delete(islem);
+        if (!y) return JSON.stringify({ ok: false, kod: 'HATA', mesaj: 'Yazma yok' });
+        const toplam = y.parcalar.reduce((t, p) => t + p.byteLength, 0);
+        const birlesik = new Uint8Array(toplam);
+        let yer = 0;
+        for (const p of y.parcalar) { birlesik.set(p, yer); yer += p.byteLength; }
+        dosyalar.set(yol(y.alt, y.ad), birlesik);
+        return JSON.stringify({ ok: true });
+      },
+      yazIptal(islem) { yazmalar.delete(islem); return JSON.stringify({ ok: true }); },
+      sil(alt, ad) {
+        if (durumObj.durum !== 'hazir') return JSON.stringify({ ok: false, kod: 'IZIN_YOK', mesaj: 'İzin yok' });
+        dosyalar.delete(yol(alt, ad));
+        return JSON.stringify({ ok: true });
+      },
+    };
+    g.window = {
+      DunyaYedek: kopru,
+      addEventListener: (_t: string, f: (e: Event) => void) => { dinleyiciler.add(f); },
+      removeEventListener: (_t: string, f: (e: Event) => void) => { dinleyiciler.delete(f); },
+    };
+    const olay = (detail: Record<string, unknown>) => {
+      for (const f of [...dinleyiciler]) f({ detail } as unknown as Event);
+    };
+    return { dosyalar, durumAyarla: (d: typeof durumObj) => { durumObj = { ...d }; }, olay };
+  }
+
+  it('3 durumu (secilmedi / hazir / izin_yok) ve yedekKlasoruYeri dönüşünü doğru bildirir', async () => {
+    const s = sahteAndroid({ durum: 'secilmedi' });
+    expect(yedekKlasoruDurumu()).toEqual({ durum: 'secilmedi' });
+    expect(await yedekKlasoruYeri()).toBeNull();
+
+    s.durumAyarla({ durum: 'hazir', ad: 'Belgeler › Dünya Atlası yedekleri' });
+    expect(yedekKlasoruDurumu()).toEqual({ durum: 'hazir', ad: 'Belgeler › Dünya Atlası yedekleri' });
+    expect(await yedekKlasoruYeri()).toBe('Belgeler › Dünya Atlası yedekleri');
+
+    s.durumAyarla({ durum: 'izin_yok', sonAd: 'Belgeler › Dünya Atlası yedekleri' });
+    expect(yedekKlasoruDurumu()).toEqual({ durum: 'izin_yok', sonAd: 'Belgeler › Dünya Atlası yedekleri' });
+    expect(await yedekKlasoruYeri()).toBeNull();
+  });
+
+  it('parçalı yazma ve okuma (> 512 KB) bayt kaybı olmadan çalışır; izin kaybı net hata verir', async () => {
+    const s = sahteAndroid({ durum: 'hazir', ad: 'Belgeler › Dünya Atlası yedekleri' });
+    const buyuk = new Uint8Array(800_000);
+    for (let i = 0; i < buyuk.length; i++) buyuk[i] = (i * 31) & 0xff;
+    await klasorIstegi('yerel_yedek_yaz', { alt: '', ad: 'buyuk-yedek.zip' }, buyuk);
+    const liste = await klasorIstegi('yerel_yedek_listele', { alt: '' }) as { ad: string; boy: number }[];
+    expect(liste).toEqual([{ ad: 'buyuk-yedek.zip', boy: 800_000 }]);
+    const okunan = await klasorIstegi('yerel_yedek_oku', { alt: '', ad: 'buyuk-yedek.zip' }) as Uint8Array;
+    expect(okunan).toEqual(buyuk);
+    await klasorIstegi('yerel_yedek_sil', { alt: '', ad: 'buyuk-yedek.zip' });
+    expect(await klasorIstegi('yerel_yedek_listele', { alt: '' })).toEqual([]);
+
+    // İzin kalkınca IZIN_YOK iletisi döner.
+    s.durumAyarla({ durum: 'izin_yok', sonAd: 'Belgeler › Dünya Atlası yedekleri' });
+    await expect(klasorIstegi('yerel_yedek_listele', { alt: '' })).rejects.toThrow(YEDEK_IZIN_YOK_ILETISI);
+  });
+
+  it('klasör seçici onayı ve iptali düzgün çözülür; Windows yolu DunyaYedek yokken etkilenmez', async () => {
+    const s = sahteAndroid({ durum: 'secilmedi' });
+    const p1 = yedekKlasoruSec();
+    s.olay({ iptal: true });
+    expect(await p1).toEqual({ iptal: true });
+
+    const p2 = yedekKlasoruSec();
+    s.olay({ durum: 'hazir', ad: 'Belgeler › Dünya Atlası yedekleri' });
+    expect(await p2).toEqual({ durum: 'hazir', ad: 'Belgeler › Dünya Atlası yedekleri' });
+
+    // Windows ortamında DunyaYedek yoktur; yedekKlasoruDurumu null döner ve invoke kullanılır.
+    let invokeCagrildi = false;
+    g.window = { __TAURI_INTERNALS__: { invoke: async (k: string) => { invokeCagrildi = true; return k === 'yerel_yedek_yeri' ? YER : []; } } };
+    expect(yedekKlasoruDurumu()).toBeNull();
+    expect(await yedekKlasoruYeri()).toBe(YER);
+    expect(invokeCagrildi).toBe(true);
   });
 });

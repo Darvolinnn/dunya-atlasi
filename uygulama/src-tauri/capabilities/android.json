@@ -1,10 +1,9 @@
 {
   "identifier": "android",
-  "description": "Android (tablet) uygulaması: sayfa uygulamanın kendi dosyalarından gelir; yedek klasörü isteklerini çağırabilsin. Google girişi tarayıcıda (DEVIR §0.27).",
+  "description": "Android (tablet) uygulaması: sayfa uygulamanın kendi dosyalarından gelir; günlük yedek klasörü SAF (DunyaYedek) üzerinden çalışır. Google girişi tarayıcıda (DEVIR §0.27).",
   "platforms": ["android"],
   "windows": ["ana"],
   "permissions": [
-    "core:default", "allow-guncelleme-durumu", "allow-guncelleme-denetle", "allow-google-izin", "allow-google-cikis", "allow-yerel-yedek-yeri", "allow-yerel-yedek-listele", "allow-yerel-yedek-oku", "allow-yerel-yedek-yaz",
-    "allow-yerel-yedek-sil"
+    "core:default", "allow-guncelleme-durumu", "allow-guncelleme-denetle", "allow-google-izin", "allow-google-cikis"
   ]
 }
