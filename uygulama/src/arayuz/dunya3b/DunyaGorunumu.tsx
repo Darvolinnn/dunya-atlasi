@@ -1,0 +1,52 @@
+// Kayıtlı 3B dünya haritası (§8.8): harita isteğinden ekranın verisini kurar, ekranın her değişikliğini tek bir
+// kayıtlı değişiklik olarak yazar. Arazi, ayar ve işlemlerden her cihazda yeniden kurulur.
+import { useMemo, useState } from 'preact/hooks';
+import type { Istemci } from '../../veri/istemci';
+import type { HaritaAyrintisi } from '../../veri/api';
+import { BaglantiSecici } from '../BaglantiSecici';
+import { Dunya3BEkrani, type DunyaEylemleri, type DunyaHaritasi } from './Dunya3B';
+
+/** Kayda göre sabit renk: aynı kaydın bölgeleri her haritada aynı renktedir (resimli haritayla aynı). */
+const kayitRengi = (kod: string) => { let h = 0; for (const c of kod) h = (h * 31 + c.charCodeAt(0)) % 360; return `hsl(${h} 55% 42%)`; };
+
+export function DunyaGorunumu({ istemci, evren, h }: { istemci: Istemci; evren: string; h: HaritaAyrintisi }) {
+  const [hata, setHata] = useState<string | null>(null);
+  const [yeniCizim, setYeniCizim] = useState<Parameters<NonNullable<DunyaEylemleri['cizimBitti']>>[0] | null>(null);
+  const [yeni, setYeni] = useState<Parameters<NonNullable<DunyaEylemleri['isaretYeri']>>[0] | null>(null);
+  const w = h.dunya!;
+  const islemAnahtari = w.islemler.map((x) => x.kod).join();
+  const islemler = useMemo(() => w.islemler.map((x) => x.islem), [islemAnahtari]);
+  const d: DunyaHaritasi = {
+    ad: h.ad, sekil: w.sekil, uretim: w.uretim, bicim: w.bicim, islemler,
+    isaretler: h.isaretler.filter((i) => i.konum.x !== null && i.konum.y !== null)
+      .map((i) => ({ kod: i.kod, ad: i.kayit.ad, tur: i.kayit.tur, adres: `#/e/${evren}/k/${i.kayit.kod}`, u: i.konum.x!, v: i.konum.y!, kesinlik: i.konum.kesinlik === 'yaklasik' ? 'yaklasik' : 'kesin' })),
+    yazilar: w.yazilar,
+    cizimler: h.cizimler.filter((z) => z.gecerli !== 'hayir').map((z) => ({ kod: z.kod, ad: z.kayit.ad, bicim: z.bicim, noktalar: z.noktalar, renk: kayitRengi(z.kayit.kod), adres: `#/e/${evren}/k/${z.kayit.kod}` })),
+  };
+  const yap = (p: Promise<unknown>) => { p.then(() => setHata(null), (e) => setHata((e as Error).message)); };
+  const eylem: DunyaEylemleri = {
+    ad: (ad) => yap(istemci.iste('haritaDegistir', { evren, kod: h.kod, alan: 'ad', deger: ad })),
+    ayar: (a) => yap(istemci.iste('dunyaYaz', { evren, kod: h.kod, ...a })),
+    islem: (islem) => yap(istemci.iste('dunyaIslemi', { evren, harita: h.kod, islem })),
+    geriAl: () => yap(istemci.iste('dunyaIslemiSil', { evren, harita: h.kod })),
+    yazi: (kod, deger) => yap(istemci.iste('dunyaYazisiYaz', { evren, harita: h.kod, kod, deger })),
+    isaretYeri: (a) => setYeni(a),
+    cizimBitti: (a) => setYeniCizim(a),
+  };
+  const cizimKaydet = (kayit: string) => {
+    if (!yeniCizim) return;
+    yap(istemci.iste('cizimEkle', { evren, harita: h.kod, kayit, bicim: yeniCizim.bicim, kip: yeniCizim.bicim === 'bolge' ? 'denetim' : null, noktalar: yeniCizim.noktalar }));
+    setYeniCizim(null);
+  };
+  const koy = (kayit: string) => {
+    if (!yeni) return;
+    yap(istemci.iste('isaretKoy', { evren, harita: h.kod, kayit, konum: { kesinlik: yeni.kesinlik, x: yeni.u, y: yeni.v, yaricap: yeni.yaricap } }));
+    setYeni(null);
+  };
+  return <>
+    {hata && <p class="hata kucuk" role="alert">{hata}</p>}
+    <Dunya3BEkrani d={d} eylem={eylem} />
+    {yeniCizim && <BaglantiSecici istemci={istemci} evren={evren} sorgu="" konum={yeniCizim.ekran} sec={(k) => cizimKaydet(k.kod)} kapat={() => setYeniCizim(null)} />}
+    {yeni && <BaglantiSecici istemci={istemci} evren={evren} sorgu="" konum={yeni.ekran} sec={(k) => koy(k.kod)} kapat={() => setYeni(null)} />}
+  </>;
+}

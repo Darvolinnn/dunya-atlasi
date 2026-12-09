@@ -132,6 +132,10 @@ import * as terimSozlugu from './terim-sozlugu';
 import * as kaliciIz from './kalici-iz';
 import type { KaliciIzTuru } from '../veri/api';
 import * as olcekli from './olcekli';
+import * as dunya from './dunya';
+import type { Sekil as Sekil3B } from '../alan/dunya3b/sekil';
+import type { AraziIslemi, UretimAyari } from '../alan/dunya3b/arazi';
+import type { DunyaYazisiDegeri } from '../alan/dunya3b/denetim';
 import type { OlcekliAraziGirdisi, OlcekliHizKurali, OlcekliOlcekTanimi } from '../veri/api';
 import type { SahneOlgulari, CiktiDenetimMaddesi, BenzerAd, MetinDenetimiSonucu, MetinOlcumu, OlcumKarsilastirmasi, KitapSonuDurumu, MetinEslesmesi, OkumaParcasi, YapiSahnesi } from '../veri/api';
 import { sayiDegeriMi, sayiGirdisi, sayiMetni } from '../alan/nicelik';
@@ -3218,6 +3222,18 @@ export class Hizmet implements Omit<Istekler, 'jetonVer' | 'baglantiyiKes' | 'ye
   }
   haritaDegistir({ evren, kod, alan, deger }: { evren: string; kod: string; alan: 'ad' | 'yer'; deger: unknown }) { harita.haritaDegistir(this.haritaBaglami(evren), kod, alan, deger); }
   haritaSil({ evren, kod, geriYukle = false }: { evren: string; kod: string; geriYukle?: boolean }) { harita.haritaSil(this.haritaBaglami(evren), kod, geriYukle); }
+  private dunyaBaglami(evren: string): dunya.DunyaBaglami { return { e: this.evren(evren), yaz: (g, k) => { this.yaz(evren, g, k); } }; }
+  dunyaOlustur({ evren, ad, yer = null, sekil, uretim }: { evren: string; ad: string; yer?: string | null; sekil: Sekil3B; uretim: UretimAyari | null }) {
+    return dunya.dunyaOlustur(this.dunyaBaglami(evren), { ad, yer, sekil, uretim });
+  }
+  dunyaYaz({ evren, kod, ...a }: { evren: string; kod: string; sekil?: Sekil3B; uretim?: UretimAyari | null; bicim?: string }) { dunya.dunyaYaz(this.dunyaBaglami(evren), kod, a); }
+  dunyaIslemi({ evren, harita, islem }: { evren: string; harita: string; islem: AraziIslemi }) { return dunya.dunyaIslemi(this.dunyaBaglami(evren), harita, islem); }
+  dunyaIslemiSil({ evren, harita, kod = null, geriYukle = false }: { evren: string; harita: string; kod?: string | null; geriYukle?: boolean }) {
+    return dunya.dunyaIslemiSil(this.dunyaBaglami(evren), harita, kod, geriYukle);
+  }
+  dunyaYazisiYaz({ evren, harita, kod = null, deger }: { evren: string; harita: string; kod?: string | null; deger: DunyaYazisiDegeri | null }) {
+    return dunya.dunyaYazisiYaz(this.dunyaBaglami(evren), harita, kod, deger);
+  }
   isaretKoy({ evren, harita: h, kayit, konum }: { evren: string; harita: string; kayit: string; konum: IsaretGirdisi }) { return harita.isaretKoy(this.haritaBaglami(evren), h, kayit, konum); }
   isaretDegistir({ evren, kod, alan, deger }: { evren: string; kod: string; alan: 'konum' | 'kayit'; deger: unknown }) { harita.isaretDegistir(this.haritaBaglami(evren), kod, alan, deger); }
   isaretSil({ evren, kod, geriYukle = false }: { evren: string; kod: string; geriYukle?: boolean }) { harita.isaretSil(this.haritaBaglami(evren), kod, geriYukle); }
