@@ -243,9 +243,13 @@ class DunyaYedek(
     if (uri == null) return JSONObject().apply { put("iptal", true) }.toString()
     return try {
       val bayraklar = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+      val eskiHam = tercihler.getString(ANAHTAR_URI, null)
       etkinlik.contentResolver.takePersistableUriPermission(uri, bayraklar)
       val ad = okunabilirAd(uri)
       tercihler.edit().putString(ANAHTAR_URI, uri.toString()).putString(ANAHTAR_AD, ad).apply()
+      if (!eskiHam.isNullOrBlank() && eskiHam != uri.toString()) {
+        runCatching { etkinlik.contentResolver.releasePersistableUriPermission(Uri.parse(eskiHam), bayraklar) }
+      }
       JSONObject().apply {
         put("durum", "hazir")
         put("ad", ad)
