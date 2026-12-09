@@ -178,6 +178,8 @@ fn guncelleme_durumu<R: tauri::Runtime>(app: tauri::AppHandle<R>) -> guncelleme:
                 d.hazir = hazir;
                 if hazir.is_some() && d.sonuc == "bekleniyor" {
                     d.sonuc = "hazir".into();
+                } else if hazir.is_none() && d.sonuc == "hazir" {
+                    d.sonuc = "bekleniyor".into();
                 }
             });
         }
