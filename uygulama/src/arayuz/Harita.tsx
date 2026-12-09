@@ -23,6 +23,7 @@ import { HaritaKunyeBolumu } from './HaritaKunye';
 import { OlcekliHaritaBolumu, OlcekliKatmanCizimi, olcekliTikla, useOlcekliKatman } from './OlcekliHarita';
 import { geriAlinabilir } from './onay';
 import { SayfaYardimi } from './SayfaYardimi';
+import { avucMu, kalemIsaretle, parmakCizimiEngelliMi } from './kalem-durumu';
 
 const hataYaz = (e: unknown) => (e as Error).message;
 const KESINLIKLER: { kod: IsaretGirdisi['kesinlik']; ad: string }[] = [
@@ -187,11 +188,21 @@ function HaritaGorunumu({ istemci, evren, kod }: { istemci: Istemci; evren: stri
     const r = yuzey.current!.getBoundingClientRect();
     return { x: ((e.clientX - r.left) / r.width) * h.en, y: ((e.clientY - r.top) / r.height) * h.boy };
   };
-  // Çizim kipinde kalemle sürükleyerek de bölge ya da yol çizilir (§12.2); noktalar belli aralıkla eklenir.
+  // Çizim kipinde kalemle sürükleyerek de bölge ya da yol çizilir (§12.2, Taslak 3); kalem etkinken parmak nokta koymaz.
   const kalemCizgi = useRef<[number, number] | null>(null);
   const kalemCizdi = useRef(false);
+  const sonPointerTuru = useRef<string>('mouse');
   const kalemBasla = (e: PointerEvent) => {
-    if (kip.tur !== 'ciz' || e.pointerType !== 'pen' || e.button !== 0) return;
+    sonPointerTuru.current = e.pointerType;
+    if (e.pointerType === 'pen') kalemIsaretle();
+    if (kip.tur !== 'ciz') return;
+    if (e.pointerType === 'pen' && (e.buttons & 2 || e.buttons & 32)) {
+      e.preventDefault();
+      kalemCizdi.current = true;
+      setKip((k) => (k.tur === 'ciz' && k.noktalar.length ? { ...k, noktalar: k.noktalar.slice(0, -1) } : k));
+      return;
+    }
+    if (e.pointerType !== 'pen' || e.button !== 0) return;
     if (!(e.target === e.currentTarget || (e.target as HTMLElement).closest('.harita-katmanlar'))) return;
     e.preventDefault();
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
@@ -214,7 +225,11 @@ function HaritaGorunumu({ istemci, evren, kod }: { istemci: Istemci; evren: stri
     if (kip.tur === 'gez' && olcekliTikla(olcekli, (({ x, y }) => [x, y] as [number, number])(uzayNoktasi(e)))) return;
     if (kip.tur === 'gez') { setSecili(null); setSeciliCizim(null); return; }
     const p = uzayNoktasi(e);
-    if (kip.tur === 'ciz') { setKip({ ...kip, noktalar: [...kip.noktalar, [p.x, p.y]] }); return; }
+    if (kip.tur === 'ciz') {
+      if (sonPointerTuru.current === 'touch' && parmakCizimiEngelliMi({ pointerType: 'touch' })) return;
+      setKip({ ...kip, noktalar: [...kip.noktalar, [p.x, p.y]] });
+      return;
+    }
     if (kip.tur === 'hizala') {
       const k = h.katmanlar.find((x) => x.kod === kip.katman);
       if (!k) return;
@@ -370,7 +385,8 @@ function HaritaGorunumu({ istemci, evren, kod }: { istemci: Istemci; evren: stri
       <div class={`harita-sahne${cekmece ? ' cekmeceli' : ''}`}>
         <div class="harita-tuval" ref={tuval}>
           <div ref={yuzey} class={`harita-yuzey${kip.tur !== 'gez' ? ' isaretleme' : ''}${kip.tur === 'hizala' ? ' hizalama' : ''}${olcekli.k.acik && olcekli.k.hedef !== 'yok' && kip.tur === 'gez' ? ' olcekli-secim' : ''}`} style={yuzeyStili}
-            onPointerDown={kalemBasla} onPointerMove={kalemSur} onPointerUp={kalemBitir} onPointerCancel={kalemBitir}
+            onContextMenu={(e) => { if (kip.tur === 'ciz' && sonPointerTuru.current === 'pen') e.preventDefault(); }}
+            onPointerDown={kalemBasla} onPointerMove={(e) => { if (!avucMu(e)) kalemSur(e); }} onPointerUp={kalemBitir} onPointerCancel={kalemBitir}
             onClick={(e) => { if (kalemCizdi.current) { kalemCizdi.current = false; return; } if (e.target === e.currentTarget || (e.target as HTMLElement).closest('.harita-katmanlar')) void tikla(e); }}>
             <div class="harita-katmanlar">{h.katmanlar.filter((k) => !k.silindi && !gizli.has(k.kod)).map((k) => (
               <div key={k.kod} class={`harita-katman${kip.tur === 'hizala' && kip.katman === k.kod ? ' hizalanan' : ''}`}
@@ -434,7 +450,17 @@ function HaritaGorunumu({ istemci, evren, kod }: { istemci: Istemci; evren: stri
             <button key={ad} class="harita-araci" aria-pressed={basili} disabled={i > 0 && h.silindi} onClick={yap}>{ad}</button>
           ))}
         </div>
-        {(durumYazisi || hata) && <div class="harita-durum" role="status">{hata ? <span class="hata">{hata}</span> : durumYazisi}</div>}
+        {(durumYazisi || hata) && (
+          <div class="harita-durum satir" role="status">
+            <span>{hata ? <span class="hata">{hata}</span> : durumYazisi}</span>
+            {kip.tur === 'ciz' && kip.noktalar.length > 0 && (
+              <button type="button" class="dugme kucuk" onClick={() => setKip({ ...kip, noktalar: kip.noktalar.slice(0, -1) })}>Geri al</button>
+            )}
+            {kip.tur !== 'gez' && (
+              <button type="button" class="dugme sade kucuk" onClick={() => { setKip({ tur: 'gez' }); setYeni(null); setCizimKaydi(null); }}>Vazgeç</button>
+            )}
+          </div>
+        )}
         <div class="harita-alt-sol"><ZamanKaydirici h={h} an={an} setAn={setAn} yilYaz={(y) => yilYazisi(y, anaTakvim(z))} /></div>
         <div class="harita-yakinlik" role="group" aria-label="Yakınlık">
           <button class="dugme kucuk" aria-label="Uzaklaştır" disabled={yakinlik <= EN_AZ_YAKINLIK} onClick={() => setYakinlik((x) => Math.max(EN_AZ_YAKINLIK, x / 1.5))}>−</button>
