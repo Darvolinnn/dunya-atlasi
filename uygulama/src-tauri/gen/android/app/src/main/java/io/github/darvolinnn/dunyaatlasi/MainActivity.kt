@@ -133,7 +133,7 @@ class DunyaYedek(
   private fun adGecerli(ad: String): Boolean {
     if (ad.isEmpty() || ad.length > EN_COK_AD) return false
     if (ad == "." || ad == ".." || ad.contains("..")) return false
-    if (ad.endsWith('.') || ad.endsWith(' ') || ad.endsWith(".yaziliyor")) return false
+    if (ad.endsWith('.') || ad.endsWith(' ') || ad.contains(".yaziliyor")) return false
     for (ch in ad) {
       if (ch < ' ' || ch == '/' || ch == '\\' || ch == ':' || ch == '*' || ch == '?' || ch == '"' || ch == '<' || ch == '>' || ch == '|') {
         return false
@@ -161,13 +161,27 @@ class DunyaYedek(
     return kokAdiOku(treeUri) ?: "Seçili klasör"
   }
 
+  private fun belgeAdiOku(docUri: Uri): String? {
+    return try {
+      etkinlik.contentResolver.query(
+        docUri,
+        arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME),
+        null,
+        null,
+        null,
+      )?.use { c ->
+        if (c.moveToFirst()) c.getString(0) else null
+      }
+    } catch (_: Exception) {
+      null
+    }
+  }
+
   private fun kokAdiOku(treeUri: Uri): String? {
     return try {
       val docId = DocumentsContract.getTreeDocumentId(treeUri)
       val docUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, docId)
-      etkinlik.contentResolver.query(docUri, arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null, null)?.use { c ->
-        if (c.moveToFirst()) c.getString(0) else null
-      }
+      belgeAdiOku(docUri)
     } catch (_: Exception) {
       null
     }
@@ -321,7 +335,7 @@ class DunyaYedek(
             val mime = c.getString(3) ?: ""
             val degisim = if (c.isNull(4)) 0L else c.getLong(4)
             if (mime == DocumentsContract.Document.MIME_TYPE_DIR) continue
-            if (ad.endsWith(".yaziliyor")) {
+            if (ad.contains(".yaziliyor")) {
               if (degisim in 1 until esik) silinecekler.add(DocumentsContract.buildDocumentUriUsingTree(treeUri, docId))
               continue
             }
@@ -459,13 +473,22 @@ class DunyaYedek(
         runCatching { DocumentsContract.deleteDocument(etkinlik.contentResolver, it.second) }
       }
 
-      // Atomik yazma: önce <ad>.yaziliyor belgesine yaz+sync, sonra eski <ad>'ı silip renameDocument ile yerine koy.
+      // Atomik yazma: önce <ad>.yaziliyor belgesine (application/octet-stream ile, uzantı eklenmemesi için) yaz+sync,
+      // sonra eski <ad>'ı silip renameDocument ile yerine koy.
       val geciciDocUri = DocumentsContract.createDocument(
         etkinlik.contentResolver,
         dirUri,
-        mimeTuru(is_.ad),
+        "application/octet-stream",
         geciciAd,
-      )
+      )?.let { uri ->
+        val gercekAd = belgeAdiOku(uri)
+        if (gercekAd != null && gercekAd.endsWith(".yaziliyor")) {
+          uri
+        } else {
+          runCatching { DocumentsContract.deleteDocument(etkinlik.contentResolver, uri) }
+          null
+        }
+      }
       if (geciciDocUri != null) {
         safGeciciUri = geciciDocUri
         if (!dosyadanUriyeKopyala(is_.gecici, geciciDocUri)) {
@@ -475,16 +498,17 @@ class DunyaYedek(
         if (mevcut != null) {
           DocumentsContract.deleteDocument(etkinlik.contentResolver, mevcut.second)
         }
+        // Eski <ad> silindikten sonra geçici belge artık tek sağlam kopyadır; ancak hedef başarıyla yazılınca silinir.
+        safGeciciUri = null
         val yeniden = try {
           DocumentsContract.renameDocument(etkinlik.contentResolver, geciciDocUri, is_.ad)
-        } catch (_: UnsupportedOperationException) {
+        } catch (_: Exception) {
           null
         }
         if (yeniden != null) {
-          safGeciciUri = null
           return okJson()
         }
-        // Sağlayıcı renameDocument desteklemiyorsa doğrudan <ad> belgesine yazma yedek yoluna düş.
+        // Sağlayıcı renameDocument desteklemiyorsa veya hata verirse doğrudan <ad> belgesine yazma yedek yoluna düş.
         val yedekHedef = cocukBul(treeUri, dirId, is_.ad, false)?.second ?: DocumentsContract.createDocument(
           etkinlik.contentResolver,
           dirUri,
@@ -494,6 +518,7 @@ class DunyaYedek(
         if (!dosyadanUriyeKopyala(is_.gecici, yedekHedef)) {
           return hataJson("HATA", "Yedek dosyasına yazılamadı.")
         }
+        runCatching { DocumentsContract.deleteDocument(etkinlik.contentResolver, geciciDocUri) }
         return okJson()
       }
 
