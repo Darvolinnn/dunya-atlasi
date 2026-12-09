@@ -391,7 +391,10 @@ export function MetinEditoru({ istemci, evren, kayit, alan = 'govde', denetim, b
       gorunum.current = new EditorView(kap.current, {
         state,
         editable: () => !saltRef.current,
-        attributes: { class: 'metin-editoru', spellcheck: 'true', lang: 'tr', 'aria-label': 'Metin', role: 'textbox', 'aria-multiline': 'true' },
+        attributes: {
+          class: 'metin-editoru', spellcheck: 'true', lang: 'tr', 'aria-label': 'Metin', role: 'textbox', 'aria-multiline': 'true',
+          inputmode: 'text', enterkeyhint: 'enter', autocorrect: 'on', autocapitalize: 'sentences',
+        },
         handleDOMEvents: {
           pointerdown(_v, e) { secimKaynagi.current = (e as PointerEvent).pointerType === 'mouse' ? 'fare' : 'dokunma'; return false; },
           keydown() { secimKaynagi.current = 'klavye'; return false; },

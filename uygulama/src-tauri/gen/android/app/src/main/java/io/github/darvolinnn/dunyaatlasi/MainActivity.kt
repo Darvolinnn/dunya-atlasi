@@ -65,6 +65,9 @@ class MainActivity : TauriActivity() {
   // Drive'dan inen yeni sürümün kurulumu (K47) ve SAF günlük yedek köprüsü (Tablet 2. aşama).
   override fun onWebViewCreate(webView: WebView) {
     webGorunumu = webView
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+      webView.isAutoHandwritingEnabled = true
+    }
     webView.addJavascriptInterface(Guncelleme(this), "DunyaGuncelleme")
     webView.addJavascriptInterface(yedekKopru, "DunyaYedek")
   }
