@@ -15,6 +15,7 @@ import { SAHNE_CALISMA } from '../alan/sablon';
 import { hareketAzMi, hareketDegerleri } from './tema';
 import { GezintiSimgesi, simgesiVar } from './simgeler';
 import { KIPLER, kipKapsar, kipYaz, MENU_KIPI, useKip, useSabitler } from './kip';
+import { PALET_OLAYI } from './Calisma';
 
 /** İnceleme görünümleri (§7): aynı verinin farklı çizimleri. */
 export const GORUNUMLER = [['cizelge', 'Zaman çizelgesi'], ['ag', 'Ağ'], ['soy', 'Soy ağacı'], ['neden', 'Neden–sonuç'], ['durumlar', 'Durum geçmişi'],
@@ -201,7 +202,7 @@ export function EvrenKabugu({ istemci, evren, etkin, acik = null, children }: {
         <div class="gezinti-alti">
           <DurumOzeti istemci={istemci} evren={evren} yedekVar={!bagli} />
           {!bagli && !!bilgi?.copSayisi && <a class="cop-bag" href={`#/e/${evren}/cop`}>Çöp kutusu ({bilgi.copSayisi})</a>}
-          <span>Komutlar: Ctrl+K</span>
+          <button type="button" class="komut-dugmesi" onClick={() => dispatchEvent(new Event(PALET_OLAYI))}>Komutlar: Ctrl+K</button>
         </div>
       </nav>
       <div class="kabuk-ic" ref={icRef}>{!bagli && etkin !== 'yaz' && <AracTanitimi istemci={istemci} evren={evren} />}<KurguBaglami.Provider value={kurgu}>{children}</KurguBaglami.Provider></div>

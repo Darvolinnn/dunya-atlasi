@@ -5,10 +5,11 @@ import '@fontsource-variable/source-sans-3';
 import './arayuz/stil.css';
 import { Istemci, tekSekmeKilidi } from './veri/istemci';
 import { Uygulama, BaskaSekme } from './arayuz/Uygulama';
-import { temaUygula } from './arayuz/tema';
+import { dokunmaKipiUygula, temaUygula } from './arayuz/tema';
 import { cikisHayaletleriniKur } from './arayuz/kapanis';
 
 temaUygula();
+dokunmaKipiUygula();
 cikisHayaletleriniKur();
 
 const kok = document.getElementById('uygulama')!;
