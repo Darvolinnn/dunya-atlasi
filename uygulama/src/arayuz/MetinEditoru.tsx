@@ -31,6 +31,7 @@ import { tirnakEklentisi } from './tirnak';
 import { dipnotAraligi, dipnotNumarasi, dipnotYaz, dipnotYeri } from './dipnot';
 import { KESILEN_OLAYI, kesilenEklentisi } from './kesilen-eklentisi';
 import { daktiloEklentisi } from './daktilo';
+import { kalemIsaretle } from './kalem-durumu';
 import { useKip } from './kip';
 import { AcilirMenu } from './AcilirMenu';
 import { okumaSuzgecleri } from './okuma-suzgecleri';
@@ -136,7 +137,8 @@ export function MetinEditoru({ istemci, evren, kayit, alan = 'govde', denetim, b
     } else kartZamani.current = setTimeout(() => setTerimKarti(null), 250);
   };
   /** Seçimin nasıl yapıldığı: yüzen çubuk yalnız fareyle seçimde açılır (§5.11). */
-  const secimKaynagi = useRef<'fare' | 'dokunma' | 'klavye'>('klavye');
+  const secimKaynagi = useRef<'fare' | 'kalem' | 'dokunma' | 'klavye'>('klavye');
+  const yanDugme = useRef(false);
   const kip = useKip(evren);
   type AcikSecici = SeciciIstegi & { konum: { left: number; top: number }; canli?: boolean };
   const [secici, setSeciciDurumu] = useState<AcikSecici | null>(null);
@@ -396,7 +398,29 @@ export function MetinEditoru({ istemci, evren, kayit, alan = 'govde', denetim, b
           inputmode: 'text', enterkeyhint: 'enter', autocorrect: 'on', autocapitalize: 'sentences',
         },
         handleDOMEvents: {
-          pointerdown(_v, e) { secimKaynagi.current = (e as PointerEvent).pointerType === 'mouse' ? 'fare' : 'dokunma'; return false; },
+          pointerdown(_v, e) {
+            const p = e as PointerEvent;
+            if (p.pointerType === 'pen') {
+              kalemIsaretle();
+              secimKaynagi.current = 'kalem';
+              yanDugme.current = p.button === 2 || (p.buttons & 2) !== 0;
+            } else {
+              yanDugme.current = false;
+              secimKaynagi.current = p.pointerType === 'mouse' ? 'fare' : 'dokunma';
+            }
+            return false;
+          },
+          pointerup(v) {
+            if (yanDugme.current) {
+              yanDugme.current = false;
+              if (!v.state.selection.empty && kip !== 'sade' && !saltRef.current) isaretFormuAc();
+            }
+            return false;
+          },
+          contextmenu(_v, e) {
+            if (yanDugme.current) { e.preventDefault(); return true; }
+            return false;
+          },
           keydown() { secimKaynagi.current = 'klavye'; return false; },
           focus() { setAracDurumu((n) => n + 1); return false; },
           blur() { setTimeout(() => setAracDurumu((n) => n + 1), 0); return false; },
@@ -647,7 +671,7 @@ export function MetinEditoru({ istemci, evren, kayit, alan = 'govde', denetim, b
   const secili = !!v && !v.state.selection.empty;
   const derinVar = kip !== 'sade' && !saltOkunur;
   const odakta = !!v && (v.hasFocus() || !!yuzenRef.current?.contains(document.activeElement));
-  const yuzenGoster = secili && odakta && secimKaynagi.current === 'fare' && !secici && !ayirma && !isaretFormu && !parcaFormu;
+  const yuzenGoster = secili && odakta && (secimKaynagi.current === 'fare' || secimKaynagi.current === 'kalem') && !secici && !ayirma && !isaretFormu && !parcaFormu;
   const derinlestir = (
     <AcilirMenu dugme="Derinleştir ▾" etiket="Derinleştir" sinif="arac" sola>
       {alan === 'govde' && <button type="button" class="menu-ogesi" onClick={ayirmaAc}><span>Yeni kayda ayır</span><span class="menu-aciklama">Seçili parça ayrı bir sayfaya taşınır, yerine bağlantı kalır</span></button>}
@@ -682,6 +706,7 @@ export function MetinEditoru({ istemci, evren, kayit, alan = 'govde', denetim, b
       {yuzenYer && (
         <div ref={yuzenRef} class="yuzen-cubuk" role="toolbar" aria-label="Seçim" style={{ left: `${yuzenYer.left}px`, top: `${yuzenYer.top}px` }} onMouseDown={(e) => { if (!(e.target as HTMLElement).closest('.menu-icerik')) e.preventDefault(); }}>
           <button type="button" class="arac" onClick={bagla}>@ Kayda bağla</button>
+          {derinVar && secimKaynagi.current === 'kalem' && <button type="button" class="arac" onClick={() => isaretFormuAc()}>İşaretle</button>}
           {derinVar && derinlestir}
         </div>
       )}
