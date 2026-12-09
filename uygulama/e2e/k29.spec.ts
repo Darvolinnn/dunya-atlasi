@@ -67,6 +67,27 @@ test('sahne soru sorulmadan çöp kutusuna gider; alttaki şeritten "Geri al" il
   await expect(editor(p)).toContainText('Kısa bir sahne.');
 });
 
+// Eski PR #49 küçük bulgusu (DEVIR §0.22, düzeltmesi §0.28): başka pencereyi kapatan Esc şeridi de kapatıyordu.
+test('başka pencereyi kapatan Esc "Geri al" şeridini kapatmaz; boşta basılan Esc kapatır', async ({ page: p }) => {
+  await sahneAc(p, 'Esc Sahnesi');
+  await yaz(p, 'Kısa bir sahne.');
+  await kaydedildi(p);
+  await p.getByLabel('Sahne işlemleri').click();
+  await p.getByRole('button', { name: 'Çöp kutusuna taşı' }).click();
+  const serit = p.locator('.geri-al-seridi');
+  await expect(serit).toBeVisible();
+  const palet = p.getByRole('dialog', { name: 'Komut paleti' });
+  await p.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await p.keyboard.press('Control+K');
+  await expect(palet).toBeVisible();
+  await p.keyboard.press('Escape');
+  await expect(palet).toBeHidden();
+  await expect(serit).toBeVisible();
+  await p.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await p.keyboard.press('Escape');
+  await expect(serit).toBeHidden();
+});
+
 test('soy ağacında kişiler arası bağlar: ağaçta olmayan kişi çizilmez, adıyla yazılır; katman kapatılabilir', async ({ page: p }) => {
   test.setTimeout(90_000);
   await p.goto('/');
