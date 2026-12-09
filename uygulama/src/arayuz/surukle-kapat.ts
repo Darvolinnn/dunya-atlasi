@@ -46,9 +46,14 @@ function bagla(el: HTMLElement, kapat: () => void, secenek: () => SurukleSecenek
   let d = 0;
   let onceki = { v: 0, t: 0 };
   let hiz = 0;
+  let donusZamanlayici: ReturnType<typeof setTimeout> | null = null;
+  const donusuIptalEt = () => {
+    if (donusZamanlayici !== null) { clearTimeout(donusZamanlayici); donusZamanlayici = null; }
+  };
   const olcu = (yon: SurukleYonu) => (yon === 'sag' ? el.offsetWidth : el.offsetHeight) || 1;
   const kaydir = (yon: SurukleYonu, v: string) => { el.style.transform = yon === 'sag' ? `translateX(${v})` : `translateY(${v})`; };
   const temizle = () => {
+    donusuIptalEt();
     el.style.transition = '';
     el.style.transform = '';
     el.classList.remove('surukleniyor');
@@ -77,6 +82,7 @@ function bagla(el: HTMLElement, kapat: () => void, secenek: () => SurukleSecenek
       // Ters yöne ya da yana hareket: kaydırma ya da yazı seçimidir, panel karışmaz.
       if (ana <= 0 || Math.abs(ana) < Math.abs(yan) * 1.2) { bas = null; return; }
       surukleniyor = true;
+      donusuIptalEt();
       el.setPointerCapture?.(e.pointerId);
       el.classList.add('surukleniyor');
       document.documentElement.classList.add('panel-surukleniyor');
@@ -103,7 +109,8 @@ function bagla(el: HTMLElement, kapat: () => void, secenek: () => SurukleSecenek
       if (hareketAzMi()) { temizle(); return; }
       el.style.transition = 'transform 200ms cubic-bezier(0.3, 1.25, 0.5, 1)';
       el.style.transform = '';
-      setTimeout(temizle, 220);
+      donusuIptalEt();
+      donusZamanlayici = setTimeout(() => { donusZamanlayici = null; temizle(); }, 220);
       return;
     }
     el.dataset.suruklendi = '1';
@@ -126,6 +133,7 @@ function bagla(el: HTMLElement, kapat: () => void, secenek: () => SurukleSecenek
   el.addEventListener('pointercancel', yukari);
   el.addEventListener('click', tik, true);
   return () => {
+    donusuIptalEt();
     el.removeEventListener('pointerdown', asagi);
     el.removeEventListener('pointermove', hareket);
     el.removeEventListener('pointerup', yukari);
