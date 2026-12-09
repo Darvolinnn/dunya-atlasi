@@ -5,6 +5,7 @@ import { Hizmet } from '../src/calisan/hizmet';
 import { duzMetindenSpans } from '../src/alan/metin-sema';
 import { kararDenetimi } from '../src/alan/metin-denetimi';
 import { metniOlc } from '../src/alan/metin-olcumu';
+import { dosyaDenetle, KANIT_BICIMI } from '../src/alan/yazarlik-kaniti';
 import type { Spans } from '../src/veri/api';
 
 let sqlite: Awaited<ReturnType<typeof sqlite3InitModule>>;
@@ -80,5 +81,15 @@ describe('çok büyük eserde metin ölçümü', () => {
     const olcum = metniOlc([{ kod: 's1', ad: 'Büyük sahne', paragraflar }]);
     expect(olcum.cumle).toBe(130_000);
     expect(olcum.enUzunCumle).toBe(7);
+  });
+});
+
+describe('yazarlık kanıtı dosya doğrulaması', () => {
+  it('geçersiz oluşturma tarihi veya eksik eser adı olan kanıt dosyasını reddeder', () => {
+    const temel = { bicim: KANIT_BICIMI, surum: 1, halkalar: [], son: '0'.repeat(64), eser: { kod: 'e1', ad: 'Roman' } };
+    expect(dosyaDenetle({ ...temel, olusturma: 'bozuk-tarih' })).not.toBeNull();
+    expect(dosyaDenetle({ ...temel, olusturma: undefined })).not.toBeNull();
+    expect(dosyaDenetle({ ...temel, olusturma: '2026-12-09T10:00:00.000Z', eser: { kod: 'e1' } })).not.toBeNull();
+    expect(dosyaDenetle({ ...temel, olusturma: '2026-12-09T10:00:00.000Z' })).toBeNull();
   });
 });
