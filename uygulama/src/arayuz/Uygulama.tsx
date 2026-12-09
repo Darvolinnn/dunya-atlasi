@@ -13,7 +13,8 @@ import { EsitlemeEkrani, EsitlemeOzeti, EsitlemeSaglayici, EsitlemeSeridi } from
 import { HazirlanmaSeridi } from './Hazirlanma';
 import { GuncellemeSeridi, WindowsGuncellemeSeridi } from './Guncelleme';
 import { YazarlikRehberiPaneli } from './YazarlikRehberi';
-import { kabuk, KAPANIS_OLAYI, pencereyiKapat, yedekKlasoruYeri } from '../veri/kabuk';
+import { KAPANIS_OLAYI, pencereyiKapat, yedekKlasoruYeri } from '../veri/kabuk';
+import { tabletUygulamasi } from '../veri/indir';
 
 export type Yol = { ekran: 'evrenler' } | { ekran: 'esitleme' } | { ekran: 'evren'; kod: string; sekme: string; alt: string | null } | { ekran: 'kayit'; evren: string; kod: string }
   | { ekran: 'yaz'; evren: string; kod: string | null } | { ekran: 'kivilcim'; evren: string };
@@ -76,7 +77,7 @@ export function Uygulama({ istemci }: { istemci: Istemci }) {
   const [hata, setHata] = useState<string | null>(null);
   const kalici = useKalicilik();
   // Tablet uygulamasında tarayıcı izni söz konusu değildir; veriler uygulamanın kendi deposundadır.
-  const uygulamada = !!kabuk() && /Android/.test(navigator.userAgent);
+  const uygulamada = tabletUygulamasi();
 
   useEffect(() => {
     (async () => {
