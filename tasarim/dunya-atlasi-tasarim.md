@@ -1264,7 +1264,7 @@ Bir aşama, kullanıcının o sürümü kendi gerçek evreniyle **iki hafta her 
 | Sıra | Cihaz | Deneyler | Kapattığı kararlar |
 |---|---|---|---|
 | 1 | Windows 11 | Yerel veritabanında büyük bir deneme evreni; iki tarayıcı profili arasında parça dosyalarıyla eşitleme; aynı paragrafın eşzamanlı düzenlenmesi ve işaretlerin korunması; Google girişi ve yenilenmesi; Drive klasörleri; yazım denetimi muafiyeti | TK1, TK2, TK3 (Windows kısmı), TK4, TK5 |
-| 2 | Galaxy Tab S11 Ultra | APK kurulumu ve imzalı derleme (yapıldı, `DEVIR.md` §0.21); sistem tarayıcısından Google girişi, yenilenmesi, kurulumlar arasında eşitleme, çalışma devri (K40) ve büyük evrende bellek ölçümü (yapıldı, §0.27); Drive'dan güncelleme (yapıldı, §0.35); depolama ve yedek klasörü (2. aşama, sürüyor, §0.21); dokunma ve S Pen arayüzü ile kalem kipleri (4. aşama, sürüyor, §0.21) | TK3 (tablet kısmı: yapıldı, §0.27), TK6 (APK kısmı: yapıldı, §0.21; 2. ve 4. aşama sürüyor) |
+| 2 | Galaxy Tab S11 Ultra | APK kurulumu ve imzalı derleme (yapıldı, `DEVIR.md` §0.21); sistem tarayıcısından Google girişi, yenilenmesi, kurulumlar arasında eşitleme ve çalışma devri (K40; yapıldı, §0.27); büyük evrende hız/bellek Node'da ölçüldü (§0.27); tablette gerçek bellek ölçümü açık (§0.21); Drive'dan güncelleme (yapıldı, §0.35); depolama ve yedek klasörü (2. aşama, sürüyor, §0.21); dokunma ve S Pen arayüzü ile kalem kipleri (4. aşama, sürüyor, §0.21) | TK3 (tablet kısmı: yapıldı, §0.27), TK6 (APK kısmı: yapıldı, §0.21; 2. ve 4. aşama sürüyor) |
 
 **Giderilen risk:** Google uygulama içi pencerede girişe izin vermediği için tablette giriş sistem tarayıcısı üzerinden aynı masaüstü istemcisiyle yapılır; yanıt geçici yerel adrese döner, yenileme anahtarı uygulamanın kendi veri klasöründe saklanır (TK3 tablet kısmı, K40 — yapıldı, `DEVIR.md` §0.27).
 
@@ -1379,7 +1379,7 @@ Program tek bir web kodudur ve bir uygulama kabuğuyla (TK6) her cihaza ayrı bi
 
 | Cihaz | Nasıl kurulur |
 |---|---|
-| Windows 11 bilgisayar | Depodaki "windows" sürüm sayfasından kurulum dosyası indirilip çalıştırılır; yeni sürüm aynı yolla üstüne kurulur. Veri silinmez |
+| Windows 11 bilgisayar | Depodaki "windows" sürüm sayfasından kurulum dosyası indirilip çalıştırılır; yeni sürüm aynı yolla üstüne kurulur ya da Drive'dan kendiliğinden inip program kapanınca üstüne kurulur (§10.7, K47; yapıldı, `DEVIR.md` §0.35). Veri silinmez |
 | Galaxy Tab S11 Ultra (Android) | Depodaki "android" sürüm sayfasından kalıcı anahtarla imzalanmış APK ilk kurulumda tablete kurulur (yapıldı, `DEVIR.md` §0.21); sonraki sürümler Drive'dan inip üstteki "Güncelle" şeridiyle veri silinmeden kurulur (§10.7, K47; yapıldı, §0.35). 2. aşama (depolama/yedek klasörü) ve 4. aşama (dokunma ve S Pen arayüzü) sürüyor (§0.21) |
 
 **Pencere (K34):** Windows uygulaması ilk açılışta ekranı kaplar. Kapanırken penceresinin yeri, boyutu ve ekranı kaplayıp kaplamadığı bu bilgisayarda saklanır ve sonraki açılışta pencere öyle açılır; bu bilgi cihaza özeldir, eşitlenmez (§5.9). Kayıtlı yer artık bağlı olmayan bir ekrandaysa pencere ana ekranda açılır; kayıt silinir ya da bozulursa ilk açılıştaki gibi ekranı kaplar.
