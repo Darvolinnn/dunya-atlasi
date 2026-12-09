@@ -195,7 +195,7 @@ function CiktiDugmeleri({ istemci, evren, eser }: { istemci: Istemci; evren: str
       {onizleme && eser && <CihazOnizlemesi istemci={istemci} evren={evren} eser={eser} sahneBasliklari={basliklar} sahneler={sahneler} kapat={() => setOnizleme(false)} />}
       {agacHatasi && <p class="hata kucuk">Bölüm ve sahneler okunamadı, çıktı alınamıyor: {agacHatasi}</p>}
       {hata && <p class="hata kucuk" role="alert">{hata}</p>}
-      {eksikHarf.length > 0 && <p class="soluk kucuk" role="status">PDF'in yazı tipinde olmayan karakterler boş çıktı: {eksikHarf.slice(0, 12).join(' ')}{eksikHarf.length > 12 ? ' …' : ''}. Word ve EPUB çıktısında görünürler.</p>}
+      {eksikHarf.length > 0 && <p class="soluk kucuk" role="status">PDF'nin yazı tipinde olmayan karakterler boş çıktı: {eksikHarf.slice(0, 12).join(' ')}{eksikHarf.length > 12 ? ' …' : ''}. Word ve EPUB çıktısında görünürler.</p>}
     </>
   );
 }

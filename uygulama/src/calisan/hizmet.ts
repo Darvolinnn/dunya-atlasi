@@ -2899,7 +2899,7 @@ export class Hizmet implements Omit<Istekler, 'jetonVer' | 'baglantiyiKes' | 'ye
     const eski = kod ? z.diger.find((x) => x.kod === kod) : undefined;
     if (kod && !eski) throw new Error('Takvim bulunamadı.');
     const temel = this.takvimTemizle(t, kod ?? yeniKod(), (eski?.surum ?? 0) + 1);
-    if (!String(t.ad ?? '').trim()) throw new Error('Takvimde yılın adını yazın (örn. “Döngü”).');
+    if (!String(t.ad ?? '').trim()) throw new Error('Takvimde yılın adını yazın (ör. “Döngü”).');
     if (katla(temel.ad) === katla('Yıl')) throw new Error('Paralel takvimde yılın adı ana takvimdekinden farklı olmalı; “Yıl” dışında bir ad seçin.');
     const capAna = String(t.cap?.ana ?? '').replace(/\s+/g, ' ').trim();
     const cap = t.cap && capAna ? { yil: Number(t.cap.yil), ana: capAna } : null;
@@ -2922,7 +2922,7 @@ export class Hizmet implements Omit<Istekler, 'jetonVer' | 'baglantiyiKes' | 'ye
     if (kod && !z.akislar.some((x) => x.kod === kod)) throw new Error('Zaman akışı bulunamadı.');
     const metin = (x: unknown) => String(x ?? '').replace(/\s+/g, ' ').trim();
     const ad = metin(a.ad);
-    if (!ad) throw new Error('Zaman akışına bir ad verin (örn. “Fey”).');
+    if (!ad) throw new Error('Zaman akışına bir ad verin (ör. “Fey”).');
     if (/\d/.test(ad)) throw new Error('Akışın adında rakam olmamalı; yoksa tarih yazarken ad ile gün sayısı karışır.');
     const okunur = (s: string) => { const t = tarihCoz(s, z.ana); return !!t?.eksen && t.eksen.enErken !== null; };
     const cap = metin(a.cap);
@@ -3886,7 +3886,7 @@ export class Hizmet implements Omit<Istekler, 'jetonVer' | 'baglantiyiKes' | 'ye
     l.push(g.yazar ? { tur: 'tamam', baslik: `Yazar adı: ${g.yazar}` } : { tur: 'uyari', baslik: 'Yazar adı yok', aciklama: 'Mağazalar ve e-kitap okuyucuları yazar adını ister. Kitap görünümünde yazın.' });
     const u = g.kunye, isbn = isbnGecerli(u.isbn);
     if (!u.yayinevi && !u.isbn && !u.baski && !u.telif) l.push({ tur: 'uyari', baslik: 'Künye yok', aciklama: 'Basılı kitapta ve mağazalarda yayınevi, ISBN, baskı ve telif bilgisi istenir. Kitap görünümünde doldurun; boşsa künye sayfası konmaz.' });
-    else if (isbn === false) l.push({ tur: 'uyari', baslik: 'ISBN’in son rakamı tutmuyor', aciklama: `“${u.isbn}” yanlış yazılmış olabilir; barkod konmaz.` });
+    else if (isbn === false) l.push({ tur: 'uyari', baslik: 'ISBN’nin son rakamı tutmuyor', aciklama: `“${u.isbn}” yanlış yazılmış olabilir; barkod konmaz.` });
     else if (isbn === null) l.push({ tur: 'bilgi', baslik: 'Künyede ISBN yok', aciklama: 'Mağazada satılacak basılı kitap için ISBN gerekir; kapağa barkod konmaz.' });
     else l.push({ tur: 'tamam', baslik: `Künye: ISBN ${u.isbn}` });
     if (g.qr.adres) l.push(/^https?:\/\//i.test(g.qr.adres) ? { tur: 'tamam', baslik: `Son sayfada QR kod: ${g.qr.adres}` } : { tur: 'uyari', baslik: 'QR kodun adresi “https://” ile başlamıyor', aciklama: `“${g.qr.adres}”: telefon bunu bağlantı olarak açmayabilir.` });
@@ -3924,7 +3924,7 @@ export class Hizmet implements Omit<Istekler, 'jetonVer' | 'baglantiyiKes' | 'ye
     try { d = this.metinDenetimi({ evren, kapsam: eser }); } catch { return l; }
     const dizgi = d.bulgular.filter((b) => (b.tur === 'dizgi' || b.tur === 'ek' || b.tur === 'karar') && b.karar?.durum !== 'kabul' && (!secili || secili.has(b.sahne.kod)));
     l.push(dizgi.length
-      ? { tur: 'uyari', baslik: `${dizgi.length} dizgi ve yazım bulgusu`, aciklama: 'Çift boşluk, kapanmamış tırnak, özel ad ekleri, yazım kararlarınız. Araçlar › Metin denetimi sayfasında bakın.', bag: 'metin-denetimi' }
+      ? { tur: 'uyari', baslik: `${dizgi.length} dizgi ve yazım bulgusu`, aciklama: 'Çift boşluk, kapanmamış tırnak, özel ad ekleri, yazım kararlarınız. Araçlar › Metin denetimi sayfasına bakın.', bag: 'metin-denetimi' }
       : { tur: 'tamam', baslik: 'Dizgi ve yazım bulgusu yok' });
     return l;
   }

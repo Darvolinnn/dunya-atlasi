@@ -69,7 +69,7 @@ export function surecKuraliYaz(b: SurecBaglami, kod: string, tanim: { ad: string
   const adimlar: SurecAdimi[] = tanim.adimlar.map((a) => {
     if (!a || typeof a.kod !== 'string' || !/^[a-z0-9]{1,24}$/.test(a.kod) || goruldu.has(a.kod)) throw new Error('Adım listesi geçersiz.');
     const onkosul = Array.isArray(a.onkosul) ? [...new Set(a.onkosul.filter((x) => typeof x === 'string'))] : [];
-    if (onkosul.some((x) => !goruldu.has(x))) throw new Error('Bir adımın önkoşulu ancak kendinden önceki bir adım olabilir.');
+    if (onkosul.some((x) => !goruldu.has(x))) throw new Error('Bir adımın ön koşulu ancak kendinden önceki bir adım olabilir.');
     goruldu.add(a.kod);
     return { kod: a.kod, ad: metin(a.ad, 120, false), onkosul, esik: !!a.esik, sonuc: !!a.sonuc, etki: metin(a.etki, 300) };
   });
@@ -155,7 +155,7 @@ export function olaySurecleri(e: EvrenVt, olay: string): OlaySurecleri {
     const durumlar = adimDurumlari(e, olay, kural.kod);
     return {
       kural, silinmis: r.silindi != null, durumlar, sonuc: surecSonucu(kural, durumlar), fiili: !!r.fiili,
-      celismeler: onkosulCelismeleri(kural, durumlar).map((c) => `“${c.adim.ad}” ${DURUM_ADI[durumlar[c.adim.kod]]}, ama önkoşulu “${c.onkosul.ad}” ${DURUM_ADI[durumlar[c.onkosul.kod]]}.`),
+      celismeler: onkosulCelismeleri(kural, durumlar).map((c) => `“${c.adim.ad}” ${DURUM_ADI[durumlar[c.adim.kod]]}, ama ön koşulu “${c.onkosul.ad}” ${DURUM_ADI[durumlar[c.onkosul.kod]]}.`),
     };
   });
   const kesinler = new Set(surecler.filter((s) => !s.silinmis && (s.sonuc.durum === 'dogdu' || s.sonuc.durum === 'dogmadi')).map((s) => s.sonuc.durum));
@@ -176,7 +176,7 @@ export function surecDenetimi(e: EvrenVt) {
       const o = kisa(e, olay);
       bulgular.push({
         anahtar: `denetim:surec:${olay}:${kural.kod}:${c.adim.kod}:${c.onkosul.kod}`, hukum: c.kesin ? 'celiski' : 'olasi',
-        baslik: `“${o.ad}”: “${c.adim.ad}” önkoşulu olmadan ${DURUM_ADI[d[c.adim.kod]]}`,
+        baslik: `“${o.ad}”: “${c.adim.ad}” ön koşulu olmadan ${DURUM_ADI[d[c.adim.kod]]}`,
         dayanak: `“${kural.ad}” kuralına (${kural.sahip.ad}) göre “${c.adim.ad}” için önce “${c.onkosul.ad}” gerekir. Bu olayda ise “${c.onkosul.ad}” ${DURUM_ADI[d[c.onkosul.kod]]} olarak işaretli. Olay kaydı değiştirilmez, ama bir açıklama gerekebilir.`,
         kayitlar: [o, kural.sahip], fikir: r.okarar === 'fikir', imza: JSON.stringify([d[c.adim.kod], d[c.onkosul.kod]]),
       });

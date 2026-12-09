@@ -410,8 +410,8 @@ function hesapla(e: EvrenVt, p: PaketEtkisi | null = null): { bulgular: Ham[]; k
       `${bi.denetlenen} “bilgiye dayanıyor” işareti denetlendi.${bi.denetlenemeyen ? ` ${bi.denetlenemeyen} işaretin sahnesi ya da bilginin başladığı an tarihsiz ve okuma sırası da karşılaştırılamadığı için denetlenemedi.` : ''} Yalnızca metinde “Bilgiye dayanıyor” diye işaretlediğiniz yerler denetlenir; program bunu metinden çıkarmaz.`)
       : { kural: 'bilgi', ad: 'Bilgi', tanim: 'Karakterin bir bilgiyi öğrenmeden önce ona göre davranması.', sonuc: bi.denetlenemeyen ? 'denetlenemiyor' : 'konu_degil', denetlenen: 0,
         not: bi.denetlenemeyen ? `${bi.denetlenemeyen} “bilgiye dayanıyor” işareti var, ama sahnenin ya da bilginin başladığı anın tarihi yok ve okuma sırası da karşılaştırılamıyor.` : 'Metinde “Bilgiye dayanıyor” diye işaretlenmiş bir yer yok. Program bunu metinden çıkarmaz.' },
-    ozet('surec', 'Süreç', 'Bir olayda bir adımın, bağlı süreç kuralındaki önkoşul adımı yapılmadan gerçekleşmesi.', { bulgular: srH, denetlenen: sr.denetlenen },
-      'Önkoşullu adımı olan bir süreç kuralına bağlı olay yok.', `${sr.denetlenen} olay–kural bağı denetlendi. Kaydedilmemiş adım “olmadı” sayılmaz; yalnızca “yapılmadı” ya da “yarıda kaldı” diye işaretlenen önkoşullar denetlenir.`),
+    ozet('surec', 'Süreç', 'Bir olayda bir adımın, bağlı süreç kuralındaki ön koşul adımı yapılmadan gerçekleşmesi.', { bulgular: srH, denetlenen: sr.denetlenen },
+      'Ön koşullu adımı olan bir süreç kuralına bağlı olay yok.', `${sr.denetlenen} olay–kural bağı denetlendi. Kaydedilmemiş adım “olmadı” sayılmaz; yalnızca “yapılmadı” ya da “yarıda kaldı” diye işaretlenen ön koşullar denetlenir.`),
     ozet('alternatif', 'Alternatifler', 'Birbirinin alternatifi diye bağlanmış iki kaydın ikisinin de kesinleşmiş olması.', al,
       'Birbirinin alternatifi diye bağlanmış kayıt yok.', `${al.denetlenen} alternatif bağı denetlendi.`),
   ];

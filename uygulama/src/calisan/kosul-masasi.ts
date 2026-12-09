@@ -130,7 +130,7 @@ export function kosulMasasi(e: EvrenVt, g: KosulGirdisi, p: PaketEtkisi | null):
     varsayimlar: [
       ...(suresizler.length ? [`Süresi girilmemiş ${suresizler.length} rota hesaba girmedi.`] : []),
       ...(kesildi ? ['Olası yol sayısı çok fazla; liste eksik olabilir.'] : []),
-      ...(planlar.length ? [] : ['Bu sonuca ulaşmak için henüz kaydedilmemiş bir imkân ya da koşul değişikliği gerekiyor. Bu, evrende imkânsız olduğu demek değil.']),
+      ...(planlar.length ? [] : ['Bu sonuca ulaşmak için henüz kaydedilmemiş bir imkân ya da koşul değişikliği gerekiyor. Bu, evrende imkânsız olduğu anlamına gelmez.']),
     ],
   };
 }

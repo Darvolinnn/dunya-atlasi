@@ -100,7 +100,7 @@ export function kesintiZinciri(e: EvrenVt, kaynak: string): KesintiZinciri {
       if (tur === 'rota') {
         for (const u of bag(e, x.kod, 'tasir', 'a')) {
           const digerYollar = bag(e, u.kod, 'tasir', 'b').map((y) => y.kod).filter((y) => y !== x.kod);
-          for (const g of bag(e, u.kod, 'acigi', 'b')) ekle(yeni, g.kod, [...x.yol, kisa(e, u.kod)], `“${kisa(e, u.kod).ad}” açığı var, “${ad}” de onu taşıyan yollardan biri`, g.iliski, digerYollar, n);
+          for (const g of bag(e, u.kod, 'acigi', 'b')) ekle(yeni, g.kod, [...x.yol, kisa(e, u.kod)], `“${kisa(e, u.kod).ad}” açığı var; “${ad}” onu taşıyan yollardan biri`, g.iliski, digerYollar, n);
         }
       }
     }

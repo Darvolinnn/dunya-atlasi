@@ -12,7 +12,7 @@ import { Gorsel, gorselAdresi } from './gorsel';
 const hataYaz = (e: unknown) => (e as Error).message;
 type Tur = 'gezinti' | 'pano';
 const ADLAR: Record<Tur, { tekil: string; yeni: string; ornek: string; bos: string }> = {
-  gezinti: { tekil: 'gezinti', yeni: 'Yeni gezinti', ornek: 'Başkentte bir gün', bos: 'Henüz gezinti yok. Gezinti, uzun bir aradan sonra evrene dönerken sırayla okuyacağınız kayıtların listesidir.' },
+  gezinti: { tekil: 'gezintisi', yeni: 'Yeni gezinti', ornek: 'Başkentte bir gün', bos: 'Henüz gezinti yok. Gezinti, uzun bir aradan sonra evrene dönerken sırayla okuyacağınız kayıtların listesidir.' },
   pano: { tekil: 'görsel panosu', yeni: 'Yeni pano', ornek: 'Kıyafetler', bos: 'Henüz pano yok. Panoya eskizleri, kıyafetleri, armaları ve mimari örnekleri toplayabilirsiniz.' },
 };
 
@@ -184,7 +184,7 @@ function Pano({ istemci, evren, kod, surum }: { istemci: Istemci; evren: string;
       </div>
       {kaynak && (
         <div class="pano-kaynak">
-          <span class="kucuk">{kaynak.ad}: {kaynak.gorseller.length ? 'eklemek istediğiniz görsele basın.' : 'bu kaydın görseli yok.'}</span>
+          <span class="kucuk">{kaynak.ad}: {kaynak.gorseller.length ? 'Eklemek istediğiniz görsele basın.' : 'Bu kaydın görseli yok.'}</span>
           <div class="gorsel-izgara">{kaynak.gorseller.map((g) => (
             <button class="gorsel-kucuk" aria-label="Bu görseli panoya ekle" onClick={() => { ekle(g, kaynak.kod).then(() => setKaynak(null), () => {}); }}><Gorsel istemci={istemci} evren={evren} ad={g} /></button>
           ))}</div>

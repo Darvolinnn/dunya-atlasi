@@ -42,7 +42,7 @@ export function planAlaniYaz(b: PlanBaglami, kod: string, alan: PlanAlani, girdi
     deger = girdi as string;
   } else {
     const m = String(girdi).replace(/\s+/g, ' ').trim();
-    if (m.length > AMAC_SINIRI) throw new Error(`Amaç en çok ${AMAC_SINIRI} harf olabilir.`);
+    if (m.length > AMAC_SINIRI) throw new Error(`Amaç en çok ${AMAC_SINIRI} karakter olabilir (boşluklar dahil).`);
     deger = m || null;
   }
   const onceki = alanOku(b.e, kod, alan);

@@ -52,7 +52,7 @@ export const BAKIM_SONUC_NOTU =
 
 export function siklikYazisi(s: BakimSuresi | null): string {
   if (!s) return 'Sıklığı belirtilmemiş';
-  return s.deger === 1 ? `Her ${BAKIM_BIRIM_DE_ADLARI[s.birim]} bir` : `Her ${s.deger} ${BAKIM_BIRIM_DE_ADLARI[s.birim]} bir`;
+  return s.deger === 1 ? `Her ${BAKIM_BIRIM_ADLARI[s.birim]}` : `Her ${s.deger} ${BAKIM_BIRIM_DE_ADLARI[s.birim]} bir`;
 }
 
 export function sureYazisi(s: BakimSuresi | null): string {

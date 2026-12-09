@@ -196,7 +196,7 @@ function HucreGirdisi({ s, c, yaz, vazgec }: { s: Satir; c: Sutun; yaz: (v: unkn
   if (c.tur === 'onay') {
     return <label class="satir kucuk"><input type="checkbox" autoFocus checked={s.degerler[c.kod] === true} onChange={(e) => yaz((e.target as HTMLInputElement).checked)} onBlur={vazgec} onKeyDown={tus} /> {c.alan?.ipucu ?? 'Evet'}</label>;
   }
-  return <input class="girdi" autoFocus lang="tr" aria-label={c.ad} value={v} placeholder={c.tur === 'sayi' ? `Sayı ya da aralık (${c.alan?.birim})` : c.alan?.ipucu}
+  return <input class="girdi" autoFocus lang="tr" aria-label={c.ad} value={v} placeholder={c.tur === 'sayi' ? (c.alan?.birim ? `Sayı ya da aralık (${c.alan.birim})` : 'Sayı ya da aralık') : c.alan?.ipucu}
     onInput={(e) => setV((e.target as HTMLInputElement).value)} onBlur={bitir} onKeyDown={tus} />;
 }
 

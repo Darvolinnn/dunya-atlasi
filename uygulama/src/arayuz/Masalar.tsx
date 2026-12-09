@@ -42,7 +42,7 @@ function MasaListesi({ istemci, evren, surum }: { istemci: Istemci; evren: strin
     <div class="masalar">
       <section aria-label="Konu dosyaları">
         <h2>Konu dosyaları</h2>
-        <p class="soluk kucuk">Bir konu üzerinde çalışmak için kurduğunuz alan: şehir planı, karakterler, tarih aralığı, kaynaklar, açık sorular ve sahneler bir arada durur. Kayıtlar kopyalanmaz; masa yalnızca onlara bağlanır.</p>
+        <p class="soluk kucuk">Bir konu üzerinde çalışmak için kurduğunuz alan: şehir planı, karakterler, tarih aralığı, kaynaklar, açık sorular ve sahneler bir arada durur. Kayıtlar kopyalanmaz; konu dosyası yalnızca onlara bağlanır.</p>
         <YeniForm etiket="Yeni konu dosyasının adı" yerTutucu="Yeni konu dosyası (ör. Velkar isyanı)" olustur={async (ad) => { const { kod } = await istemci.iste('masaOlustur', { evren, ad }); git(`/e/${evren}/masalar/${kod}`); }} />
         {masalar.length === 0 && <BosSayfa baslik="İlk konu dosyanızı açın" eylem={{ ad: 'Konu dosyası aç', yap: () => odakla('input[aria-label="Yeni konu dosyasının adı"]') }} konu={19}>
           Bir isyan, bir şehir ya da bir aile üzerinde çalışırken ilgili kayıtları, soruları ve sahneleri tek yerde toplar.
@@ -120,7 +120,7 @@ function MasaEkrani({ istemci, evren, kod, surum }: { istemci: Istemci; evren: s
       <h1 class="masa-adi"><KayanAlan deger={m.ad} kaydet={yaz('ad')} etiket="Konu dosyasının adı" /></h1>
       <label class="masa-amac">
         <span class="soluk kucuk">Bu dosyada neyi çözmeye çalışıyorsunuz?</span>
-        <KayanAlan deger={m.amac} kaydet={yaz('amac')} etiket="Bu dosyada neyi çözmeye çalışıyorsunuz?" yerTutucu="Örn. Kuşatmanın hangi gün kırıldığını bulmak" />
+        <KayanAlan deger={m.amac} kaydet={yaz('amac')} etiket="Bu dosyada neyi çözmeye çalışıyorsunuz?" yerTutucu="Ör. Kuşatmanın hangi gün kırıldığını bulmak" />
       </label>
       <div class="masa-ust">
         <label><span class="soluk kucuk">Tarih aralığının başı</span><KayanAlan deger={m.bas?.ifade ?? ''} kaydet={yaz('bas')} etiket="Tarih aralığının başı" yerTutucu="412" /></label>
@@ -134,7 +134,7 @@ function MasaEkrani({ istemci, evren, kod, surum }: { istemci: Istemci; evren: s
         </label>
       </div>
       {m.paketSilinmis && <p class="uyari kucuk">Bu konu dosyası için seçilen varsayım paketi kaldırılmış; hesaplar artık varsayım olmadan yapılıyor.</p>}
-      {m.paket && <p class="soluk kucuk">Seçili paket: <a href={`#/e/${evren}/masalar/p:${m.paket.kod}`}>{m.paket.ad}</a> ({m.paket.varsayimSayisi} varsayım). Bu masadaki hesaplar bu paketle yapılır.</p>}
+      {m.paket && <p class="soluk kucuk">Seçili paket: <a href={`#/e/${evren}/masalar/p:${m.paket.kod}`}>{m.paket.ad}</a> ({m.paket.varsayimSayisi} varsayım). Bu konu dosyasındaki hesaplar bu paketle yapılır.</p>}
 
       <section aria-label="Dosyadaki kayıtlar">
         <div class="satir"><h2 style="margin:0">Dosyadaki kayıtlar</h2><span class="bosluk" />
@@ -210,7 +210,7 @@ function MasaEkrani({ istemci, evren, kod, surum }: { istemci: Istemci; evren: s
 
       <DenetimBolumu istemci={istemci} evren={evren} surum={surum} paket={m.paket?.kod ?? null} />
 
-      <p style="margin-top:24px"><button class="dugme sade kucuk" onClick={async () => { await geriAlinabilir('Konu dosyası kaldırıldı.', () => istemci.iste('masaSil', { evren, kod }), () => istemci.iste('masaSil', { evren, kod, geriYukle: true })); git(`/e/${evren}/masalar`); }}>Masayı kaldır</button>
+      <p style="margin-top:24px"><button class="dugme sade kucuk" onClick={async () => { await geriAlinabilir('Konu dosyası kaldırıldı.', () => istemci.iste('masaSil', { evren, kod }), () => istemci.iste('masaSil', { evren, kod, geriYukle: true })); git(`/e/${evren}/masalar`); }}>Konu dosyasını kaldır</button>
         <span class="soluk kucuk"> Bağlı kayıtlar silinmez.</span></p>
     </div>
   );

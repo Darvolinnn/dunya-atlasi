@@ -3,7 +3,7 @@ export interface Kisayol { anahtar: string; ad: string; tus: string; not?: strin
 
 export const KISAYOLLAR: Kisayol[] = [
   { anahtar: 'palet', ad: 'Komut paleti', tus: 'Ctrl+K', not: 'Metin dışındayken / tuşu da açar' },
-  { anahtar: 'bagla', ad: 'Bağlantı aç', tus: '[[ ya da @', not: 'Türkçe klavyede [ işareti AltGr+8, @ işareti AltGr+Q ile yazılır. @ yalnız kelime başında açar. Metindeyken Ctrl+K de açar' },
+  { anahtar: 'bagla', ad: 'Bağlantı aç', tus: '[[ ya da @', not: 'Türkçe klavyede [ işareti AltGr+8, @ işareti AltGr+Q ile yazılır. @ yalnız kelime başında açar. Metindeyken Ctrl+K de açar.' },
   { anahtar: 'not', ad: 'Hızlı not', tus: 'Alt+N' },
   { anahtar: 'odak', ad: 'Odak kipi', tus: 'Ctrl+Shift+F', not: 'Yazma ekranında; Esc ile çıkılır' },
   { anahtar: 'daktilo', ad: 'Daktilo kipi', tus: 'Ctrl+Shift+D', not: 'Yazma ekranında; yazdığınız satır ekranın ortasında kalır' },

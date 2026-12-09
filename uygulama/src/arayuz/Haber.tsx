@@ -59,7 +59,7 @@ function Cozum({ evren, r }: { evren: string; r: Pick<RotaSonucu, 'hukum' | 'kip
   if (r.hukum === 'bulunamadi') return <p class="kucuk">Kayıtlı rotalar arasında bir bağlantı bulunamadı. Bu, evrende hiç yol olmadığını göstermez.</p>;
   return (
     <>
-      <p class="kucuk">{r.kip === 'sure' ? `En kısa: ${gun(r.toplam!)}` : 'Bağlantı var, ama bazı rotaların süresi kayıtlı olmadığı için toplam süre hesaplanamıyor.'}</p>
+      <p class="kucuk">{r.kip === 'sure' ? `En kısa: ${gun(r.toplam!)}` : 'Bağlantı var ama bazı rotaların süresi kayıtlı olmadığı için toplam süre hesaplanamıyor.'}</p>
       <Adimlar evren={evren} adimlar={r.adimlar} />
       {r.eksik.length > 0 && <p class="soluk kucuk">Süresi yazılmamış rotalar: {r.eksik.map((x, i) => <>{i > 0 && ', '}{bag(evren, x)}</>)}</p>}
     </>

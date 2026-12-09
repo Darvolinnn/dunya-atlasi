@@ -3,6 +3,7 @@
 // ilişkiler bu sürümle karşılaştırılır. Çelişen değişiklik engellenmez; program sorar: geçmişi düzelt, yeni olay,
 // alternatif devamlılık ya da baskı düzeltmesi. Eserin zamanından sonra başlayan değişiklik çelişki sayılmaz (Z6);
 // kesinleşmemiş bilgi (fikir, güvenilmez anlatım) aynı kilidi taşımaz.
+import { iliskiTuruBul } from '../alan/iliski-turleri';
 import type { EvrenTarihi } from '../alan/tarih';
 import type { YayimCelismesi } from '../veri/api';
 import { eserYapisi } from './anlati';
@@ -130,7 +131,7 @@ export function yayimCelismeleri(v: EvrenVt, e: EvrenVt, eser: string): Omit<Yay
   // Eserin kapsamındaki iki kayıt arasındaki ilişkiler.
   const ilA = v.db.selectObjects("SELECT * FROM iliskiler WHERE silindi IS NULL AND karar='kesin'").filter((r) => R.has(r.a as string) && R.has(r.b as string));
   const ilB = new Map(e.db.selectObjects('SELECT * FROM iliskiler WHERE silindi IS NULL').map((r) => [r.kod as string, r]));
-  const iyazi = (r: Record<string, unknown>) => `${ad(e, v, r.a as string).ad} – ${ad(e, v, r.b as string).ad} (${r.tur}${r.baslangic || r.bitis ? `, ${ifade(r.baslangic) ?? '…'} – ${ifade(r.bitis) ?? '…'}` : ''})`;
+  const iyazi = (r: Record<string, unknown>) => `${ad(e, v, r.a as string).ad} – ${ad(e, v, r.b as string).ad} (${iliskiTuruBul(r.tur as string).aIcin.toLocaleLowerCase('tr-TR')}${r.baslangic || r.bitis ? `, ${ifade(r.baslangic) ?? '…'} – ${ifade(r.bitis) ?? '…'}` : ''})`;
   for (const r of ilA) {
     if (S.has(r.a as string) || S.has(r.b as string)) continue; // sahne katılımı sahnenin kendisiyle birlikte okunur
     const s = ilB.get(r.kod as string);

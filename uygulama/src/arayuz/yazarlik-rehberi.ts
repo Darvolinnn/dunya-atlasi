@@ -315,7 +315,7 @@ export const YAZARLIK_KONULARI: YazarlikKonusu[] = [
       "Kural: Anılar bir kâtibin dokunuşuyla bedenden alınıp mühürlü şişelerde saklanabilir.",
       "Bedel: Alınan anının etrafındaki duygular da silinir. Kayıp bir çocuğu unutan anne, neden üzgün olduğunu bilmeden üzgün kalır.",
       "Sınır: Anı geri verilebilir ama ancak alındığı kişiye; başkasına konursa yabancı bir rüya gibi kalır. Bu yüzden \"anıları halka geri vermek\", Divan'ın arşivindeki şişeleri sahiplerine dağıtmak demektir. Lale'nin bir yabancının anısını görmesi (aşağıda) onu yaşamak değil, rüya gibi izlemektir.",
-      "Yan sonuç: Zenginler acı anılarını vergi diye gönüllü verir; yoksullar zorla verir. Anı kaçakçılığı bir yeraltı ekonomisidir."
+      "Yan sonuç: Zenginler acı anılarını vergi diye gönüllü verir; yoksullar zorla verir. Anı kaçakçılığı bir yer altı ekonomisidir."
     ],
     "yaniltici": [
       "\"Kâtipler anılarla her şeyi yapabilir.\" Sınır yok; her sorun bir kâtiple çözülür."
@@ -460,7 +460,7 @@ export const YAZARLIK_KONULARI: YazarlikKonusu[] = [
       "Nedensellik (Konu 13) · Sahne (Konu 14)"
     ],
     "sinir": [
-      "Edebi romanlarda, deneysel yapılarda ve bazı aile romanlarında dramatik yükseliş beklenmez. Durakları zorlamayın."
+      "Edebî romanlarda, deneysel yapılarda ve bazı aile romanlarında dramatik yükseliş beklenmez. Durakları zorlamayın."
     ]
   },
   {
@@ -729,7 +729,7 @@ export const YAZARLIK_KONULARI: YazarlikKonusu[] = [
       "Taslak sırasında fark ettiğiniz değişiklikleri geri dönüp düzeltmek yerine not alın: \"Buradan sonra Orhun'un kız kardeşi var sayıyorum.\""
     ],
     "ornek": [
-      "Lale'nin Deniz'i bulduğu sahneyi yazarken Deniz'in isyancı olduğunu yazarken fark ettiniz; planınızda yoktu. Notu alıp devam ediyorsunuz: \"Deniz isyancı; I. kitabın 3. bölümüne ipucu ekle.\" Revizyonda ekliyorsunuz."
+      "Lale'nin Deniz'i bulduğu sahneyi yazarken Deniz'in isyancı olduğunu fark ettiniz; planınızda yoktu. Notu alıp devam ediyorsunuz: \"Deniz isyancı; I. kitabın 3. bölümüne ipucu ekle.\" Revizyonda ekliyorsunuz."
     ],
     "yaniltici": [
       "Her yeni fikirde başa dönüp ilk bölümü yeniden yazmak. Taslak hiç bitmez."
@@ -762,7 +762,7 @@ export const YAZARLIK_KONULARI: YazarlikKonusu[] = [
       "İlk taslağı bitirince bir sayfaya şunu yazın: \"Bu kitap aslında neyin hikâyesi çıktı?\" Planla karşılaştırın."
     ],
     "ornek": [
-      "tur (yapı): Orta noktadaki keşfin (Lale'nin annesi) daha önce hiç hazırlanmadığını fark ediyorsunuz → 1. sahneye kırık mühürlü şişeyi ekliyorsunuz. 2. tur (dünya): Tutarlılık denetimi, Deniz'in 5. bölümde arşivde bulunduğunu ama aynı tarihte şehir dışında olduğunu söylüyor → birini düzeltiyorsunuz."
+      "1. tur (yapı): Orta noktadaki keşfin (Lale'nin annesi) daha önce hiç hazırlanmadığını fark ediyorsunuz → 1. sahneye kırık mühürlü şişeyi ekliyorsunuz. 2. tur (dünya): Tutarlılık denetimi, Deniz'in 5. bölümde arşivde bulunduğunu ama aynı tarihte şehir dışında olduğunu söylüyor → birini düzeltiyorsunuz."
     ],
     "yaniltici": [
       "Yapı sorunları çözülmeden ilk bölümün cümlelerini on kez cilalamak."
@@ -850,7 +850,7 @@ export const YAZARLIK_KONULARI: YazarlikKonusu[] = [
       "Erken seçmek, daha iyi olan seçeneği kaybettirebilir. Hiç seçmemek ise taslağı durdurur. İkisini de kaydedip birini şimdilik seçmek, yazmayı sürdürmenizi sağlar."
     ],
     "gerekmez": [
-      "Seçenekler arasındaki fark küçükse; hemen seçin."
+      "Seçenekler arasındaki fark küçükse hemen seçin."
     ],
     "kucukAdim": [
       "İki seçeneği yan yana yazın; birini \"şimdilik bununla yazıyorum\" diye işaretleyin."
