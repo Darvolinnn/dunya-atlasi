@@ -55,7 +55,7 @@ export function KosulMasasiSekmesi({ istemci, evren }: { istemci: Istemci; evren
           <label class="alan"><span class="alan-adi">En çok kaç günde?</span>
             <input class="girdi" style="width:100px" inputMode="decimal" value={sinir} placeholder="3" onInput={(e) => setSinir((e.target as HTMLInputElement).value)} /></label>
           <label class="alan"><span class="alan-adi">Çıkış tarihi (isteğe bağlı)</span>
-            <input class="girdi" lang="tr" value={cikis} placeholder="Örn. 430" onInput={(e) => setCikis((e.target as HTMLInputElement).value)} /></label>
+            <input class="girdi" lang="tr" value={cikis} placeholder="Ör. 430" onInput={(e) => setCikis((e.target as HTMLInputElement).value)} /></label>
           <label class="alan"><span class="alan-adi">Koşul (isteğe bağlı)</span>
             <input class="girdi" lang="tr" value={kosul} placeholder="kış, atlı…" onInput={(e) => setKosul((e.target as HTMLInputElement).value)} /></label>
         </div>

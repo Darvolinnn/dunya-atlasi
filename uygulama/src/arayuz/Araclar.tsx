@@ -45,7 +45,7 @@ const GRUPLAR: readonly (readonly [string, Arac[]])[] = [
     { kod: 'ag', ne: 'Kim kime dost, düşman ya da bağlı? Çizim ve tablo.', hz: (h) => h.iliski ? hazir([h.iliski, 'ilişki']) : yok('iki kaydı bir ilişkiyle bağlayın') },
     { kod: 'soy', ne: 'Ebeveyn, eş ve kardeş ilişkilerinden ailenin kuşakları.', hz: (h) => h.aile ? hazir([h.aile, 'aile bağı']) : yok('iki karakteri ebeveyn, eş ya da kardeş olarak bağlayın') },
     { kod: 'tablo', ne: 'Bir türün bütün kayıtları tablo gibi: hücrede düzenleyin, sütun hesaplayın, kayıtları yan yana koyun, tablo yapıştırın.', hz: (h) => hazir([h.karakter, 'karakter'], [h.mekan, 'mekân']) },
-    { kod: 'neden', ne: 'Hangi olay neyi doğurdu, neyi engelledi?', hz: (h) => h.neden ? hazir([h.neden, 'neden–sonuç bağı']) : yok('iki olayı "neden oldu" bağıyla bağlayın') },
+    { kod: 'neden', ne: 'Hangi olay neyi doğurdu, neyi engelledi?', hz: (h) => h.neden ? hazir([h.neden, 'neden–sonuç bağı']) : yok('iki olayı “neden oldu” bağıyla bağlayın') },
   ]],
   ['Mekânları ve yolculukları çizerken', [
     { kod: 'haritalar', ne: 'Harita yükleyin, yerleri işaretleyin, yolculukları ve süreleri izleyin.', hz: (h) => h.harita ? hazir([h.harita, 'harita'], [h.mekan, 'mekân']) : [true, 'Hazır · ilk haritayı burada yükleyin'] },

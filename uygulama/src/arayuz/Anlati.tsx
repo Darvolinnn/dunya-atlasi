@@ -610,7 +610,7 @@ function DegisiklikNiyeti({ istemci, evren, d, bekleyen, bitti }: {
         </label>
       ))}
       {niyet === 'bu_tarihten' && <label class="alan"><span class="alan-adi">Hangi tarihten itibaren?</span>
-        <input class="girdi" lang="tr" value={tarih} placeholder="Örn. 430" onInput={(e) => setTarih((e.target as HTMLInputElement).value)} /></label>}
+        <input class="girdi" lang="tr" value={tarih} placeholder="Ör. 430" onInput={(e) => setTarih((e.target as HTMLInputElement).value)} /></label>}
       {niyet === 'inanc' && <>
         <div class="alan"><span class="alan-adi">Kim inanıyor?</span>
           <span class="satir"><KayitSec istemci={istemci} evren={evren} secili={kisi} sec={setKisi} etiket="Kişi seç" /></span></div>
@@ -637,14 +637,14 @@ export function SinirAlani({ istemci, evren, etiket, deger, kaydet }: {
       <div class="alan"><span class="alan-adi">{etiket}</span>
         <span class="satir"><span>{bag(evren, olay)} <span class="soluk kucuk">({deger.tarih ? (deger.fark ? tarihAciklamasi(deger.tarih, z) : deger.tarih.ifade) : 'tarihsiz'})</span></span>
           <button class="dugme sade kucuk" onClick={() => kaydet(null).catch(() => {})}>Bağı kaldır</button></span>
-        <SatirGirdisi etiket="Olaya göre fark" deger={deger.fark ? farkYazisi(deger.fark) : ''} ipucu="Örn. 3 gün sonra, 2 yıl önce. Boşsa olayın kendisi."
+        <SatirGirdisi etiket="Olaya göre fark" deger={deger.fark ? farkYazisi(deger.fark) : ''} ipucu="Ör. 3 gün sonra, 2 yıl önce. Boşsa olayın kendisi."
           kaydet={(v) => kaydet({ olay: olay.kod, fark: v.trim() || null })} />
       </div>
     );
   }
   return (
     <div class="alan">
-      <SatirGirdisi etiket={etiket} deger={deger?.tarih?.ifade ?? ''} ipucu="Örn. 412 ya da boş" kaydet={(v) => kaydet(v.trim() ? { ifade: v } : null)} />
+      <SatirGirdisi etiket={etiket} deger={deger?.tarih?.ifade ?? ''} ipucu="Ör. 412 ya da boş" kaydet={(v) => kaydet(v.trim() ? { ifade: v } : null)} />
       <KayitSec istemci={istemci} evren={evren} secili={null} sec={(s) => { if (s) kaydet({ olay: s.kod }).catch(() => {}); }} etiket="ya da bir olaya bağla" />
     </div>
   );

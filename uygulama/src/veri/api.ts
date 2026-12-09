@@ -1019,7 +1019,7 @@ export interface CiktiSahnesi { kod: string; ad: string; calisma: string | null;
 export interface CiktiAgaci { dogrudan: CiktiSahnesi[]; bolumler: { kod: string; ad: string; sahneler: CiktiSahnesi[] }[] }
 /** Bölümün ağaçtaki etiketi: "3. bölüm", "Önsöz" ya da "Sonsöz" (K46). */
 export const bolumEtiketi = (b: { sira: number; bolumTuru?: 'onsoz' | 'sonsoz' | null }) =>
-  b.bolumTuru === 'onsoz' ? 'Önsöz' : b.bolumTuru === 'sonsoz' ? 'Sonsöz' : `${b.sira}. bölüm`;
+  b.bolumTuru === 'onsoz' ? 'Ön söz' : b.bolumTuru === 'sonsoz' ? 'Son söz' : `${b.sira}. bölüm`;
 export interface EserYapisi { eser: { kod: string; ad: string }; bolumler: YapiBolumu[]; dogrudan: YapiSahnesi[] }
 export interface AnlatiYeri {
   /** Eserin serisi (K28 yol satırı). */

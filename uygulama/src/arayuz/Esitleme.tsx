@@ -9,7 +9,8 @@ import { zamanYaz, saatYaz } from '../alan/islem-metni';
 import { epostaKaydet, googleHazirla, izinAl, izniGeriAl, kabuktaMi, kayitliEposta, sessizIzin } from './google';
 import { SayfaYardimi } from './SayfaYardimi';
 import { onayla } from './onay';
-import { TEMALAR, temaOku, temaYaz, type Tema } from './tema';
+import { DOKUNMA_KIPLERI, dokunmaKipiOku, dokunmaKipiYaz, TEMALAR, temaOku, temaYaz, type DokunmaKipi, type Tema } from './tema';
+import { GuncellemeKarti } from './Guncelleme';
 import { git } from './Uygulama';
 
 const YOKLAMA = 3 * 60_000;
@@ -305,6 +306,8 @@ export function EsitlemeEkrani({ istemci }: { istemci: Istemci }) {
           {(e.hata || d.hata) && <p class="hata" role="alert">{e.hata ?? d.hata?.mesaj}</p>}
         </div>
 
+        <GuncellemeKarti />
+
         <div class="kart" style="margin-top:12px">
           <h3>Bu cihaz</h3>
           <form class="satir" onSubmit={(ev) => { ev.preventDefault(); void calistir(() => istemci.iste('kurulumAdiDegistir', { ad: kurulumAdi })); }}>
@@ -332,7 +335,7 @@ export function EsitlemeEkrani({ istemci }: { istemci: Istemci }) {
                 {v.sonEsitleme && <li>Son eşitleme: {zamanYaz(v.sonEsitleme)}</li>}
                 {v.bekleyen > 0 && <li>Başka bir cihazdan gelen {v.bekleyen} değişiklik, eksik parçaları da gelince uygulanacak.</li>}
                 {v.denemeler.map((y) => (
-                  <li key={y.kod}>Deneme kopyası “{y.ad}”: {y.yalnizBuCihazda ? <strong>{y.yalnizBuCihazda} değişiklik yalnızca bu cihazda.</strong> : 'bütün değişiklikler Drive\'a gönderildi.'}
+                  <li key={y.kod}>Deneme kopyası “{y.ad}”: {y.yalnizBuCihazda ? <strong>{y.yalnizBuCihazda} değişiklik yalnızca bu cihazda.</strong> : 'Bütün değişiklikler Drive\'a gönderildi.'}
                     {y.bekleyen > 0 && ` Başka bir cihazdan gelen ${y.bekleyen} değişiklik, eksik parçaları da gelince uygulanacak.`}</li>
                 ))}
                 {v.cihazlar.filter((c) => !c.buCihaz).map((c) => (
@@ -375,6 +378,7 @@ export function EsitlemeEkrani({ istemci }: { istemci: Istemci }) {
 /** Görünüm: koyu (varsayılan), açık ya da cihazın ayarı. Bu cihazda tutulur. */
 function GorunumAyari() {
   const [tema, setTema] = useState<Tema>(temaOku);
+  const [dokunma, setDokunma] = useState<DokunmaKipi>(dokunmaKipiOku);
   return (
     <div class="kart" style="margin-top:12px">
       <h3>Görünüm</h3>
@@ -384,6 +388,13 @@ function GorunumAyari() {
         ))}
       </div>
       <p class="soluk kucuk">Yalnızca bu cihazda geçerlidir. “Cihazın ayarı”, Windows'ta seçili açık ya da koyu görünümü izler.</p>
+      <h3 style="margin-top:16px">Dokunma kipi</h3>
+      <div class="satir" role="radiogroup" aria-label="Dokunma kipi">
+        {DOKUNMA_KIPLERI.map((k) => (
+          <label key={k.kod}><input type="radio" name="dokunma-kipi" checked={dokunma === k.kod} onChange={() => { setDokunma(k.kod); dokunmaKipiYaz(k.kod); }} /> {k.ad}</label>
+        ))}
+      </div>
+      <p class="soluk kucuk">Yalnızca bu cihazda geçerlidir. “Kendiliğinden”, dokunmatik ekranlarda düğmeleri büyütür; fareyle kullanımda hiçbir şey değişmez.</p>
     </div>
   );
 }

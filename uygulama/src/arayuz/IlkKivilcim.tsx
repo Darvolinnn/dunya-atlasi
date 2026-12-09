@@ -53,19 +53,19 @@ export function IlkKivilcim({ istemci, evren }: { istemci: Istemci; evren: strin
           <label for="kv-eser">Eserin adı</label>
           <input id="kv-eser" class="girdi" value={eser} onInput={(e) => setEser((e.target as HTMLInputElement).value)} />
           <label for="kv-fikir">Aklınızdaki ilk fikir, görüntü ya da soru <span class="soluk">(isteğe bağlı)</span></label>
-          <textarea id="kv-fikir" class="girdi" rows={3} maxLength={500} placeholder={`Bir iki cümle yeter. Örn. ${o[0]}`} value={fikir} onInput={(e) => setFikir((e.target as HTMLTextAreaElement).value)} />
+          <textarea id="kv-fikir" class="girdi" rows={3} maxLength={500} placeholder={`Bir iki cümle yeter. Ör. ${o[0]}`} value={fikir} onInput={(e) => setFikir((e.target as HTMLTextAreaElement).value)} />
         </>}
         {adim === 2 && <>
           <h2>İlk sahnede kim var, neredeyiz?</h2>
           <p class="soluk kucuk">İsteğe bağlı. Doldurduğunuz kutu kendi kaydını oluşturur ve sahneye bağlanır.</p>
           <label for="kv-karakter">İlk karakter</label>
           <div class="kivilcim-ikili">
-            <input id="kv-karakter" class="girdi" placeholder={`Örn. ${o[1]}`} value={karakter.ad} onInput={(e) => setKarakter({ ...karakter, ad: (e.target as HTMLInputElement).value })} />
+            <input id="kv-karakter" class="girdi" placeholder={`Ör. ${o[1]}`} value={karakter.ad} onInput={(e) => setKarakter({ ...karakter, ad: (e.target as HTMLInputElement).value })} />
             <input class="girdi" aria-label="İlk karakter için tek satır not" placeholder={`Tek satır not: ${o[2]}`} value={karakter.not} onInput={(e) => setKarakter({ ...karakter, not: (e.target as HTMLInputElement).value })} />
           </div>
           <label for="kv-mekan">İlk mekân</label>
           <div class="kivilcim-ikili">
-            <input id="kv-mekan" class="girdi" placeholder={`Örn. ${o[3]}`} value={mekan.ad} onInput={(e) => setMekan({ ...mekan, ad: (e.target as HTMLInputElement).value })} />
+            <input id="kv-mekan" class="girdi" placeholder={`Ör. ${o[3]}`} value={mekan.ad} onInput={(e) => setMekan({ ...mekan, ad: (e.target as HTMLInputElement).value })} />
             <input class="girdi" aria-label="İlk mekân için tek satır not" placeholder={`Tek satır not: ${o[4]}`} value={mekan.not} onInput={(e) => setMekan({ ...mekan, not: (e.target as HTMLInputElement).value })} />
           </div>
         </>}

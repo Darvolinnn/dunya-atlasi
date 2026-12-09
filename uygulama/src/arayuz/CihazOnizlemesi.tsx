@@ -55,7 +55,7 @@ export function CihazOnizlemesi({ istemci, evren, eser, sahneBasliklari, sahnele
   const sonraki = () => setSayfa((s) => { const { cihaz: c, toplam: t } = durum.current; const n = c === 'iki' ? (s === 0 ? 1 : s + 2) : s + 1; return n < t ? n : s; });
   const onceki = () => setSayfa((s) => (durum.current.cihaz === 'iki' ? (s <= 1 ? 0 : s - 2) : Math.max(0, s - 1)));
   const kapatRef = useRef(kapat); kapatRef.current = kapat;
-  useEffect(() => {
+  useLayoutEffect(() => {
     const tus = (e: KeyboardEvent) => {
       if (e.key === 'Escape') kapatRef.current();
       else if (e.key === 'ArrowRight' || e.key === 'PageDown') { e.preventDefault(); sonraki(); }
@@ -90,7 +90,7 @@ export function CihazOnizlemesi({ istemci, evren, eser, sahneBasliklari, sahnele
       </div>
       <p class="cihaz-alt kucuk" aria-live="polite">
         {toplam ? `Sayfa ${gosterilen} / ${toplam}` : ''}
-        {!akan && iz && <span class="soluk"> · {cm(iz.gen)} × {cm(iz.yuk)} cm, PDF'in kendi sayfaları</span>}
+        {!akan && iz && <span class="soluk"> · {cm(iz.gen)} × {cm(iz.yuk)} cm, PDF'nin kendi sayfaları</span>}
         {akan && <span class="soluk"> · Okuyucunun yazı tipi ve boyutu kişiye göre değişir; sayfa sayısı yaklaşıktır.</span>}
       </p>
     </div>
@@ -181,6 +181,7 @@ function SayfaTuvali({ iz, no, kenarlar }: { iz: PdfIzi; no: number; kenarlar: b
       const url = URL.createObjectURL(new Blob([g.veri.slice()], { type: g.tur }));
       const r = new Image();
       r.onload = () => { if (!bitti) c.drawImage(r, o.x, iz.yuk - o.y - o.yuk, o.gen, o.yuk); URL.revokeObjectURL(url); };
+      r.onerror = () => URL.revokeObjectURL(url);
       r.src = url;
     }
     if (kenarlar) {

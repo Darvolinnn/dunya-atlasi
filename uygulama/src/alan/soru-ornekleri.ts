@@ -50,7 +50,7 @@ export const SORU_ORNEKLERI: Record<string, string> = {
   'sehir.3': 'Doğu kapısının dışındaki çukurlara.',
   'sehir.4': 'Gece bekçileri vergi borcu olanların kapısını işaretliyor.',
   'sehir.5': 'Anısını satanlar aşağı mahallede, satın alanlar tepede oturuyor.',
-  'sehir.6': 'Divan’ın baş arşivcisi; kağıt üstünde vali yönetiyor.',
+  'sehir.6': 'Divan’ın baş arşivcisi; kâğıt üstünde vali yönetiyor.',
   'siyasi.1': 'Divan’ın en eski üyesine.',
   'siyasi.2': 'Arşivciler loncası; kayıtları onlar tutuyor.',
   'siyasi.3': 'Anı satışından alınan paydan.',
@@ -77,7 +77,7 @@ export const SORU_ORNEKLERI: Record<string, string> = {
   'haritasiz.2': 'Güneyden gelen tuzlu kâğıt.',
   'haritasiz.3': 'Liman yakınında anlaşılmayan bir şarkı dili.',
   'haritasiz.4': '"Büyük Unutuş" yılı.',
-  'haritasiz.5': 'Deniz aşırı bir şehirde anıların hiç alınmadığı.',
+  'haritasiz.5': 'Denizaşırı bir şehirde anıların hiç alınmadığı.',
 
   'cekirdek.1': 'Lale, vergiye verilmiş kardeşi Deniz’in dosyasını bulmak istiyor.',
   'cekirdek.2': 'Hafıza Divanı ve Lale’nin "kayıtlar yalan söylemez" inancı.',

@@ -8,6 +8,7 @@ import * as A from '@automerge/automerge/slim';
 import { duzMetin } from '../alan/metin-sema';
 import { eksenYili, karsilastir, tarihCoz, yilBasi, yilYazisi, type EvrenTarihi, type ZamanSeti } from '../alan/tarih';
 import { kelimeler, turkceKarsilastir } from '../alan/turkce';
+import { turBul } from '../alan/turler';
 import type { CizelgeOgesi, HaritaAyrintisi, HaritaCizimi, HaritaIsareti, KisaKayit, YogunlukIstegi, YogunlukKaydi, YogunlukSayilari, YogunlukSatiri, YogunlukSonucu } from '../veri/api';
 import type { EvrenVt } from './evren-vt';
 import { metinBelgesi, zamanSetiOku } from './izdusum';
@@ -167,7 +168,7 @@ export function oku(e: EvrenVt, s: YogunlukIstegi, cizelgeOku: () => CizelgeOges
   const sonuc = say(kayitlar, z, s, h);
   return { ...sonuc, eserler, haritalar: haritaListesi.map((h) => ({ kod: h.kod, ad: h.ad })), turler: [...new Set(tum.map((k) => k.tur as string))].sort(turkceKarsilastir), harita: h ? { kod: h.kod, ad: h.ad } : null,
     zarf: { tur: 'bu kurallara göre zorunlu sonuç', hukum: 'çözüm bulundu', guncellik: 'güncel',
-      kapsam: `${s.baslangic} – ${s.bitis}; ${s.adim} yıllık dilimler; ${s.eser ? eserler.find((e) => e.kod === s.eser)!.ad : 'bütün eserler ve kayıtlar'}; ${s.tur ?? 'bütün kayıt türleri'}; ${h?.ad ?? 'harita seçilmedi'}`,
+      kapsam: `${s.baslangic} – ${s.bitis}; ${s.adim} yıllık dilimler; ${s.eser ? eserler.find((e) => e.kod === s.eser)!.ad : 'bütün eserler ve kayıtlar'}; ${s.tur ? turBul(s.tur).ad : 'bütün kayıt türleri'}; ${h?.ad ?? 'harita seçilmedi'}`,
       dayanak: [`Ana takvim: ${z.ana.ad}, ${z.ana.surum}. sürüm.`, `${kayitlar.length} ayrı kayıt; her kaydın dağılımı ve sayıldığı yerler aşağıda listelenir.`, 'Olay, sahne, kelime ve kayıt ayrı ayrı sayılır; biri ötekinin yerine geçmez.'],
       varsayimlar: ['Zaman dilimleri seçilen başlangıç yılında başlar. Tarih bütünüyle tek dilimdeyse kesin sayılır; diğer olası dilimlerde yalnızca üst sınıra katılır. Üst sınırlar toplanamaz.',
         'Eser kapsamı: kendi sahneleri, bu sahnelerin metin bağlantıları, anlattığı olaylar, seçilmiş yerler ve açıkça bağlanmış katılımcılar. Serbest yazıdan anlam çıkarılmaz.',

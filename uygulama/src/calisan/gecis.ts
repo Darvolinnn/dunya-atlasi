@@ -97,7 +97,7 @@ export function asamaIzinUyarisi(e: EvrenVt, rota: string, yolcular: KisaKayit[]
   for (const s of izinler) for (const y of yolcular) {
     const d = izinDurumu(e, y.kod, s.kayit!, v);
     if (d === 'gecerli' || d === 'tarih_yok') continue;
-    sorunlar.push(`${y.ad}: ${kisa(e, s.kayit)?.ad ?? 'gereken izin'} ${d === 'yok' ? 'kayıtlı değil' : d === 'bitmis' ? 'geçide varıldığında bitmiş' : d === 'baslamamis' ? 'geçide varıldığında henüz başlamamış' : 'geçerliliği belirsiz'}`);
+    sorunlar.push(`${y.ad}: ${kisa(e, s.kayit)?.ad ?? 'gereken izin'} ${d === 'yok' ? 'kayıtlı değil' : d === 'bitmis' ? 'geçide varıldığında bitmiş' : d === 'baslamamis' ? 'geçide varıldığında henüz başlamamış' : 'için geçerlilik belirsiz'}`);
   }
   return sorunlar.length ? `Geçiş izni: ${sorunlar.join('; ')}. Program geçişi engellemez, ama bir açıklama gerekebilir.` : null;
 }

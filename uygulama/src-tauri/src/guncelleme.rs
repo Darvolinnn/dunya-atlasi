@@ -27,9 +27,14 @@ pub const DRIVE_ADI: &str = "guncelleme-tablet.apk";
 #[cfg(target_os = "android")]
 pub const YEREL_AD: &str = "Dunya-Atlasi-tablet.apk";
 /// Program açıldıktan bu kadar sonra ilk bakış (açılıştaki eşitlemeyi bekletmesin).
+#[cfg(target_os = "android")]
+pub const ILK_BEKLEME: Duration = Duration::from_secs(20);
+#[cfg(not(target_os = "android"))]
 pub const ILK_BEKLEME: Duration = Duration::from_secs(90);
 /// Sonraki bakışlar arasındaki süre.
 pub const ARALIK: Duration = Duration::from_secs(3 * 3600);
+/// Güncelleme durumu değiştiğinde (ör. indirme bitince) sayfaya gönderilen olay adı.
+pub const OLAY_ADI: &str = "guncelleme-durumu";
 /// Aynı derleme en çok bu kadar kez kurulmaya çalışılır; kurulum hep yarıda kalıyorsa her kapanışta denenmez.
 const EN_COK_DENEME: u32 = 3;
 
@@ -37,6 +42,69 @@ const EN_COK_DENEME: u32 = 3;
 /// ve o zaman program kendini güncellemez.
 pub fn derleme() -> Option<u64> {
     option_env!("DUNYA_DERLEME").and_then(|s| s.trim().parse().ok())
+}
+
+/// Şimdiki zaman (Unix milisaniye).
+pub fn simdi_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+/// Arayüze verilen güncelleme durumu (K47): kurulu derleme, hazır yeni derleme, son denetim zamanı ve sonucu.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct DurumOzeti {
+    pub kurulu: Option<u64>,
+    pub hazir: Option<u64>,
+    pub son_denetim: Option<u64>,
+    /// "bekleniyor" | "denetleniyor" | "indiriliyor" | "guncel" | "hazir" | "hata"
+    pub sonuc: String,
+    pub neden: Option<String>,
+}
+
+/// Çalışan uygulamada son güncelleme denetiminin saklandığı durum ve eşzamanlı denetim kilidi.
+pub struct Durum {
+    ozet: std::sync::Mutex<DurumOzeti>,
+    kilit: tokio::sync::Mutex<()>,
+}
+
+impl Durum {
+    pub fn yeni(kurulu: Option<u64>, hazir: Option<u64>) -> Self {
+        let (sonuc, neden) = match (kurulu, hazir) {
+            (None, _) => (
+                "hata".to_string(),
+                Some("Bu kurulumda sürüm bilgisi yok; kendiliğinden güncelleme kapalı.".to_string()),
+            ),
+            (Some(_), Some(_)) => ("hazir".to_string(), None),
+            (Some(_), None) => ("bekleniyor".to_string(), None),
+        };
+        Durum {
+            ozet: std::sync::Mutex::new(DurumOzeti {
+                kurulu,
+                hazir,
+                son_denetim: None,
+                sonuc,
+                neden,
+            }),
+            kilit: tokio::sync::Mutex::new(()),
+        }
+    }
+
+    pub fn ozet(&self) -> DurumOzeti {
+        self.ozet.lock().unwrap().clone()
+    }
+
+    pub fn guncelle(&self, f: impl FnOnce(&mut DurumOzeti)) -> DurumOzeti {
+        let mut g = self.ozet.lock().unwrap();
+        f(&mut g);
+        g.clone()
+    }
+
+    pub fn kilit(&self) -> &tokio::sync::Mutex<()> {
+        &self.kilit
+    }
 }
 
 /// İndirilmiş, parmak izi denetlenmiş ve kurulmayı bekleyen sürüm.
@@ -134,12 +202,32 @@ fn istemci() -> Result<reqwest::Client, String> {
         .connect_timeout(Duration::from_secs(30))
         .timeout(Duration::from_secs(45 * 60))
         .build()
-        .map_err(|_| "Drive'a bağlanılamadı.".to_string())
+        .map_err(|_| "İnternet bağlantısı yok ya da Drive'a ulaşılamadı.".to_string())
+}
+
+fn durum_hatasi(kod: reqwest::StatusCode) -> String {
+    if kod == reqwest::StatusCode::UNAUTHORIZED || kod == reqwest::StatusCode::FORBIDDEN {
+        "Google Drive izni yok ya da süresi dolmuş. Yeniden bağlanın.".to_string()
+    } else {
+        "Drive'dan yanıt alınamadı.".to_string()
+    }
 }
 
 /// Drive'a bakar; bu programdan yeni derleme varsa indirip denetler. Dönen değer kurulmaya hazır sürümdür.
 /// `api`: Drive adresi (sınamada sahte sunucu).
+#[cfg_attr(not(test), allow(dead_code))]
 pub async fn denetle(api: &str, jeton: &str, klasor: &Klasor, kendi: u64) -> Result<Option<Hazir>, String> {
+    denetle_izleyerek(api, jeton, klasor, kendi, |_| {}).await
+}
+
+/// `denetle` ile aynıdır; indirme başlamadan önce yeni derleme numarasıyla `indiriliyor` çağrılır.
+pub async fn denetle_izleyerek(
+    api: &str,
+    jeton: &str,
+    klasor: &Klasor,
+    kendi: u64,
+    mut indiriliyor: impl FnMut(u64),
+) -> Result<Option<Hazir>, String> {
     let h = istemci()?;
     let r = h
         .get(format!("{api}/files"))
@@ -152,11 +240,11 @@ pub async fn denetle(api: &str, jeton: &str, klasor: &Klasor, kendi: u64) -> Res
         ])
         .send()
         .await
-        .map_err(|_| "Drive'a ulaşılamadı.".to_string())?;
+        .map_err(|_| "İnternet bağlantısı yok ya da Drive'a ulaşılamadı.".to_string())?;
     if !r.status().is_success() {
-        return Err(format!("Drive yanıtı: {}", r.status().as_u16()));
+        return Err(durum_hatasi(r.status()));
     }
-    let liste: Liste = r.json().await.map_err(|_| "Drive'ın yanıtı okunamadı.".to_string())?;
+    let liste: Liste = r.json().await.map_err(|_| "Drive'dan gelen bilgi okunamadı.".to_string())?;
     // Birden çok dosya varsa (iki derleme aynı anda yüklediyse) en yenisi alınır.
     let en_yeni = liste
         .files
@@ -167,16 +255,20 @@ pub async fn denetle(api: &str, jeton: &str, klasor: &Klasor, kendi: u64) -> Res
             sha_gecerli(&sha).then_some((derleme, sha, d.id))
         })
         .max_by_key(|x| x.0);
-    let Some((derleme, sha256, id)) = en_yeni.filter(|x| x.0 > kendi) else {
+    let Some((derleme, sha256, id)) = en_yeni else {
+        return Err("Drive'da güncelleme dosyası bulunamadı.".into());
+    };
+    if derleme <= kendi {
         klasor.hazir(kendi);
         return Ok(None);
-    };
+    }
     if let Some(h) = klasor.hazir(kendi) {
         if h.derleme == derleme && h.sha256 == sha256 {
             return Ok(Some(h));
         }
     }
-    klasor.temizle();
+    indiriliyor(derleme);
+    // Önceki doğrulanmış sürüm yeni indirme başarıyla bitene dek korunur; indirme koparsa kaybolmaz.
     std::fs::create_dir_all(&klasor.0).map_err(|_| "İndirme klasörü açılamadı.".to_string())?;
     let gecici = klasor.0.join(format!("{YEREL_AD}.indiriliyor"));
     let indirildi = indir(&h, api, jeton, &id, &gecici).await;
@@ -190,7 +282,7 @@ pub async fn denetle(api: &str, jeton: &str, klasor: &Klasor, kendi: u64) -> Res
     // Dosya indirilirken Drive'da yenisi yüklendiyse parmak izi tutmaz: kurulmaz, sonraki bakışta yenisi iner.
     if ozet != sha256 {
         let _ = std::fs::remove_file(&gecici);
-        return Err("İndirilen dosyanın parmak izi tutmadı.".into());
+        return Err("İndirilen dosyanın parmak izi tutmadı; güvenlik için silindi.".into());
     }
     std::fs::rename(&gecici, klasor.dosya()).map_err(|_| "İndirilen dosya yerine konamadı.".to_string())?;
     let hazir = Hazir { derleme, sha256, denemeler: 0 };
@@ -205,13 +297,13 @@ async fn indir(h: &reqwest::Client, api: &str, jeton: &str, id: &str, hedef: &Pa
         .query(&[("alt", "media")])
         .send()
         .await
-        .map_err(|_| "Drive'a ulaşılamadı.".to_string())?;
+        .map_err(|_| "İnternet bağlantısı yok ya da Drive'a ulaşılamadı.".to_string())?;
     if !r.status().is_success() {
-        return Err(format!("Drive yanıtı: {}", r.status().as_u16()));
+        return Err(durum_hatasi(r.status()));
     }
     let mut f = tokio::fs::File::create(hedef).await.map_err(|_| "İndirme dosyası açılamadı.".to_string())?;
     let mut s = Sha256::new();
-    while let Some(parca) = r.chunk().await.map_err(|_| "İndirme yarıda kaldı.".to_string())? {
+    while let Some(parca) = r.chunk().await.map_err(|_| "İndirme yarıda kaldı. İnternet bağlantısını denetleyin.".to_string())? {
         s.update(&parca);
         f.write_all(&parca).await.map_err(|_| "İndirme diske yazılamadı.".to_string())?;
     }
@@ -356,5 +448,97 @@ mod sinama {
         k.bilgi_yaz(&Hazir { derleme: 120, sha256: ozet(b"kurulum"), denemeler: 0 });
         assert_eq!(k.kurulacak(100), None);
         assert!(!k.dosya().exists());
+    }
+
+    async fn sahte_hata_sunucusu(durum_satiri: &'static str) -> String {
+        let d = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let adres = format!("http://{}", d.local_addr().unwrap());
+        tokio::spawn(async move {
+            if let Ok((mut a, _)) = d.accept().await {
+                let mut t = vec![0u8; 4096];
+                let _ = a.read(&mut t).await;
+                let yanit = format!("HTTP/1.1 {durum_satiri}\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{{}}");
+                let _ = a.write_all(yanit.as_bytes()).await;
+            }
+        });
+        adres
+    }
+
+    #[tokio::test]
+    async fn dosya_bulunamadi_hatasi_verir() {
+        let (api, _) = sahte_drive(r#"{"files":[]}"#.into(), vec![]).await;
+        let (_g, k) = klasor();
+        let hata = denetle(&api, "j1", &k, 100).await.unwrap_err();
+        assert!(hata.contains("bulunamadı"), "{hata}");
+    }
+
+    #[tokio::test]
+    async fn yetki_hatasi_izin_mesaji_verir() {
+        let api = sahte_hata_sunucusu("401 Unauthorized").await;
+        let (_g, k) = klasor();
+        let hata = denetle(&api, "j1", &k, 100).await.unwrap_err();
+        assert!(hata.contains("izni"), "{hata}");
+    }
+
+    #[tokio::test]
+    async fn baglanti_hatasi_turkce_neden_verir() {
+        let d = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let adres = format!("http://{}", d.local_addr().unwrap());
+        drop(d);
+        let (_g, k) = klasor();
+        let hata = denetle(&adres, "j1", &k, 100).await.unwrap_err();
+        assert!(hata.contains("ulaşılamadı"), "{hata}");
+    }
+
+    #[tokio::test]
+    async fn indiriliyor_geri_cagrimi_yalniz_indirmede_calisir() {
+        let icerik = b"yeni paket".to_vec();
+        let liste = format!(r#"{{"files":[{{"id":"yeni","appProperties":{{"derleme":"120","sha256":"{}"}}}}]}}"#, ozet(&icerik));
+        let (api, _) = sahte_drive(liste, icerik).await;
+        let (_g, k) = klasor();
+        let mut bildirilen = Vec::new();
+        let h = denetle_izleyerek(&api, "j1", &k, 100, |d| bildirilen.push(d)).await.unwrap().unwrap();
+        assert_eq!(h.derleme, 120);
+        assert_eq!(bildirilen, vec![120]);
+        // İkinci bakışta zaten inmiş olduğu için yeniden indiriliyor bildirimi yapılmaz.
+        bildirilen.clear();
+        assert_eq!(denetle_izleyerek(&api, "j1", &k, 100, |d| bildirilen.push(d)).await.unwrap(), Some(h));
+        assert!(bildirilen.is_empty());
+    }
+
+    #[test]
+    fn durum_saklanir_ve_guncellenir() {
+        let d0 = Durum::yeni(None, None);
+        assert_eq!(d0.ozet().sonuc, "hata");
+        assert!(d0.ozet().neden.as_deref().unwrap_or("").contains("sürüm bilgisi"));
+
+        let d1 = Durum::yeni(Some(569), Some(577));
+        assert_eq!(d1.ozet().sonuc, "hazir");
+        assert_eq!(d1.ozet().hazir, Some(577));
+
+        let d2 = Durum::yeni(Some(569), None);
+        assert_eq!(d2.ozet().sonuc, "bekleniyor");
+        let son = d2.guncelle(|x| {
+            x.son_denetim = Some(1_700_000_000_000);
+            x.sonuc = "guncel".into();
+        });
+        assert_eq!(son.sonuc, "guncel");
+        assert_eq!(d2.ozet().son_denetim, Some(1_700_000_000_000));
+    }
+
+    #[tokio::test]
+    async fn yeni_indirme_basarisizsa_onceki_hazir_surum_korunur() {
+        let icerik = b"hazir kurulum 120".to_vec();
+        let liste1 = format!(r#"{{"files":[{{"id":"v120","appProperties":{{"derleme":"120","sha256":"{}"}}}}]}}"#, ozet(&icerik));
+        let (api1, _) = sahte_drive(liste1, icerik.clone()).await;
+        let (_g, k) = klasor();
+        let h1 = denetle(&api1, "j1", &k, 100).await.unwrap().unwrap();
+        assert_eq!(h1.derleme, 120);
+        // Daha yeni 130 sürümü parmak izi uyuşmazlığıyla başarısız olur; 120 korunmalıdır.
+        let liste2 = format!(r#"{{"files":[{{"id":"v130","appProperties":{{"derleme":"130","sha256":"{}"}}}}]}}"#, "c".repeat(64));
+        let (api2, _) = sahte_drive(liste2, b"bozuk 130".to_vec()).await;
+        assert!(denetle(&api2, "j1", &k, 100).await.is_err());
+        assert_eq!(k.hazir(100), Some(h1));
+        assert_eq!(std::fs::read(k.dosya()).unwrap(), icerik);
     }
 }

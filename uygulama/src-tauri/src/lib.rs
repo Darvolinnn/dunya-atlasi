@@ -8,7 +8,7 @@ mod guncelleme;
 mod yerel_yedek;
 
 use tauri::ipc::{InvokeBody, Request, Response};
-use tauri::{webview::NewWindowResponse, Manager, WebviewUrl, WebviewWindowBuilder};
+use tauri::{webview::NewWindowResponse, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
 
 /// Drive izni (TK3). Masaüstü istemcisi derlemeye konmamışsa `None` döner; program o zaman eski yoldan bağlanır.
 /// `sessiz` (program açılırken): yalnız saklı anahtarla bağlanır, tarayıcı açılmaz; anahtar yoksa `None`.
@@ -156,7 +156,7 @@ macro_rules! istekler {
     () => {
         tauri::generate_handler![
             google_izin, google_cikis, yerel_yedek_yeri, yerel_yedek_listele, yerel_yedek_oku, yerel_yedek_yaz,
-            yerel_yedek_sil, yerel_yedek_klasoru_ac, pencereyi_kapat, guncelleme_durumu
+            yerel_yedek_sil, yerel_yedek_klasoru_ac, pencereyi_kapat, guncelleme_durumu, guncelleme_denetle
         ]
     };
 }
@@ -166,30 +166,117 @@ fn guncelleme_klasoru<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Option<gu
     app.path().app_cache_dir().ok().map(|d| guncelleme::Klasor(d.join("guncelleme")))
 }
 
-/// İndirilmiş ve kurulmayı bekleyen yeni sürüm (tablette "Güncelle" şeridi için); yoksa `None`.
-#[derive(serde::Serialize)]
-struct GuncellemeBilgisi {
-    derleme: u64,
-}
-
+/// Son güncelleme denetiminin durumu ve varsa kurulmaya hazır yeni sürüm (K47).
 #[tauri::command]
-fn guncelleme_durumu<R: tauri::Runtime>(app: tauri::AppHandle<R>) -> Option<GuncellemeBilgisi> {
-    let kendi = guncelleme::derleme()?;
-    guncelleme_klasoru(&app)?.hazir(kendi).map(|h| GuncellemeBilgisi { derleme: h.derleme })
+fn guncelleme_durumu<R: tauri::Runtime>(app: tauri::AppHandle<R>) -> guncelleme::DurumOzeti {
+    let g = app.state::<guncelleme::Durum>();
+    let mut o = g.ozet();
+    if let (Some(kendi), Some(klasor)) = (guncelleme::derleme(), guncelleme_klasoru(&app)) {
+        let hazir = klasor.hazir(kendi).map(|h| h.derleme);
+        if hazir != o.hazir {
+            o = g.guncelle(|d| {
+                d.hazir = hazir;
+                if hazir.is_some() && d.sonuc == "bekleniyor" {
+                    d.sonuc = "hazir".into();
+                } else if hazir.is_none() && d.sonuc == "hazir" {
+                    d.sonuc = "bekleniyor".into();
+                }
+            });
+        }
+    }
+    o
 }
 
-/// Arka planda Drive'a bakar (K47). Drive'a bağlı değilse (saklı Google bağlantısı yoksa) bir şey yapmaz.
+/// Kullanıcının "Şimdi denetle" düğmesiyle hemen güncelleme araması (K47).
+#[tauri::command]
+async fn guncelleme_denetle<R: tauri::Runtime>(app: tauri::AppHandle<R>) -> guncelleme::DurumOzeti {
+    guncelleme_denetle_ic(&app).await
+}
+
+/// Drive'da yeni sürüm arar, varsa indirir; her aşamada sonucu saklar ve sayfaya `guncelleme-durumu` olayı gönderir.
+async fn guncelleme_denetle_ic<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> guncelleme::DurumOzeti {
+    let g = app.state::<guncelleme::Durum>();
+    let Ok(_kilit) = g.kilit().try_lock() else {
+        return g.ozet();
+    };
+    let yay = |o: &guncelleme::DurumOzeti| {
+        let _ = app.emit(guncelleme::OLAY_ADI, o);
+    };
+    let hata_yaz = |neden: String| {
+        let o = g.guncelle(|d| {
+            d.son_denetim = Some(guncelleme::simdi_ms());
+            d.sonuc = "hata".into();
+            d.neden = Some(neden);
+        });
+        yay(&o);
+        o
+    };
+    let Some(kendi) = guncelleme::derleme() else {
+        return hata_yaz("Bu kurulumda sürüm bilgisi yok; kendiliğinden güncelleme kapalı.".into());
+    };
+    let Some(ist) = google::derlemedeki_istemci() else {
+        return hata_yaz("Bu kurulumda Google bağlantısı yok.".into());
+    };
+    let Some(klasor) = guncelleme_klasoru(app) else {
+        return hata_yaz("İndirme klasörü bulunamadı.".into());
+    };
+    let bas = g.guncelle(|d| {
+        d.kurulu = Some(kendi);
+        d.hazir = klasor.hazir(kendi).map(|h| h.derleme);
+        d.sonuc = "denetleniyor".into();
+        d.neden = None;
+    });
+    yay(&bas);
+
+    let durum = app.state::<google::Durum>();
+    let izin = match durum.izin(&ist, &google::Uclar::default(), None, true, |_| Err(String::new())).await {
+        Ok(Some(i)) => i,
+        Ok(None) => return hata_yaz("Google Drive'a bağlı değil.".into()),
+        Err(e) => return hata_yaz(e),
+    };
+
+    let sonuc = guncelleme::denetle_izleyerek(guncelleme::DRIVE, &izin.jeton, &klasor, kendi, |yeni| {
+        let o = g.guncelle(|d| {
+            d.sonuc = "indiriliyor".into();
+            d.neden = Some(format!("Yeni sürüm (derleme {yeni}) indiriliyor…"));
+        });
+        yay(&o);
+    })
+    .await;
+
+    let o = match sonuc {
+        Ok(Some(h)) => g.guncelle(|d| {
+            d.hazir = Some(h.derleme);
+            d.son_denetim = Some(guncelleme::simdi_ms());
+            d.sonuc = "hazir".into();
+            d.neden = None;
+        }),
+        Ok(None) => g.guncelle(|d| {
+            d.hazir = None;
+            d.son_denetim = Some(guncelleme::simdi_ms());
+            d.sonuc = "guncel".into();
+            d.neden = None;
+        }),
+        Err(e) => g.guncelle(|d| {
+            d.hazir = klasor.hazir(kendi).map(|h| h.derleme);
+            d.son_denetim = Some(guncelleme::simdi_ms());
+            d.sonuc = "hata".into();
+            d.neden = Some(e);
+        }),
+    };
+    yay(&o);
+    o
+}
+
+/// Arka planda Drive'a bakar (K47). İlk denetimden sonra birkaç saatte bir yinelenir; sonuç her zaman saklanır.
 fn guncellemeyi_izle<R: tauri::Runtime>(app: tauri::AppHandle<R>) {
-    let Some(kendi) = guncelleme::derleme() else { return };
-    let Some(ist) = google::derlemedeki_istemci() else { return };
+    if guncelleme::derleme().is_none() || google::derlemedeki_istemci().is_none() {
+        return;
+    }
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(guncelleme::ILK_BEKLEME).await;
         loop {
-            let durum = app.state::<google::Durum>();
-            let izin = durum.izin(&ist, &google::Uclar::default(), None, true, |_| Err(String::new())).await;
-            if let (Ok(Some(izin)), Some(klasor)) = (izin, guncelleme_klasoru(&app)) {
-                let _ = guncelleme::denetle(guncelleme::DRIVE, &izin.jeton, &klasor, kendi).await;
-            }
+            guncelleme_denetle_ic(&app).await;
             tokio::time::sleep(guncelleme::ARALIK).await;
         }
     });
@@ -268,6 +355,9 @@ pub fn run() {
             app.manage(google::Durum::yeni(Box::new(google::DosyaKasasi(app.path().app_data_dir()?.join("google-yenileme")))));
             #[cfg(desktop)]
             app.manage(google::Durum::default());
+            let kurulu = guncelleme::derleme();
+            let hazir = kurulu.and_then(|k| guncelleme_klasoru(app.handle())?.hazir(k).map(|h| h.derleme));
+            app.manage(guncelleme::Durum::yeni(kurulu, hazir));
             #[cfg(all(feature = "mcp", debug_assertions))]
             app.add_capability(include_str!("../capabilities-mcp.json"))?;
             ana_pencere(app)?;
@@ -340,7 +430,9 @@ mod sinama {
 
     fn pencere(adres: &str, yedek_yeri: Option<std::path::PathBuf>) -> (tauri::App<MockRuntime>, tauri::WebviewWindow<MockRuntime>) {
         use super::*;
-        let mut kurucu = mock_builder().manage(super::google::Durum::yeni(Box::new(KasaYok)));
+        let mut kurucu = mock_builder()
+            .manage(super::google::Durum::yeni(Box::new(KasaYok)))
+            .manage(super::guncelleme::Durum::yeni(None, None));
         if let Some(y) = yedek_yeri {
             kurucu = kurucu.manage(SinamaYedekYeri(y));
         }
@@ -383,6 +475,15 @@ mod sinama {
         cagir("http://localhost:41730", "google_cikis").unwrap();
         let e = cagir("http://localhost:9999", "google_cikis").unwrap_err();
         assert!(e.contains("not allowed"), "{e}");
+    }
+
+    #[test]
+    fn yerel_adresten_guncelleme_istekleri_izinli() {
+        for komut in ["guncelleme_durumu", "guncelleme_denetle"] {
+            cagir("http://localhost:41730", komut).unwrap();
+            let e = cagir("http://localhost:9999", komut).unwrap_err();
+            assert!(e.contains("not allowed"), "{komut}: {e}");
+        }
     }
 
     #[test]

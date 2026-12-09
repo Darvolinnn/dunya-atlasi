@@ -230,7 +230,7 @@ export function bolumBolGeriAl(b: AnlatiBaglami, yeni: string, eski: string) {
  *  döndürür ve yerine dokunmaz. */
 export function bolumTuruYap(b: AnlatiBaglami, bolum: string, tur: 'onsoz' | 'sonsoz' | null) {
   const { e } = b;
-  if (turu(e, bolum) !== 'bolum') throw new Error('Yalnızca bir bölüm önsöz ya da sonsöz olabilir.');
+  if (turu(e, bolum) !== 'bolum') throw new Error('Yalnızca bir bölüm ön söz ya da son söz olabilir.');
   const eser = ustBul(e, bolum);
   const ham = e.db.selectValue("SELECT deger FROM alan_degerleri WHERE kayit=? AND alan='bolum_turu'", [bolum]);
   const eski = typeof ham === 'string' ? JSON.parse(ham) as string : null;

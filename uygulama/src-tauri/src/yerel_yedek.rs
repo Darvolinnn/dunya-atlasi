@@ -29,7 +29,7 @@ pub fn ad_gecerli(ad: &str) -> bool {
         && ad != ".."
         && !ad.ends_with('.')
         && !ad.ends_with(' ')
-        && !ad.ends_with(GECICI_EK)
+        && !ad.to_ascii_lowercase().ends_with(GECICI_EK)
         && !ad.chars().any(|c| c.is_control() || matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|'))
         && !aygit_adi(ad)
 }
@@ -177,7 +177,7 @@ mod sinama {
     fn klasorun_disina_cikilamaz() {
         let kok = gecici_klasor("sinir");
         let k = Klasor::new(kok.join(KLASOR_ADI));
-        for ad in ["../disari.txt", "..", "a/b", "a\\b", "C:x", "kotu?", "", "sonu nokta.", "x.yaziliyor"] {
+        for ad in ["../disari.txt", "..", "a/b", "a\\b", "C:x", "kotu?", "", "sonu nokta.", "x.yaziliyor", "x.YAZILIYOR", "x.Yaziliyor"] {
             assert!(k.yaz("", ad, b"x").is_err(), "{ad}");
             assert!(k.oku("", ad).is_err(), "{ad}");
             assert!(k.sil("", ad).is_err(), "{ad}");

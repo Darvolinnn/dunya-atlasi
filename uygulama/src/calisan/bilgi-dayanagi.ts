@@ -91,7 +91,7 @@ export function bilgiDenetimi(e: EvrenVt): { bulgular: BilgiBulgusu[]; denetlene
       if (k === 'sonra') continue;
       bulgular.push({
         anahtar: `denetim:bilgi:${m.kod}`, hukum: k === 'once' ? 'celiski' : 'olasi', kayitlar, fikir,
-        baslik: `${kisi.ad} “${yazi.split(' · ')[0]}” bilgisine göre davranıyor (${metinKaydi.ad}, ${sahneT.ifade}), ama bunu ${ogrenme.ifade}${nerede ? ` ${nerede}` : ''} öğreniyor`,
+        baslik: `${kisi.ad} “${yazi.split(' · ')[0]}” bilgisine göre davranıyor (${metinKaydi.ad}, ${sahneT.ifade}), ama bunu ${ogrenme.ifade} tarihinde${nerede ? `, ${nerede}` : ''} öğreniyor`,
         dayanak: `${parca} “bilgiye dayanıyor” diye işaretlendi. Sahnenin tarihi ${sahneT.ifade}; bilginin başladığı an ${ogrenme.ifade}.${k === 'belirsiz' ? ' Tarihlerin hassasiyeti hangisinin önce olduğunu ayırmaya yetmiyor.' : ''}`,
         imza: JSON.stringify([sahneT.eksen, ogrenme.eksen]),
       });

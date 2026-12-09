@@ -35,12 +35,15 @@ export function ortala(v: EditorView) {
 
 export function daktiloEklentisi() {
   let klavye = false;
+  let bilesim = false;
   return new Plugin({
     props: {
       handleDOMEvents: {
         keydown: () => { klavye = true; return false; },
         mousedown: () => { klavye = false; return false; },
         touchstart: () => { klavye = false; return false; },
+        compositionstart: () => { bilesim = true; return false; },
+        compositionend: () => { bilesim = false; klavye = true; return false; },
       },
     },
     view(v) {
@@ -48,7 +51,7 @@ export function daktiloEklentisi() {
       addEventListener(DAKTILO_ACILDI, acildi);
       return {
         update(v, onceki) {
-          if (klavye && (v.state.doc !== onceki.doc || !v.state.selection.eq(onceki.selection))) ortala(v);
+          if (klavye && !bilesim && (v.state.doc !== onceki.doc || !v.state.selection.eq(onceki.selection))) ortala(v);
         },
         destroy() { removeEventListener(DAKTILO_ACILDI, acildi); },
       };

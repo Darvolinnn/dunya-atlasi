@@ -208,7 +208,7 @@ export const ESER_CALISMA: Secenek[] = [
   { kod: 'duzeltme', ad: 'Düzeltme' }, { kod: 'bitti', ad: 'Bitti' }, { kod: 'yayimlandi', ad: 'Yayımlandı' },
 ];
 /** Bölümün türü (K46): önsöz ve sonsöz numarasız çıkar; boş değer olağan bölümdür. */
-export const BOLUM_TURLERI: Secenek[] = [{ kod: 'onsoz', ad: 'Önsöz' }, { kod: 'sonsoz', ad: 'Sonsöz' }];
+export const BOLUM_TURLERI: Secenek[] = [{ kod: 'onsoz', ad: 'Ön söz' }, { kod: 'sonsoz', ad: 'Son söz' }];
 export const SAHNE_CALISMA: Secenek[] = [
   { kod: 'planlandi', ad: 'Planlandı' }, { kod: 'ilk_taslak', ad: 'İlk taslak' }, { kod: 'duzenleniyor', ad: 'Düzenleniyor' }, { kod: 'gozden_gecirildi', ad: 'Gözden geçirildi' },
 ];
@@ -260,7 +260,7 @@ const VARSAYILANLAR: Record<string, Sablon> = {
   eser: { alanlar: [{ kod: 'calisma', ad: 'Çalışma durumu', tur: 'secim', secenekler: ESER_CALISMA, ipucu: 'Yazım aşaması; karar durumundan ayrıdır' }], sorular: sorular('cekirdek', 'eser') },
   bolum: {
     alanlar: [
-      { kod: 'bolum_turu', ad: 'Bölümün türü', tur: 'secim', secenekler: BOLUM_TURLERI, ipucu: 'Önsöz ve sonsöz kitapta numarasız çıkar' },
+      { kod: 'bolum_turu', ad: 'Bölümün türü', tur: 'secim', secenekler: BOLUM_TURLERI, ipucu: 'Ön söz ve son söz kitapta numarasız çıkar' },
       { kod: 'amac', ad: 'Amacı', tur: 'metin', ipucu: 'Bu bölüm ne yapıyor? Mantar panoda kartın üstünde görünür' },
       { kod: 'calisma', ad: 'Çalışma durumu', tur: 'secim', secenekler: SAHNE_CALISMA },
     ],

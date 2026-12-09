@@ -79,8 +79,8 @@ export function VerasetBolumu({ istemci, evren, kod, surum }: { istemci: Istemci
         </select>
         {kural && kural.tur !== 'secim' && (
           <>
-            <label class="kucuk"><input type="checkbox" checked={k.evlatlik} onChange={(e) => yaz({ evlatlik: (e.target as HTMLInputElement).checked })} /> Evlatlık varis olur</label>
-            <label class="kucuk"><input type="checkbox" checked={k.evlilikDisi} onChange={(e) => yaz({ evlilikDisi: (e.target as HTMLInputElement).checked })} /> Evlilik dışı çocuk varis olur</label>
+            <label class="kucuk"><input type="checkbox" checked={k.evlatlik} onChange={(e) => yaz({ evlatlik: (e.target as HTMLInputElement).checked })} /> Evlatlık vâris olur</label>
+            <label class="kucuk"><input type="checkbox" checked={k.evlilikDisi} onChange={(e) => yaz({ evlilikDisi: (e.target as HTMLInputElement).checked })} /> Evlilik dışı çocuk vâris olur</label>
           </>
         )}
       </div>
