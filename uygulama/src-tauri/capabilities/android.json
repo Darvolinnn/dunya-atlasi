@@ -4,6 +4,6 @@
   "platforms": ["android"],
   "windows": ["ana"],
   "permissions": [
-    "core:default", "allow-guncelleme-durumu", "allow-google-izin", "allow-google-cikis"
+    "core:default", "allow-guncelleme-durumu", "allow-guncelleme-denetle", "allow-google-izin", "allow-google-cikis"
   ]
 }

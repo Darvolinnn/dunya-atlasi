@@ -73,7 +73,8 @@ export function dosyaDenetle(v: unknown): string | null {
   const d = v as Partial<KanitDosyasi> | null;
   if (!d || typeof d !== 'object' || d.bicim !== KANIT_BICIMI) return 'Bu dosya bir yazarlık kanıtı dosyası değil.';
   if (d.surum !== 1) return 'Bu kanıt dosyası programın daha yeni bir sürümüyle yapılmış.';
-  if (!Array.isArray(d.halkalar) || typeof d.son !== 'string' || !d.eser || typeof d.eser.kod !== 'string') return 'Kanıt dosyası eksik ya da bozuk.';
+  if (!Array.isArray(d.halkalar) || typeof d.son !== 'string' || !d.eser || typeof d.eser.kod !== 'string' || typeof d.eser.ad !== 'string'
+    || typeof d.olusturma !== 'string' || !Number.isFinite(Date.parse(d.olusturma))) return 'Kanıt dosyası eksik ya da bozuk.';
   const hex = (x: unknown) => typeof x === 'string' && /^[0-9a-f]{64}$/.test(x);
   if (!d.halkalar.every((h) => h && typeof h.sira === 'number' && typeof h.islem === 'string' && typeof h.zaman === 'number' && typeof h.cihaz === 'string'
     && typeof h.sahne === 'string' && typeof h.tur === 'string' && typeof h.kelime === 'number' && hex(h.metin) && hex(h.halka))) return 'Kanıt dosyası eksik ya da bozuk.';

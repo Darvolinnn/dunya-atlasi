@@ -71,3 +71,95 @@ export function goruntuYukle(db: Database, yuva: number) {
     db.exec(`INSERT INTO ${t}(rowid, ${sutunlar}) SELECT goruntu_rowid, ${sutunlar} FROM ${tabloAdi(yuva, t)} ORDER BY goruntu_rowid`);
   }
 }
+
+// ---------- Taşınabilir görüntü (yedek paketi) ----------
+// Yedek paketine isteğe bağlı olarak sonuç tablolarının o anki hâli ayrı bir veritabanı dosyası olarak konur
+// (`goruntu.sqlite`). Geri yüklemede günlüğü baştan uygulamak yerine tablolar bu dosyadan kurulur. Dosya yalnızca bir
+// hızlandırmadır: veri yine paketteki günlüktedir; dosya yoksa, sürümü uymuyorsa ya da bozuksa geri yükleme günlükten kurar.
+export type Sqlite3 = Awaited<ReturnType<typeof import('@sqlite.org/sqlite-wasm').default>>;
+
+/** Paket.json'daki `goruntu` alanı: dosyayı açmadan uygunluğu söyler. */
+export interface GoruntuBilgisi { izdusumSurumu: number; anahtar: Anahtar; islemSayisi: number; ozet: string }
+
+const TASINAN = 'tg_';
+const TASINAN_BILGI = `${TASINAN}bilgi`;
+/** Dosyanın adı paket içinde. */
+export const GORUNTU_DOSYASI = 'goruntu.sqlite';
+
+/**
+ * Sonuç tablolarının şimdiki hâlini (son uygulanan işlem: anahtar; o ana kadar `islem` işlem) taşınabilir dosya
+ * olarak verir. Satırların eklenme sırası (rowid) korunur. Çalışan veritabanına yalnızca geçici (bellekteki) tablolar
+ * açılır ve hemen silinir.
+ */
+export function goruntuDisaAktar(sqlite3: Sqlite3, db: Database, anahtar: Anahtar, islem: number): Uint8Array {
+  const eskiDepo = Number(db.selectValue('PRAGMA temp_store'));
+  db.exec('PRAGMA temp_store=MEMORY');
+  const sil = () => {
+    for (const t of [...IZDUSUM_TABLOLARI, 'bilgi']) db.exec(`DROP TABLE IF EXISTS temp.${TASINAN}${t}`);
+  };
+  try {
+    sil();
+    for (const t of IZDUSUM_TABLOLARI) db.exec(`CREATE TEMP TABLE ${TASINAN}${t} AS SELECT rowid AS goruntu_rowid, * FROM main.${t}`);
+    db.exec(`CREATE TEMP TABLE ${TASINAN_BILGI}(k TEXT PRIMARY KEY, v TEXT NOT NULL)`);
+    db.exec({
+      sql: `INSERT INTO ${TASINAN_BILGI} VALUES('surum', ?), ('saat', ?), ('kurulum', ?), ('sira', ?), ('islem', ?)`,
+      bind: [String(IZDUSUM_SURUMU), String(anahtar[0]), anahtar[1], String(anahtar[2]), String(islem)],
+    });
+    return sqlite3.capi.sqlite3_js_db_export(db, 'temp');
+  } finally {
+    try { sil(); } finally { db.exec(`PRAGMA temp_store=${eskiDepo}`); }
+  }
+}
+
+/** Taşınabilir dosyayı bellekte açar. Dosya bozuksa (sqlite dosyası değilse) hata verir. */
+function goruntuAc(sqlite3: Sqlite3, veri: Uint8Array): Database {
+  const d = new sqlite3.oo1.DB(':memory:');
+  try {
+    const p = sqlite3.wasm.allocFromTypedArray(veri);
+    const c = sqlite3.capi;
+    d.checkRc(c.sqlite3_deserialize(d.pointer!, 'main', p, veri.byteLength, veri.byteLength, c.SQLITE_DESERIALIZE_FREEONCLOSE | c.SQLITE_DESERIALIZE_RESIZEABLE));
+    return d;
+  } catch (e) { d.close(); throw e; }
+}
+
+/** Taşınabilir dosyanın kendi içindeki bilgi (paket.json'dakiyle karşılaştırmak için). */
+function dosyaBilgisi(d: Database): Pick<GoruntuBilgisi, 'izdusumSurumu' | 'anahtar' | 'islemSayisi'> {
+  const m = new Map(d.selectArrays(`SELECT k, v FROM ${TASINAN_BILGI}`).map((r) => [String(r[0]), String(r[1])]));
+  return { izdusumSurumu: Number(m.get('surum')), anahtar: [Number(m.get('saat')), m.get('kurulum') ?? '', Number(m.get('sira'))], islemSayisi: Number(m.get('islem')) };
+}
+
+/**
+ * Taşınabilir dosyadaki tabloları `db`ye yükler (önce boşaltır). Açık bir veritabanı işleminde çağrılır. Dosya bu
+ * programın tablolarına uymuyorsa (sürüm, sütunlar, bilgi) ya da bozuksa hata verir; çağıran işlemi geri alır.
+ * Bellekte açılan geçici veritabanı her durumda kapatılır.
+ */
+export function goruntuIceAl(sqlite3: Sqlite3, db: Database, veri: Uint8Array, bekle: Pick<GoruntuBilgisi, 'izdusumSurumu' | 'anahtar' | 'islemSayisi'>) {
+  const d = goruntuAc(sqlite3, veri);
+  try {
+    const b = dosyaBilgisi(d);
+    if (b.izdusumSurumu !== IZDUSUM_SURUMU || bekle.izdusumSurumu !== IZDUSUM_SURUMU || b.islemSayisi !== bekle.islemSayisi || karsilastir(b.anahtar, bekle.anahtar) !== 0) {
+      throw new Error('Görüntü paketin bildirdiğiyle tutmuyor.');
+    }
+    for (const t of IZDUSUM_TABLOLARI) {
+      const sutunlar = db.selectObjects(`PRAGMA table_info(${t})`).map((r) => String(r.name));
+      const kaynakSutunlar = d.selectObjects(`PRAGMA table_info(${TASINAN}${t})`).map((r) => String(r.name));
+      if (kaynakSutunlar.join() !== ['goruntu_rowid', ...sutunlar].join()) throw new Error(`Görüntünün "${t}" tablosu bu sürüme uymuyor.`);
+    }
+    for (const t of IZDUSUM_TABLOLARI) {
+      const sutunlar = db.selectObjects(`PRAGMA table_info(${t})`).map((r) => `"${String(r.name)}"`);
+      db.exec(`DELETE FROM ${t}`);
+      const ekle = db.prepare(`INSERT INTO ${t}(rowid, ${sutunlar.join(', ')}) VALUES(?, ${sutunlar.map(() => '?').join(', ')})`);
+      try {
+        // Satırlar eklenme sırasıyla gelir; ikili sütunlar (paketlenmiş belge) olduğu gibi geçer.
+        d.exec({ sql: `SELECT goruntu_rowid, ${sutunlar.join(', ')} FROM ${TASINAN}${t} ORDER BY goruntu_rowid`, rowMode: 'array',
+          callback: (satir: unknown) => { ekle.bind(satir as never).stepReset(); } });
+      } finally { ekle.finalize(); }
+    }
+  } finally { d.close(); }
+}
+
+/** Dosya paket.json'daki özetle (SHA-256) tutuyor mu? Bozuk baytları sqlite açmadan yakalar. */
+export async function goruntuOzeti(veri: Uint8Array): Promise<string> {
+  const h = new Uint8Array(await crypto.subtle.digest('SHA-256', veri as BufferSource));
+  return Array.from(h, (x) => x.toString(16).padStart(2, '0')).join('');
+}
