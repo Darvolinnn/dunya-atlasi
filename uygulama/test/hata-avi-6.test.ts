@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import sqlite3InitModule, { type Database } from '@sqlite.org/sqlite-wasm';
 import { Hizmet } from '../src/calisan/hizmet';
 import { duzMetindenSpans } from '../src/alan/metin-sema';
+import { kararDenetimi } from '../src/alan/metin-denetimi';
 import type { Spans } from '../src/veri/api';
 
 let sqlite: Awaited<ReturnType<typeof sqlite3InitModule>>;
@@ -54,5 +55,19 @@ describe('dünya tablosu onay sütunu yapıştırma', () => {
     h.tabloAktar({ evren, tur: 'karakter', satirlar: [['Ad', 'Canlı'], ['Kael', 'Doğru']], guncelle: true, dene: false });
     const t = h.dunyaTablosu({ evren, tur: 'karakter' });
     expect(t.satirlar.find((x) => x.ad === 'Kael')?.degerler.canli).toBe(true);
+  });
+});
+
+describe('yazım kararları taramasında Türkçe büyük-küçük harf', () => {
+  it('İ/i ve I/ı harflerini Türkçe kurala göre eşleştirir', () => {
+    const sahneler = [{ kod: 's1', ad: 'Sahne', paragraflar: ['İmparator kapıda bekledi. Işık söndü.'] }];
+    const bulgular = kararDenetimi(sahneler, {
+      kararlar: [
+        { dogru: 'hükümdar', yanlislar: ['imparator'], not: '' },
+        { dogru: 'aydınlık', yanlislar: ['ışık'], not: '' },
+      ],
+      serbest: [],
+    });
+    expect(bulgular.map((b) => b.isaretli)).toEqual(['İmparator', 'Işık']);
   });
 });

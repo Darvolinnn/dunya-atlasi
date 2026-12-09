@@ -191,13 +191,13 @@ export function tekrarDenetimi(sahneler: readonly DenetimSahnesi[], adlar: reado
   return sonuc.sort((a, b) => a.sahne.kod === b.sahne.kod ? a.paragraf - b.paragraf : 0);
 }
 
-/** Yazım kararları (K46): kaçınılan yazılış bütün sözcük olarak geçerse bulgudur (büyük-küçük harf ayrımı yok). */
+/** Yazım kararları (K46): kaçınılan yazılış bütün sözcük olarak geçerse bulgudur (Türkçe büyük-küçük harf ayrımı yok). */
 export function kararDenetimi(sahneler: readonly DenetimSahnesi[], k: YazimKararlari): MetinBulgusu[] {
   const sonuc: MetinBulgusu[] = [];
   for (const karar of k.kararlar) for (const y of karar.yanlislar) {
-    const re = new RegExp(`(?<![\\p{L}\\p{N}])${kacis(y).replace(/ /g, '\\s+')}(?![\\p{L}\\p{N}])`, 'giu');
+    const re = new RegExp(`(?<![\\p{L}\\p{N}])${kacis(kucuk(y)).replace(/ /g, '\\s+')}(?![\\p{L}\\p{N}])`, 'gu');
     for (const s of sahneler) s.paragraflar.forEach((m, p) => {
-      for (const x of m.matchAll(re)) sonuc.push(bulgu('karar', { s, p, bas: x.index!, son: x.index! + x[0].length }, `Yazım kararınız: “${karar.dogru}”.${karar.not ? ` ${karar.not}` : ''}`));
+      for (const x of kucuk(m).matchAll(re)) sonuc.push(bulgu('karar', { s, p, bas: x.index!, son: x.index! + x[0].length }, `Yazım kararınız: “${karar.dogru}”.${karar.not ? ` ${karar.not}` : ''}`));
     });
   }
   return sonuc;
