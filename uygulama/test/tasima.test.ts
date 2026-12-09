@@ -230,4 +230,22 @@ describe('yedek ve geri yükleme', () => {
     // Sağlam yedek aynı cihazda sonra yine açılır.
     expect((await yeni.h.yedektenYukle({ veri })).ayri).toBe(false);
   });
+
+  it('Android dosya seçicisinin farklı MIME türleriyle verdiği .zip dosyası incelenip geri yüklenir', async () => {
+    const { YEDEK_DOSYA_TURLERI } = await import('../src/arayuz/Tasima');
+    for (const tur of ['.zip', 'application/zip', 'application/x-zip-compressed', 'application/octet-stream']) {
+      expect(YEDEK_DOSYA_TURLERI.split(',')).toContain(tur);
+    }
+    const { h, evren, a, b } = await dolu();
+    const { dosyaAdi, veri } = await h.yedekAl({ evren });
+    // Android WebView content:// dosyasını octet-stream veya x-zip-compressed türünde File/Blob olarak verebilir.
+    const dosya = new File([veri], dosyaAdi, { type: 'application/octet-stream' });
+    const tablet = kur('Android · uygulama');
+    const bilgi = await tablet.h.yedekIncele({ veri: dosya });
+    expect(bilgi).toMatchObject({ evrenKod: evren, evrenAdi: 'Kuzey Toprakları', medyaSayisi: 1, eksikMedya: 0, mevcut: null });
+    const r = await tablet.h.yedektenYukle({ veri: dosya });
+    expect(r).toEqual({ kod: evren, ayri: false, eksikGorseller: [], bozukGorseller: [] });
+    expect(metni(tablet.h, evren, a)).toBe('Doğduğu yer Taşköprü');
+    expect(await tablet.h.gorsel({ evren, ad: h.kayit({ evren, kod: b }).gorseller[0] })).toMatchObject({ durum: 'var' });
+  });
 });
