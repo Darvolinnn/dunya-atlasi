@@ -285,6 +285,9 @@ function YedekleriDogrula({ istemci, evren, yer }: { istemci: Istemci; evren: st
   );
 }
 
+/** Android dosya seçicisi .zip dosyalarını x-zip-compressed ya da octet-stream diye verebilir; hiçbiri soluk kalmasın. */
+export const YEDEK_DOSYA_TURLERI = '.zip,application/zip,application/x-zip-compressed,application/octet-stream';
+
 // ---------- Evrenler ekranı: yedekten geri yükleme ----------
 export function YedektenGeriYukle({ istemci, kapat, yenile }: { istemci: Istemci; kapat: () => void; yenile: () => void }) {
   const [veri, setVeri] = useState<Blob | null>(null);
@@ -294,7 +297,9 @@ export function YedektenGeriYukle({ istemci, kapat, yenile }: { istemci: Istemci
   const [hata, setHata] = useState<string | null>(null);
 
   const sec = async (e: Event) => {
-    const f = (e.target as HTMLInputElement).files?.[0];
+    const girdi = e.target as HTMLInputElement;
+    const f = girdi.files?.[0];
+    girdi.value = '';
     setHata(null); setBilgi(null); setSonuc(null); setVeri(null);
     if (!f) return;
     setMesgul(true);
@@ -326,8 +331,8 @@ export function YedektenGeriYukle({ istemci, kapat, yenile }: { istemci: Istemci
       {!sonuc && (
         <>
           <p class="soluk kucuk">“Yedek al” ile indirdiğiniz dosyayı seçin. Önce içinde ne olduğu gösterilir, siz onaylamadan hiçbir şey yazılmaz.</p>
-          <label class="dugme">Yedek dosyasını seç<input type="file" accept=".zip,application/zip" style="display:none" onChange={sec} /></label>
-          {kabuk() && (
+          <label class="dugme">Yedek dosyasını seç<input type="file" accept={YEDEK_DOSYA_TURLERI} style="display:none" onChange={sec} /></label>
+          {kabuk() && !/Android/.test(navigator.userAgent) && (
             <div style="margin-top:10px">
               <p class="soluk kucuk">Bu bilgisayarın günlük yedekleri Belgeler › Dünya Atlası yedekleri klasöründedir. Oradaki bir dosyayı seçerseniz görseller de o klasörden alınır.</p>
               <button class="dugme sade" onClick={() => yedekKlasorunuAc().catch((e) => setHata(hataMetni(e)))}>Klasörü aç</button>
