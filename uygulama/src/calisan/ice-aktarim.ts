@@ -20,7 +20,7 @@ const KAYIP_ACIKLAMASI: Record<string, (n: number) => string> = {
   madde: (n) => `${n} madde işareti düz paragraf oldu (başına • kondu)`,
   kod: (n) => `${n} yerde kod biçimi düz metin oldu`,
   'kod-blogu': (n) => `${n} kod bloğu düz paragraflar oldu`,
-  html: (n) => `${n} yerde HTML vardı; çalıştırılmadı, düz metin olarak kaldı`,
+  html: (n) => `${n} yerde web sayfası kodu vardı; çalıştırılmadı, düz metin olarak kaldı`,
   'tablo-satiri': (n) => `${n} tablo satırı düz metin oldu`,
   ayrac: (n) => `${n} yatay çizgi atlandı`,
   'uyari-kutusu': (n) => `${n} uyarı kutusu alıntı oldu`,
@@ -43,7 +43,7 @@ export function dosyalardanKayitlar(dosyalar: IceDosya[]): { kayitlar: IceKayit[
         const k = jsonKayitlari(JSON.parse(d.metin!), yol);
         if (!k.length) okunamayan.push(`${yol}: içinde adı olan kayıt bulunamadı`);
         kayitlar.push(...k);
-      } catch { okunamayan.push(`${yol}: JSON olarak okunamadı`); }
+      } catch { okunamayan.push(`${yol}: veri dosyası olarak okunamadı`); }
     } else if (/\.(md|markdown|txt)$/i.test(yol)) kayitlar.push(markdownKaydi(yol, d.metin!));
     else okunamayan.push(`${yol}: bu dosya türü içe alınmıyor`);
   }

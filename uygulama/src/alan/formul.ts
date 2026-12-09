@@ -14,9 +14,9 @@ const EN_COK_PARCA = 50;
 const EN_DERIN = 30;
 
 /** Formülde yazılabilen ilişkiler; kodlar hukuk koşullarındakiyle aynıdır (§15-11). */
-export const FORMUL_ILISKILERI: { kod: string; yazi: string }[] = [
+export const FORMUL_ILISKILERI: { kod: string; yazi: string; yok?: string }[] = [
   { kod: 'uye', yazi: 'üyesi' }, { kod: 'kulturu', yazi: 'kültüründen' }, { kod: 'turu', yazi: 'türünden' },
-  { kod: 'yurutur', yazi: 'makamını yürüten' }, { kod: 'hizmet', yazi: 'hizmetinde' }, { kod: 'yasar', yazi: 'orada yaşayan' },
+  { kod: 'yurutur', yazi: 'makamını yürüten', yok: 'makamını yürüttüğü' }, { kod: 'hizmet', yazi: 'hizmetinde' }, { kod: 'yasar', yazi: 'orada yaşayan', yok: 'içinde yaşadığı' },
 ];
 
 export type Karsilastirici = '=' | '!=' | '<' | '<=' | '>' | '>=';
@@ -380,7 +380,7 @@ export function formulDegerlendir(f: Formul, o: FormulOrtami): FormulSonucu {
         const ad = o.kayitAdi(d.kayit);
         if (ad === null) throw new Hesaplanamadi('Formüldeki bir kayıt silindi.');
         const r = FORMUL_ILISKILERI.find((x) => x.kod === d.iliski)!;
-        return o.iliski(d.iliski, d.kayit) ? 'evet' : belirsiz(`“${ad}” ${r.yazi} olduğu kayıtlı değil.`);
+        return o.iliski(d.iliski, d.kayit) ? 'evet' : belirsiz(`“${ad}” ${r.yok ?? `${r.yazi} olduğu`} kayıtlı değil.`);
       }
       case 'onay': {
         const t = tanim(d.alan, 'onay');

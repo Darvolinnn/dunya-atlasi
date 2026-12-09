@@ -38,7 +38,7 @@ export function SonrakiSoruBolumu({ istemci, evren, kod, tur }: { istemci: Istem
           {hesap === 'yol' && <div class="alan"><span class="alan-adi">Nereden?</span><KayitSec istemci={istemci} evren={evren} secili={nereden} etiket="Çıkış yerini seç" sec={setNereden} /></div>}
           {(hesap === 'yas' || (hesap === 'yol' && tur !== 'sahne')) && (
             <label class="alan"><span class="alan-adi">{hesap === 'yas' ? 'Hangi tarihte? (isteğe bağlı)' : 'Ne zaman? (isteğe bağlı)'}</span>
-              <input class="girdi" lang="tr" style="width:140px" value={tarih} placeholder="Örn. 430" onInput={(e) => setTarih((e.target as HTMLInputElement).value)} /></label>
+              <input class="girdi" lang="tr" style="width:140px" value={tarih} placeholder="Ör. 430" onInput={(e) => setTarih((e.target as HTMLInputElement).value)} /></label>
           )}
           <button class="dugme ana kucuk" type="submit" disabled={!hesap}>Göster</button>
         </form>

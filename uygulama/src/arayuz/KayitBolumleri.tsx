@@ -295,7 +295,7 @@ function IliskiSatir({ istemci, evren, i }: { istemci: Istemci; evren: string; i
       {i.uyari && <p class="uyari kucuk">{i.uyari}</p>}
       {ac && (
         <div class="iliski-duzenle">
-          <SatirGirdisi etiket="Başlangıç" deger={i.baslangic?.ifade ?? ''} ipucu="Örn. 412" kaydet={(v) => istemci.iste('iliskiDegistir', { evren, kod: i.kod, alan: 'baslangic', deger: v })} />
+          <SatirGirdisi etiket="Başlangıç" deger={i.baslangic?.ifade ?? ''} ipucu="Ör. 412" kaydet={(v) => istemci.iste('iliskiDegistir', { evren, kod: i.kod, alan: 'baslangic', deger: v })} />
           <SatirGirdisi etiket="Bitiş" deger={i.bitis?.ifade ?? ''} ipucu="Sürüyorsa boş bırakın" kaydet={(v) => istemci.iste('iliskiDegistir', { evren, kod: i.kod, alan: 'bitis', deger: v })} />
           <SatirGirdisi etiket="Açıklama" deger={i.aciklama} kaydet={(v) => istemci.iste('iliskiDegistir', { evren, kod: i.kod, alan: 'aciklama', deger: v })} />
           {iliskiTuruBul(i.tur).roller && (

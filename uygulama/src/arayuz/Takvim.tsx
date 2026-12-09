@@ -37,7 +37,7 @@ export function takvimOrnegi(x: TakvimYa): string {
   const t = anaTakvim(x);
   const ay = t.aylar?.[0]?.ad;
   const cag = t.caglar?.find((c) => !c.ters)?.ad;
-  return ay ? `Örn. 412, ${ay} 412, 12 ${ay} 412, 410–415${cag ? `, ${cag} 12` : ''}` : `Örn. 412, yaklaşık 300, 410–415${cag ? `, ${cag} 12` : ''}`;
+  return ay ? `Ör. 412, ${ay} 412, 12 ${ay} 412, 410–415${cag ? `, ${cag} 12` : ''}` : `Ör. 412, yaklaşık 300, 410–415${cag ? `, ${cag} 12` : ''}`;
 }
 
 // ---------- Takvim sayfası: ay görünümü ve ayarlar (K37) ----------
@@ -195,7 +195,7 @@ function TakvimDuzenleyici({ istemci, evren, z, takvim, paralel, yeni = false, k
 
       <div class="alanlar">
         <label class="alan"><span class="alan-adi">Yılın adı</span>
-          <input class="girdi" lang="tr" value={taslak.ad} placeholder={paralel ? 'Örn. Döngü' : 'Yıl'} onInput={(e) => guncelle((t) => { t.ad = (e.target as HTMLInputElement).value; })} />
+          <input class="girdi" lang="tr" value={taslak.ad} placeholder={paralel ? 'Ör. Döngü' : 'Yıl'} onInput={(e) => guncelle((t) => { t.ad = (e.target as HTMLInputElement).value; })} />
           <span class="soluk kucuk">“{hedef.ad || '…'} 412” biçiminde okunur.</span></label>
         {!taslak.aylar!.length && (
           <label class="alan"><span class="alan-adi">Bir yıldaki gün sayısı</span>
@@ -208,7 +208,7 @@ function TakvimDuzenleyici({ istemci, evren, z, takvim, paralel, yeni = false, k
         <label class="satir"><input type="checkbox" checked={!!taslak.cap} onChange={(e) => guncelle((t) => { t.cap = (e.target as HTMLInputElement).checked ? { yil: 1, ana: '' } : null; })} /> Bu takvimin ana takvimdeki başlangıcı biliniyor</label>
         {taslak.cap && (
           <div class="satir">
-            <span>{hedef.ad || 'Bu takvim'}</span>
+            <span>{hedef.ad ? `“${hedef.ad}” takviminin` : 'Bu takvimin'}</span>
             <input class="girdi" style="width:90px" type="number" aria-label="Eşlenen yıl" value={taslak.cap.yil} onInput={(e) => guncelle((t) => { t.cap!.yil = Number((e.target as HTMLInputElement).value); })} />
             <span>. yılının ilk günü, ana takvimde</span>
             <input class="girdi" style="flex:1;min-width:140px" lang="tr" aria-label="Ana takvimdeki başlangıç" value={taslak.cap.ana} placeholder={takvimOrnegi(z.ana)}
@@ -258,7 +258,7 @@ function TakvimDuzenleyici({ istemci, evren, z, takvim, paralel, yeni = false, k
 
       <h3>Gün bölümleri</h3>
       <label class="alan genis"><span class="alan-adi">Virgülle ayırarak, günün başından sonuna doğru</span>
-        <input class="girdi" lang="tr" value={bolumYazi} placeholder="Örn. sabah, öğle, akşam, gece" onInput={(e) => { setBolumYazi((e.target as HTMLInputElement).value); setEtki(null); setKaydedildi(false); }} />
+        <input class="girdi" lang="tr" value={bolumYazi} placeholder="Ör. sabah, öğle, akşam, gece" onInput={(e) => { setBolumYazi((e.target as HTMLInputElement).value); setEtki(null); setKaydedildi(false); }} />
         <span class="soluk kucuk">Gün eşit parçalara bölünür. Tarih “12 Hasat 412 öğle” gibi yazılır. Gün bölümü yalnızca günü belli olan tarihlere eklenebilir.</span></label>
 
       {taslak.aylar!.length > 0 && <>
@@ -290,7 +290,7 @@ function TakvimDuzenleyici({ istemci, evren, z, takvim, paralel, yeni = false, k
       <ul class="takvim-listesi">
         {taslak.caglar!.map((c, i) => (
           <li class="satir" key={i}>
-            <input class="girdi" style="flex:2;min-width:140px" lang="tr" aria-label={`${i + 1}. çağın adı`} value={c.ad} placeholder="Örn. İkinci Çağ" onInput={(e) => guncelle((t) => { t.caglar![i].ad = (e.target as HTMLInputElement).value; })} />
+            <input class="girdi" style="flex:2;min-width:140px" lang="tr" aria-label={`${i + 1}. çağın adı`} value={c.ad} placeholder="Ör. İkinci Çağ" onInput={(e) => guncelle((t) => { t.caglar![i].ad = (e.target as HTMLInputElement).value; })} />
             <span class="soluk kucuk">{c.ters ? 'son yılı (1. yılı)' : 'ilk yılı'}</span>
             <input class="girdi" style="width:100px" type="number" aria-label={`${c.ad || `${i + 1}. çağ`}: başladığı yıl`} value={c.baslangic} onInput={(e) => guncelle((t) => { t.caglar![i].baslangic = Number((e.target as HTMLInputElement).value); })} />
             <label class="satir kucuk"><input type="checkbox" checked={!!c.ters} onChange={(e) => guncelle((t) => { t.caglar![i].ters = (e.target as HTMLInputElement).checked; })} /> geriye sayar</label>
@@ -302,7 +302,7 @@ function TakvimDuzenleyici({ istemci, evren, z, takvim, paralel, yeni = false, k
 
       <h3>Dene</h3>
       <label class="alan genis"><span class="alan-adi">Bir tarih yazın, bu takvimle nasıl okunduğunu görün</span>
-        <input class="girdi" lang="tr" value={deneme} placeholder={paralel ? `Örn. ${hedef.ad || 'Döngü'} 12` : takvimOrnegi(hedef)} onInput={(e) => setDeneme((e.target as HTMLInputElement).value)} />
+        <input class="girdi" lang="tr" value={deneme} placeholder={paralel ? `Ör. ${hedef.ad || 'Döngü'} 12` : takvimOrnegi(hedef)} onInput={(e) => setDeneme((e.target as HTMLInputElement).value)} />
         <span class="soluk kucuk">{denemeSonucu ? tarihAciklamasi(denemeSonucu, deneSet) : ' '}</span>
         {denemeSonucu && paralelYazilar(denemeSonucu, deneSet).map((p) => <span class="soluk kucuk">{p.takvim}: {p.yazi}</span>)}</label>
 
@@ -358,7 +358,7 @@ function AkisDuzenleyici({ istemci, evren, z, akis, kapat }: { istemci: Istemci;
     <div>
       <div class="alanlar">
         <label class="alan"><span class="alan-adi">Adı</span>
-          <input class="girdi" lang="tr" value={ad} placeholder="Örn. Fey" onInput={(e) => { setAd((e.target as HTMLInputElement).value); setEtki(null); }} />
+          <input class="girdi" lang="tr" value={ad} placeholder="Ör. Fey" onInput={(e) => { setAd((e.target as HTMLInputElement).value); setEtki(null); }} />
           <span class="soluk kucuk">Tarih “{ad.trim() || '…'} 30. gün” biçiminde yazılır.</span></label>
         <label class="alan"><span class="alan-adi">Akışın 1. günü, ana takvimde</span>
           <input class="girdi" lang="tr" value={cap} placeholder={takvimOrnegi(z.ana)} onInput={(e) => { setCap((e.target as HTMLInputElement).value); setEtki(null); }} />
@@ -391,7 +391,7 @@ function AkisDuzenleyici({ istemci, evren, z, akis, kapat }: { istemci: Istemci;
       <button class="dugme" onClick={() => setOranlar([...oranlar, { bas: '', akis: '1', ana1: '1', ana2: '', bilinmiyor: false }])}>Dönem ekle</button>
       <h3>Dene</h3>
       <label class="alan genis"><span class="alan-adi">Akışta bir tarih yazın</span>
-        <input class="girdi" lang="tr" value={deneme} placeholder={`Örn. ${ad.trim() || 'Fey'} 30. gün`} onInput={(e) => setDeneme((e.target as HTMLInputElement).value)} />
+        <input class="girdi" lang="tr" value={deneme} placeholder={`Ör. ${ad.trim() || 'Fey'} 30. gün`} onInput={(e) => setDeneme((e.target as HTMLInputElement).value)} />
         <span class="soluk kucuk">{denemeSonucu ? tarihAciklamasi(denemeSonucu, deneSet) : ' '}</span></label>
       {hata && <p class="hata kucuk">{hata}</p>}
       {etki ? <TakvimEtkiPaneli evren={evren} etki={etki} onOnay={() => kaydet(true, silinecek)} onVazgec={() => { setEtki(null); setSilinecek(false); }} />

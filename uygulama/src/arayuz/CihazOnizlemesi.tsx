@@ -90,7 +90,7 @@ export function CihazOnizlemesi({ istemci, evren, eser, sahneBasliklari, sahnele
       </div>
       <p class="cihaz-alt kucuk" aria-live="polite">
         {toplam ? `Sayfa ${gosterilen} / ${toplam}` : ''}
-        {!akan && iz && <span class="soluk"> · {cm(iz.gen)} × {cm(iz.yuk)} cm, PDF'in kendi sayfaları</span>}
+        {!akan && iz && <span class="soluk"> · {cm(iz.gen)} × {cm(iz.yuk)} cm, PDF'nin kendi sayfaları</span>}
         {akan && <span class="soluk"> · Okuyucunun yazı tipi ve boyutu kişiye göre değişir; sayfa sayısı yaklaşıktır.</span>}
       </p>
     </div>

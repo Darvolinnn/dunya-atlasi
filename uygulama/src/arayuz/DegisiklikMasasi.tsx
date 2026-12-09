@@ -42,7 +42,7 @@ export function DegisiklikMasasiPaneli({ istemci, evren, kayit, kapat }: { istem
       </div>
       <p class="soluk kucuk">Yeni tarihi yazın. Uygulamadan önce nelerin kayacağını görün ve korunacakları seçin. Önizleme hiçbir şeyi değiştirmez.</p>
       <label class="alan"><span class="alan-adi">Yeni tarih (şimdiki: {kayit.tarih?.ifade ?? '—'})</span>
-        <input class="girdi" lang="tr" value={ifade} placeholder="Örn. 432" onInput={(e) => setIfade((e.target as HTMLInputElement).value)} /></label>
+        <input class="girdi" lang="tr" value={ifade} placeholder="Ör. 432" onInput={(e) => setIfade((e.target as HTMLInputElement).value)} /></label>
       {hata && <p class="hata kucuk">{hata}</p>}
       {m && <>
         <p class="kucuk">{m.olay.ad}: {m.once} → <strong>{m.sonra}</strong></p>

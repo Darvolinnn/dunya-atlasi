@@ -37,7 +37,7 @@ export function KalabalikBolumu({ istemci, evren, kod, tur, surum, saltOkunur }:
   return <section class="surecler kalabalik-bolumu" aria-label="Kalabalık ve toplu sayım">
     <h2>Kalabalık ve toplu sayım</h2>
     <p class="soluk">Toplam, gözlemlere dayanılarak hesaplanır. Katılma, ayrılma ve ölüm olayları toplamı değiştirir.</p>
-    <label>Tahmin tarihi <input class="girdi" style="max-width:160px" value={tarih} placeholder="Örn. 450" onInput={(e) => setTarih(e.currentTarget.value)} /></label>
+    <label>Tahmin tarihi <input class="girdi" style="max-width:160px" value={tarih} placeholder="Ör. 450" onInput={(e) => setTarih(e.currentTarget.value)} /></label>
     {dosya.uyarilar.map((u) => <p class="soluk" key={u}>{u}</p>)}
     {dosya.tahminler.map((t) => <div class="kart" key={t.gozlem}>
       <strong>{miktarYaz(t.miktar)}</strong>{t.belirsiz && ' · Tarih sırası belirsiz'}{t.uyusmaz && ' · Başka bir gözlemle uyuşmuyor'}
@@ -109,8 +109,8 @@ function SayimFormu({ istemci, evren, bicim, kod, tanim, kapat }: { istemci: Ist
     </select></label>
     {'olay' in t.tarih ? <>
       <KayitSec istemci={istemci} evren={evren} secili={dayanak} etiket="Tarihi alınacak olayı seç" sec={(s) => { setDayanak(s); tarihYaz({ olay: s?.kod ?? '', fark: t.tarih.fark }); }} />
-      <label>Olaya göre fark <input value={t.tarih.fark ?? ''} placeholder="Örn. 2 gün sonra (boşsa olayın tarihi kullanılır)" onInput={(e) => tarihYaz({ ...t.tarih, fark: e.currentTarget.value })} /></label>
-    </> : <label>Sayım tarihi <input value={t.tarih.ifade ?? ''} placeholder="Örn. 450" onInput={(e) => tarihYaz({ ifade: e.currentTarget.value })} /></label>}
+      <label>Olaya göre fark <input value={t.tarih.fark ?? ''} placeholder="Ör. 2 gün sonra (boşsa olayın tarihi kullanılır)" onInput={(e) => tarihYaz({ ...t.tarih, fark: e.currentTarget.value })} /></label>
+    </> : <label>Sayım tarihi <input value={t.tarih.ifade ?? ''} placeholder="Ör. 450" onInput={(e) => tarihYaz({ ifade: e.currentTarget.value })} /></label>}
     {'tur' in t && <label>Olayın türü <select value={t.tur} onChange={(e) => setT({ ...t, tur: e.currentTarget.value as KalabalikOlayi['tur'] })}>{Object.entries(KALABALIK_OLAY_ADLARI).map(([k, ad]) => <option value={k} key={k}>{ad}</option>)}</select></label>}
     <MiktarAlani ad={g ? 'Toplam' : 'Olaydaki miktar'} deger={t.miktar} yaz={(miktar) => setT({ ...t, miktar })} />
     {g && <>

@@ -265,7 +265,7 @@ function YazmaAlani({ istemci, evren, kod }: { istemci: Istemci; evren: string; 
               }}>Bölümü buradan böl…</button>}
             </>}
             {kayit.tur === 'bolum' && yer?.eser && !kayit.silindi && !saltOkunur && <>
-              {([['onsoz', 'Önsöz yap', 'Eserin başına taşınır; kitapta numarasız çıkar'], ['sonsoz', 'Sonsöz yap', 'Eserin sonuna taşınır; kitapta numarasız çıkar']] as const).map(([t, ad, ipucu]) =>
+              {([['onsoz', 'Ön söz yap', 'Eserin başına taşınır; kitapta numarasız çıkar'], ['sonsoz', 'Son söz yap', 'Eserin sonuna taşınır; kitapta numarasız çıkar']] as const).map(([t, ad, ipucu]) =>
                 yer.bolum?.bolumTuru !== t && <button key={t} class="menu-ogesi" title={ipucu} onClick={() => istemci.iste('bolumTuruYap', { evren, bolum: kod, tur: t }).then(() => setSurum((x) => x + 1), (e) => setCerrahiHata(e.message))}>{ad}</button>)}
               {yer.bolum?.bolumTuru && <button class="menu-ogesi" title="Bölüm numarası yeniden verilir; yeri değişmez" onClick={() => istemci.iste('bolumTuruYap', { evren, bolum: kod, tur: null }).then(() => setSurum((x) => x + 1), (e) => setCerrahiHata(e.message))}>Olağan bölüm yap</button>}
             </>}

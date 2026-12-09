@@ -66,7 +66,7 @@ const BUYU = ['buyu_sistemi', 'buyu_uygulamasi'];
 const GERCEK_DISI = [...BUYU, 'canli', 'evren_kurali', 'dil', 'para'];
 export const KURGU_TURLERI: KurguTuru[] = [
   { kod: 'fantastik', renk: 'kultur', ad: 'Fantastik', aciklama: 'büyü, canlılar, kehanet', uzakTurler: [], uzakGorunumler: [] },
-  { kod: 'bilimkurgu', renk: 'isleyis', ad: 'Bilimkurgu', aciklama: 'teknoloji, gezegenler', uzakTurler: BUYU, uzakGorunumler: [] },
+  { kod: 'bilimkurgu', renk: 'isleyis', ad: 'Bilim kurgu', aciklama: 'teknoloji, gezegenler', uzakTurler: BUYU, uzakGorunumler: [] },
   { kod: 'tarihi', renk: 'zaman', ad: 'Tarihî', aciklama: 'gerçek dönem, takvim', uzakTurler: BUYU, uzakGorunumler: ['gokyuzu', 'sozluk'] },
   { kod: 'gercekci', renk: 'yer', ad: 'Gerçekçi / çağdaş', aciklama: 'bugünün dünyası', uzakTurler: GERCEK_DISI, uzakGorunumler: ['gokyuzu', 'sozluk'] },
   { kod: 'polisiye', renk: 'anlati', ad: 'Polisiye / gizem', aciklama: 'delil, soruşturma', uzakTurler: GERCEK_DISI, uzakGorunumler: ['gokyuzu', 'sozluk'] },

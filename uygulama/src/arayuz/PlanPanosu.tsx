@@ -134,7 +134,7 @@ export function MantarPano({ istemci, evren, eser }: { istemci: Istemci; evren: 
         </p>
       </section>
       {hata && <p class="hata">{hata}</p>}
-      <p class="soluk kucuk">Kartı sürükleyip başka bir kartın üstüne bırakırsanız bölüm onun yerine geçer. Önsöz ve sonsöz yerinde kalır.</p>
+      <p class="soluk kucuk">Kartı sürükleyip başka bir kartın üstüne bırakırsanız bölüm onun yerine geçer. Ön söz ve son söz yerinde kalır.</p>
       <ol class="pano-kartlari">
         {p.bolumler.map((b) => {
           const i = olagan.indexOf(b);

@@ -181,7 +181,7 @@ export function KitapGorunumuAyarlari({ istemci, evren, eser, sahneler, sahneBas
               <input class="girdi" value={g.kunye.baski} maxLength={200} aria-label="Baskı" placeholder="Baskı (ör. 1. baskı, Aralık 2026)" onInput={(e) => kunyeYaz('baski', e.currentTarget.value, false)} onChange={(e) => kunyeYaz('baski', e.currentTarget.value)} />
               <input class="girdi" value={g.kunye.telif} maxLength={300} aria-label="Telif" placeholder={`Telif (ör. © 2026 ${g.yazar || 'Yazar Adı'})`} onInput={(e) => kunyeYaz('telif', e.currentTarget.value, false)} onChange={(e) => kunyeYaz('telif', e.currentTarget.value)} />
             </div>
-            <span id="isbn-durumu" class={`kucuk ${isbnGecerli(g.kunye.isbn) === false ? 'hata' : 'soluk'}`}>{isbnGecerli(g.kunye.isbn) === null ? 'Doldurulan bilgiler ad sayfasının arkasında künye sayfası olur.' : isbnGecerli(g.kunye.isbn) ? 'ISBN doğru; basılı kapağa barkodu konur.' : 'ISBN’in son rakamı tutmuyor; yanlış yazılmış olabilir.'}</span>
+            <span id="isbn-durumu" class={`kucuk ${isbnGecerli(g.kunye.isbn) === false ? 'hata' : 'soluk'}`}>{isbnGecerli(g.kunye.isbn) === null ? 'Doldurulan bilgiler ad sayfasının arkasında künye sayfası olur.' : isbnGecerli(g.kunye.isbn) ? 'ISBN doğru; basılı kapağa barkodu konur.' : 'ISBN’nin son rakamı tutmuyor; yanlış yazılmış olabilir.'}</span>
           </div>
           <div class="kitap-ayari">
             <label class="alan-adi" for="yazar-hakkinda">Yazar hakkında</label>
