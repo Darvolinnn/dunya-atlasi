@@ -76,7 +76,7 @@ function belge(k: Kitap, gorselNo: Map<KitapGorseli, number>, n: Notlar, qr: Kit
   if (g.icindekiler !== 'yok') {
     const duzey = g.icindekiler === 'sahneler' ? '1-2' : '1-1';
     const girdiler = [
-      ...k.bolumler.flatMap((b) => [{ m: b.numara ? `${b.numara}: ${b.baslik}` : b.baslik, d: 1 }, ...(g.icindekiler === 'sahneler' ? b.sahneler.map((x) => ({ m: x.ad ?? x.baslik ?? '', d: 2 })) : [])]),
+      ...k.bolumler.flatMap((b) => [{ m: b.numara ? `${b.numara}: ${b.baslik}` : b.baslik, d: 1 }, ...(g.icindekiler === 'sahneler' ? b.sahneler.map((x) => ({ m: x.ad ?? x.baslik ?? '', d: 2 })).filter((x) => x.m) : [])]),
       ...(k.ekler ?? []).map((x) => ({ m: x.baslik, d: 1 })),
     ];
     out.push(SAYFA_SONU, duz('IcindekilerBasligi', 'İçindekiler'));

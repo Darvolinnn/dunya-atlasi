@@ -87,7 +87,8 @@ export function YazarlikKanitiSayfasi({ istemci, evren }: { istemci: Istemci; ev
 
 function DogrulamaSonucu({ d }: { d: KanitDogrulamasi }) {
   if (d.durum === 'gecersiz') return <p class="hata kucuk" role="status">{d.aciklama}</p>;
-  const bas = `“${d.eser}”, ${tarih.format(Date.parse(d.olusturma))} tarihli kanıt, ${sayi(d.toplam)} kayıt.`;
+  const ms = Date.parse(d.olusturma);
+  const bas = `“${d.eser}”, ${Number.isFinite(ms) ? `${tarih.format(ms)} tarihli` : 'tarihsiz'} kanıt, ${sayi(d.toplam)} kayıt.`;
   if (d.durum === 'bozuk') return <p class="hata kucuk" role="status">{bas} Zincir {sayi(d.bozukHalka!)}. kayıtta bozuk: dosya sonradan değiştirilmiş.</p>;
   if (d.durum === 'dogru') return <p class="kanit-dogru kucuk" role="status">✓ {bas} Zincir sağlam; bütün kayıtlar bu evrendeki metinle uyuşuyor.</p>;
   return (

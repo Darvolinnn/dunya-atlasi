@@ -21,7 +21,7 @@ function gurultu(ctx: BaseAudioContext, renk: Renk, sn = 4): AudioBuffer {
     else if (renk === 'pembe') { b0 = 0.997 * b0 + w * 0.029591; b1 = 0.985 * b1 + w * 0.032534; b2 = 0.95 * b2 + w * 0.048056; d[i] = (b0 + b1 + b2 + w * 0.05) * 2; }
     else { son = (son + 0.02 * w) / 1.02; d[i] = son * 3.5; }
   }
-  const k = Math.floor(ctx.sampleRate * 0.05);
+  const k = Math.min(Math.floor(ctx.sampleRate * 0.05), Math.floor(n / 2));
   for (let i = 0; i < k; i++) { const t = i / k; d[i] *= t; d[n - 1 - i] *= t; }
   return b;
 }

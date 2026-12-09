@@ -2,7 +2,7 @@
 // süre görünür. Tur bitince kısa bir satır kaç dakika yazıldığını ve turun başladığı sahnede kaç kelime eklendiğini
 // söyler; puan, hedef ya da seri yoktur (yazma hedefi K29'da alınmadı). Tur sahne değişince sürer; program
 // kapanınca biter. Hiçbir şey eşitlenmez.
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { ORTAM_SESLERI, ortamSesi, type OrtamSesi } from './ortam-sesi';
 
 export const TUR_SURELERI = [15, 25, 45] as const;
@@ -30,20 +30,24 @@ const sure = (ms: number) => { const s = Math.max(0, Math.ceil(ms / 1000)); retu
 export function TurGostergesi({ sahne, kelime }: { sahne: string; kelime: number | null }) {
   useAbone();
   const [simdi, setSimdi] = useState(Date.now());
+  const durumRef = useRef({ sahne, kelime });
+  durumRef.current = { sahne, kelime };
   useEffect(() => {
     if (!tur) return;
+    setSimdi(Date.now());
     const t = setInterval(() => {
       const n = Date.now(); setSimdi(n);
       if (tur && n >= tur.bitis) {
-        const eklenen = tur.sahne === sahne && tur.kelime !== null && kelime !== null ? kelime - tur.kelime : null;
+        const d = durumRef.current;
+        const eklenen = tur.sahne === d.sahne && tur.kelime !== null && d.kelime !== null ? d.kelime - tur.kelime : null;
         biten = { dakika: tur.dakika, eklenen }; tur = null; haber();
       }
     }, 1000);
     return () => clearInterval(t);
-  }, [tur, sahne, kelime]);
+  }, [tur]);
   if (tur) return (
     <span class="tur-gostergesi" role="timer" aria-label="Süreli yazma turunda kalan süre">
-      ⏱ {sure(tur.bitis - simdi)}
+      ⏱ {sure(Math.min(tur.dakika * 60_000, tur.bitis - simdi))}
       <button class="dugme kucuk sade" onClick={turDurdur}>Durdur</button>
     </span>
   );

@@ -150,7 +150,7 @@ export function GuncellemeKarti() {
   const kur = () => {
     const s = kopru()?.kur();
     if (s === 'izin') setKurNot('Açılan sayfada "Bu kaynaktan izin ver"i açıp geri dönün, sonra yeniden "Güncelle"ye dokunun.');
-    else if (s === 'yok') { setDurum((d) => d && { ...d, hazir: null }); setKurNot('İndirilen kurulum dosyası bulunamadı. Yeniden denetleyin.'); }
+    else if (s === 'yok') { setDurum((d) => d && { ...d, hazir: null, sonuc: d.sonuc === 'hazir' ? 'bekleniyor' : d.sonuc }); setKurNot('İndirilen kurulum dosyası bulunamadı. Yeniden denetleyin.'); }
     else setKurNot(null);
   };
 
@@ -159,7 +159,7 @@ export function GuncellemeKarti() {
     if (durum.sonuc === 'denetleniyor') sonucYazisi = 'Yeni sürüm aranıyor…';
     else if (durum.sonuc === 'indiriliyor') sonucYazisi = durum.neden ?? 'Yeni sürüm indiriliyor…';
     else if (durum.sonuc === 'guncel') sonucYazisi = 'Program güncel.';
-    else if (durum.sonuc === 'hazir') {
+    else if (durum.sonuc === 'hazir' && durum.hazir != null) {
       sonucYazisi = tablet
         ? `Yeni sürüm hazır (derleme ${durum.hazir}).`
         : `Yeni sürüm hazır (derleme ${durum.hazir}); program kapandığında kendiliğinden kurulacak.`;

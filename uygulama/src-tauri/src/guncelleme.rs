@@ -268,7 +268,7 @@ pub async fn denetle_izleyerek(
         }
     }
     indiriliyor(derleme);
-    klasor.temizle();
+    // Önceki doğrulanmış sürüm yeni indirme başarıyla bitene dek korunur; indirme koparsa kaybolmaz.
     std::fs::create_dir_all(&klasor.0).map_err(|_| "İndirme klasörü açılamadı.".to_string())?;
     let gecici = klasor.0.join(format!("{YEREL_AD}.indiriliyor"));
     let indirildi = indir(&h, api, jeton, &id, &gecici).await;
@@ -524,5 +524,21 @@ mod sinama {
         });
         assert_eq!(son.sonuc, "guncel");
         assert_eq!(d2.ozet().son_denetim, Some(1_700_000_000_000));
+    }
+
+    #[tokio::test]
+    async fn yeni_indirme_basarisizsa_onceki_hazir_surum_korunur() {
+        let icerik = b"hazir kurulum 120".to_vec();
+        let liste1 = format!(r#"{{"files":[{{"id":"v120","appProperties":{{"derleme":"120","sha256":"{}"}}}}]}}"#, ozet(&icerik));
+        let (api1, _) = sahte_drive(liste1, icerik.clone()).await;
+        let (_g, k) = klasor();
+        let h1 = denetle(&api1, "j1", &k, 100).await.unwrap().unwrap();
+        assert_eq!(h1.derleme, 120);
+        // Daha yeni 130 sürümü parmak izi uyuşmazlığıyla başarısız olur; 120 korunmalıdır.
+        let liste2 = format!(r#"{{"files":[{{"id":"v130","appProperties":{{"derleme":"130","sha256":"{}"}}}}]}}"#, "c".repeat(64));
+        let (api2, _) = sahte_drive(liste2, b"bozuk 130".to_vec()).await;
+        assert!(denetle(&api2, "j1", &k, 100).await.is_err());
+        assert_eq!(k.hazir(100), Some(h1));
+        assert_eq!(std::fs::read(k.dosya()).unwrap(), icerik);
     }
 }

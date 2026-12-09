@@ -81,7 +81,7 @@ export function aktar(b: SablonBaglami, tur: string, satirlar: string[][], gunce
         const a = alanlar.find((x) => x.kod === alan)!;
         // Seçim alanında seçeneğin adı da yazılabilir.
         const girdi = a.tur === 'secim' ? (a.secenekler?.find((s) => katla(s.ad) === katla(v) || s.kod === v)?.kod ?? v)
-          : a.tur === 'onay' ? ['evet', 'var', 'doğru', '1', 'x', '✓'].includes(katla(v)) || null : v;
+          : a.tur === 'onay' ? ['evet', 'var', 'dogru', '1', 'x', '✓'].includes(katla(v)) || null : v;
         let deger: unknown;
         try { deger = degerCoz(e, a, girdi); } catch (x) { throw new Error(`${a.ad}: ${(x as Error).message}`); }
         const hamOnceki = eski ? e.db.selectValue('SELECT deger FROM alan_degerleri WHERE kayit=? AND alan=?', [kod, a.kod]) as string | undefined : undefined;
