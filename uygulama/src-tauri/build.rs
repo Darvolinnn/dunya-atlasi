@@ -15,6 +15,7 @@ fn main() {
             .app_manifest(tauri_build::AppManifest::new().commands(&[
                 "google_izin", "google_cikis", "yerel_yedek_yeri", "yerel_yedek_listele", "yerel_yedek_oku",
                 "yerel_yedek_yaz", "yerel_yedek_sil", "yerel_yedek_klasoru_ac", "pencereyi_kapat", "guncelleme_durumu",
+                "guncelleme_denetle",
             ])),
     )
     .expect("derleme hazırlığı başarısız");

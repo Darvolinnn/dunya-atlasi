@@ -10,6 +10,7 @@ import { epostaKaydet, googleHazirla, izinAl, izniGeriAl, kabuktaMi, kayitliEpos
 import { SayfaYardimi } from './SayfaYardimi';
 import { onayla } from './onay';
 import { TEMALAR, temaOku, temaYaz, type Tema } from './tema';
+import { GuncellemeKarti } from './Guncelleme';
 import { git } from './Uygulama';
 
 const YOKLAMA = 3 * 60_000;
@@ -304,6 +305,8 @@ export function EsitlemeEkrani({ istemci }: { istemci: Istemci }) {
           )}
           {(e.hata || d.hata) && <p class="hata" role="alert">{e.hata ?? d.hata?.mesaj}</p>}
         </div>
+
+        <GuncellemeKarti />
 
         <div class="kart" style="margin-top:12px">
           <h3>Bu cihaz</h3>

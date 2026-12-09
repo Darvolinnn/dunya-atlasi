@@ -4,7 +4,7 @@
   "windows": ["ana"],
   "remote": { "urls": ["http://localhost:41730"] },
   "permissions": [
-    "core:default", "allow-guncelleme-durumu", "allow-google-izin", "allow-google-cikis", "allow-yerel-yedek-yeri", "allow-yerel-yedek-listele",
+    "core:default", "allow-guncelleme-durumu", "allow-guncelleme-denetle", "allow-google-izin", "allow-google-cikis", "allow-yerel-yedek-yeri", "allow-yerel-yedek-listele",
     "allow-yerel-yedek-oku", "allow-yerel-yedek-yaz", "allow-yerel-yedek-sil", "allow-yerel-yedek-klasoru-ac",
     "allow-pencereyi-kapat"
   ]
