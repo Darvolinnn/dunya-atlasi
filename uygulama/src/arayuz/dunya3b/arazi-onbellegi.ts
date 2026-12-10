@@ -102,10 +102,10 @@ export async function onbellekAnahtari(girdi: OnbellekGirdisi): Promise<{ anahta
  * Bölgeyi değiştirmeyen işlem kaydı eskitmez.
  */
 export async function bolgeAnahtari(girdi: BolgeOnbellekGirdisi): Promise<{ grup: string; anahtar: string; ozet: string }> {
-  const { olcu, diziler, islemler } = bolgeGirdileri(girdi.genel, girdi.bolge);
+  const { olcu, diziler, islemler, nehirler } = bolgeGirdileri(girdi.genel, girdi.bolge);
   const parcalar: string[] = [];
   for (const d of diziler) parcalar.push(await ozetle(new Uint8Array(d.buffer as ArrayBuffer, d.byteOffset, d.byteLength)));
-  const ozet = await ozetle(kararliJson([ONBELLEK_SURUM, 'bolge', girdi.sekil, girdi.uretim, girdi.bolge.adim, olcu, parcalar, islemler]));
+  const ozet = await ozetle(kararliJson([ONBELLEK_SURUM, 'bolge', girdi.sekil, girdi.uretim, girdi.bolge.adim, olcu, parcalar, islemler, nehirler]));
   const grup = `${girdi.dunyaId}/bolge/${girdi.bolgeKodu}`;
   return { grup, anahtar: `${grup}:${ozet}`, ozet };
 }

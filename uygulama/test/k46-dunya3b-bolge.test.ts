@@ -106,6 +106,27 @@ describe('3B dünya: ayrıntılı bölgenin parçalı hesabı (§8.8)', () => {
     }
   });
 
+  it('nehir bölgede sığ bir yatak oyar; deniz ve su hücreleri değişmez, genel arazi aynı kalır', async () => {
+    // Bölgenin içinden geçen uydurma bir yol (genel arazideki nehir yerine elle verilir).
+    const g = bolgeGeneli(taban, [firca(0.51, 0.5, 'yukselt', 200), firca(0.51, 0.5, 'yukselt', 200)]);
+    const yol: [number, number][] = [[0.505, 0.485], [0.51, 0.5], [0.515, 0.515]];
+    const kur = async (nehirler: [number, number][][]) =>
+      (await bolgeKurParcali(taban, { ...g, genel: { ...g.genel, nehirler } }, bolge, 5, { parca: 17, esZamanli: 3, yap: yardimci }))!;
+    const duz = await kur([]), a = await kur([yol]), b = await kur([yol]);
+    expect(ayniArazi(a, b)).toBe(true);
+    let oyulan = 0, enDerin = 0;
+    for (let q = 0; q < a.h.length; q++) {
+      const fark = duz.h[q] - a.h[q];
+      expect(fark).toBeGreaterThanOrEqual(0);
+      if (!fark) continue;
+      oyulan++; enDerin = Math.max(enDerin, fark);
+      expect([duz.su[q], a.h[q] >= 0.5]).toEqual([0, true]);
+    }
+    expect(oyulan).toBeGreaterThan(50);
+    expect(oyulan).toBeLessThan(a.h.length / 5);
+    expect(enDerin).toBeLessThanOrEqual(8.01);
+  });
+
   it('ilerleme 1’e varır; iptal edilirse sonuç yoktur', async () => {
     const oranlar: number[] = [];
     const g = bolgeGeneli(taban, []);
@@ -175,7 +196,12 @@ describe('3B dünya: ayrıntılı bölgenin saklanması (§8.8)', () => {
     const { kod: harita } = h.dunyaOlustur({ evren, ad: 'Erdemar', sekil: kure, uretim });
     const { kod } = h.dunyaBolgesiAc({ evren, harita, bolge });
     const oku = (x = h) => x.harita({ evren, kod: harita }).dunya!.bolgeler;
-    expect(oku()).toEqual([{ kod, ...bolge }]);
+    expect(oku()).toEqual([{ kod, ad: 'Bölge 1', ...bolge }]);
+    h.dunyaBolgesiAdla({ evren, harita, kod, ad: '  Kuzey   Koyu ' });
+    expect(oku()[0].ad).toBe('Kuzey Koyu');
+    const ikinci = h.dunyaBolgesiAc({ evren, harita, bolge, ad: 'Liman' }).kod;
+    expect(oku().map((b) => b.ad)).toEqual(['Kuzey Koyu', 'Liman']);
+    h.dunyaBolgesiSil({ evren, harita, kod: ikinci });
     expect(() => h.dunyaBolgesiAc({ evren, harita, bolge: { ...bolge, u1: 0.9, adim: 100 } })).toThrow(/çok büyük/);
     expect(() => h.dunyaBolgesiAc({ evren, harita, bolge: { ...bolge, u1: 0.1 } })).toThrow(/okunamadı/);
     h.dunyaBolgesiSil({ evren, harita, kod });
@@ -186,7 +212,7 @@ describe('3B dünya: ayrıntılı bölgenin saklanması (§8.8)', () => {
     const db = ac(`/evren-${evren}.db`);
     db.exec("UPDATE meta SET v='63' WHERE k='izdusum_surumu'");
     db.exec('DELETE FROM dunya_bolgeleri');
-    expect(oku(hizmet())).toEqual([{ kod, ...bolge }]);
-    for (const tur of ['dunya_bolgesi_ac', 'dunya_bolgesi_sil']) expect(islemAciklamasi(tur as never, { haritaAd: 'Erdemar' } as never)).toMatch(/Erdemar.*bölge/);
+    expect(oku(hizmet())).toEqual([{ kod, ad: 'Kuzey Koyu', ...bolge }]);
+    for (const tur of ['dunya_bolgesi_ac', 'dunya_bolgesi_adla', 'dunya_bolgesi_sil']) expect(islemAciklamasi(tur as never, { haritaAd: 'Erdemar' } as never)).toMatch(/Erdemar.*bölge/);
   });
 });

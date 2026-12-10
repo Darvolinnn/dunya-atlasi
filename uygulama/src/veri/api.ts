@@ -1173,7 +1173,7 @@ export interface DunyaVerisi {
   bicim: 'dogal' | 'boyali' | 'parsomen' | 'hologram';
   islemler: { kod: string; islem: import('../alan/dunya3b/arazi').AraziIslemi }[];
   yazilar: ({ kod: string } & import('../alan/dunya3b/denetim').DunyaYazisiDegeri)[];
-  bolgeler: ({ kod: string } & import('../alan/dunya3b/bolge').Bolge)[];
+  bolgeler: ({ kod: string; ad: string } & import('../alan/dunya3b/bolge').Bolge)[];
   altlik: import('../alan/dunya3b/denetim').AltlikAyari | null;
 }
 export interface HaritaIsareti { kod: string; kayit: KisaKayit; karar: string; konum: IsaretGirdisi; altHarita: string | null; /** Bakış açısında: yalnızca o bilenin inancında var. */ inanc?: boolean;
@@ -1805,7 +1805,8 @@ export interface Istekler {
   dunyaYaz(a: { evren: string; kod: string; sekil?: import('../alan/dunya3b/sekil').Sekil; uretim?: import('../alan/dunya3b/arazi').UretimAyari | null; bicim?: string; altlik?: import('../alan/dunya3b/denetim').AltlikAyari | null }): void;
   dunyaIslemi(a: { evren: string; harita: string; islem: import('../alan/dunya3b/arazi').AraziIslemi }): { kod: string };
   dunyaIslemiSil(a: { evren: string; harita: string; kod?: string | null; geriYukle?: boolean }): { kod: string };
-  dunyaBolgesiAc(a: { evren: string; harita: string; bolge: import('../alan/dunya3b/bolge').Bolge }): { kod: string };
+  dunyaBolgesiAc(a: { evren: string; harita: string; bolge: import('../alan/dunya3b/bolge').Bolge; ad?: string }): { kod: string };
+  dunyaBolgesiAdla(a: { evren: string; harita: string; kod: string; ad: string }): void;
   dunyaBolgesiSil(a: { evren: string; harita: string; kod: string; geriYukle?: boolean }): void;
   dunyaYazisiYaz(a: { evren: string; harita: string; kod?: string | null; deger: import('../alan/dunya3b/denetim').DunyaYazisiDegeri | null }): { kod: string };
   isaretKoy(a: { evren: string; harita: string; kayit: string; konum: IsaretGirdisi }): { kod: string };

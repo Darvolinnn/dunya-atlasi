@@ -12,6 +12,77 @@ export const BOLGE_EN_COK_NOKTA = 4096;
 const EN_UZUN_DALGA = 20;
 /** Kenarda genel araziye dönülen kuşağın genişliği (km). */
 const KUSAK_KM = 20;
+/** Nehir yatağı: sığ oyuk; yarı eni en az bu kadar km (kaba ızgarada en az bir buçuk adım). */
+const YATAK_KM = 0.25, YATAK_DERINLIK = 8;
+
+const yatakYarisi = (adim: number) => Math.max(YATAK_KM, 1.5 * adim / 1000);
+
+type Yol = [number, number][];
+
+/** Genel ızgaradaki nehir yolu, haritadaki çizgi gibi köşeleri yumuşatılır; sarılan yönde kesintisiz yazılır. */
+function yatakYolu(s: Sekil, yol: Yol): Yol {
+  let y: Yol = [yol[0]];
+  for (let i = 1; i < yol.length; i++) {
+    let [u, v] = yol[i];
+    const [pu, pv] = y[i - 1];
+    if (uSarilir(s)) u += Math.round(pu - u);
+    if (vSarilir(s)) v += Math.round(pv - v);
+    y.push([u, v]);
+  }
+  for (let k = 0; k < 3; k++) { // Chaikin
+    const z: Yol = [y[0]];
+    for (let i = 0; i < y.length - 1; i++) {
+      const [a, b] = [y[i], y[i + 1]];
+      z.push([a[0] * 0.75 + b[0] * 0.25, a[1] * 0.75 + b[1] * 0.25], [a[0] * 0.25 + b[0] * 0.75, a[1] * 0.25 + b[1] * 0.75]);
+    }
+    z.push(y[y.length - 1]);
+    y = z;
+  }
+  return y;
+}
+
+/** [j0, j1) satırlarında her noktanın yatağa yakınlığı (0 yatak dışı, 1 yatağın ortası). */
+function yatakAgirligi(s: Sekil, olcu: BolgeOlcusu, t: YuzeyTablosu, yollar: Yol[], yari: number, j0: number, j1: number): Float32Array | null {
+  const { pencere: w, en, boy } = olcu;
+  let cikti: Float32Array | null = null;
+  const p: Vek = [0, 0, 0];
+  const turlarU = uSarilir(s) ? [-1, 0, 1] : [0], turlarV = vSarilir(s) ? [-1, 0, 1] : [0];
+  for (const yol of yollar) {
+    const y = yatakYolu(s, yol);
+    for (let n = 1; n < y.length; n++) {
+      const [au, av] = y[n - 1], [bu, bv] = y[n];
+      const a = yuzeyNoktasi(s, au, av).p, b = yuzeyNoktasi(s, bu, bv).p;
+      const d: Vek = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+      const boy2 = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
+      for (const tv of turlarV) {
+        // Satır aralığı: parçanın v aralığı, yatak payıyla.
+        const orta = t.hucreKm(boy >> 1);
+        const pv = 2 + yari / Math.max(1e-9, orta.dv);
+        const jx = (v: number) => (v + tv - w.v0) / w.dv * boy - 0.5;
+        const ilkJ = Math.max(j0, Math.floor(jx(Math.min(av, bv)) - pv)), sonJ = Math.min(j1 - 1, Math.ceil(jx(Math.max(av, bv)) + pv));
+        for (let j = ilkJ; j <= sonJ; j++) {
+          const pu = 2 + yari / Math.max(1e-9, t.hucreKm(j).du);
+          for (const tu of turlarU) {
+            const ix = (u: number) => (u + tu - w.u0) / w.du * en - 0.5;
+            const ilkI = Math.max(0, Math.floor(ix(Math.min(au, bu)) - pu)), sonI = Math.min(en - 1, Math.ceil(ix(Math.max(au, bu)) + pu));
+            for (let i = ilkI; i <= sonI; i++) {
+              t.nokta(i, j, p);
+              const x = p[0] - a[0], yy = p[1] - a[1], z = p[2] - a[2];
+              const k = boy2 > 0 ? Math.max(0, Math.min(1, (x * d[0] + yy * d[1] + z * d[2]) / boy2)) : 0;
+              const ex = x - k * d[0], ey = yy - k * d[1], ez = z - k * d[2];
+              const o = 1 - (ex * ex + ey * ey + ez * ez) / (yari * yari);
+              if (o <= 0) continue;
+              cikti ??= new Float32Array((j1 - j0) * en);
+              const q = (j - j0) * en + i;
+              if (o > cikti[q]) cikti[q] = o;
+            }
+          }
+        }
+      }
+    }
+  }
+  return cikti;
+}
 
 export interface BolgeOlcusu {
   pencere: Pencere;
@@ -140,7 +211,7 @@ interface IsTemeli { sekil: Sekil; olcu: BolgeOlcusu; j0: number; j1: number }
 /** Bir satır öbeğinin ilk adımı: genel araziden örnek + ince ayrıntı. */
 export interface TabanIsi extends IsTemeli { tur: 'bolge-taban'; gen: GenelGorunum; h: Float32Array; adim: number; tohum: number }
 /** Son adımı: kenar dikişi ve su. `h` öbeğin işlemleri uygulanmış yükseltisi. */
-export interface DikisIsi extends IsTemeli { tur: 'bolge-dikis'; gen: GenelGorunum; genelH: Float32Array; su: Uint8Array; suSeviyesi: Float32Array; oyma: Float32Array; h: Float32Array }
+export interface DikisIsi extends IsTemeli { tur: 'bolge-dikis'; gen: GenelGorunum; genelH: Float32Array; su: Uint8Array; suSeviyesi: Float32Array; oyma: Float32Array; h: Float32Array; adim: number; nehirler: [number, number][][] }
 export type BolgeIsi = TabanIsi | DikisIsi;
 export interface BolgeParcasi { h: Float32Array; su?: Uint8Array; suSeviyesi?: Float32Array }
 
@@ -178,6 +249,18 @@ export function bolgeIsiYap(is: BolgeIsi): BolgeParcasi {
       const G = genelOrnek(gen, is.genelH, u, v);
       h[q] = G + (h[q] + genelOrnek(gen, is.oyma, u, v) - G) * agirlik;
       suAktar(is, h, su, suSeviyesi, q, u, v);
+    }
+  }
+  const yatak = yatakAgirligi(s, olcu, t, is.nehirler, yatakYarisi(is.adim), j0, j1);
+  if (yatak) for (let j = j0; j < j1; j++) {
+    const km = t.hucreKm(j);
+    const dy = Math.min(j, boy - 1 - j) * km.dv;
+    for (let i = 0; i < en; i++) {
+      const q = (j - j0) * en + i;
+      // Yalnız kuru karada; deniz seviyesinin altına inmez, kenarda söner.
+      if (!yatak[q] || su[q] || h[q] <= 0.5) continue;
+      const x = Math.max(0, Math.min(1, Math.min(dy, Math.min(i, en - 1 - i) * km.du) / kusak));
+      h[q] = Math.max(0.5, h[q] - YATAK_DERINLIK * yatak[q] * x);
     }
   }
   return { h, su, suSeviyesi };
@@ -223,13 +306,13 @@ const tabanIsi = (taban: Arazi, olcu: BolgeOlcusu, adim: number, tohum: number, 
   return { tur: 'bolge-taban', sekil: taban.sekil, olcu, j0, j1, adim, tohum, gen: { sekil: taban.sekil, en: taban.en, boy: taban.boy, kesit: k }, h: kes(taban.h, taban, k) };
 };
 
-const dikisIsi = (g: BolgeGeneli, olcu: BolgeOlcusu, h: Float32Array, j0: number, j1: number): DikisIsi => {
+const dikisIsi = (g: BolgeGeneli, olcu: BolgeOlcusu, adim: number, h: Float32Array, j0: number, j1: number): DikisIsi => {
   const { genel, oyma } = g;
   const k = kesitOlcusu(genel.sekil, genel, olcu.pencere, olcu.boy, j0, j1);
   return {
     tur: 'bolge-dikis', sekil: genel.sekil, olcu, j0, j1, gen: { sekil: genel.sekil, en: genel.en, boy: genel.boy, kesit: k },
     genelH: kes(genel.h, genel, k), su: kes(genel.su, genel, k), suSeviyesi: kes(genel.suSeviyesi, genel, k), oyma: kes(oyma, genel, k),
-    h: h.slice(j0 * olcu.en, j1 * olcu.en),
+    h: h.slice(j0 * olcu.en, j1 * olcu.en), adim, nehirler: genel.nehirler,
   };
 };
 
@@ -249,7 +332,7 @@ export function bolgeKur(taban: Arazi, bolge: Bolge, islemler: AraziIslemi[], to
   a.h = bolgeIsiYap(tabanIsi(taban, olcu, bolge.adim, tohum, 0, olcu.boy)).h;
   const g = bolgeGeneli(taban, islemler);
   for (const x of g.islemler) islemUygula(a, x);
-  const son = bolgeIsiYap(dikisIsi(g, olcu, a.h, 0, olcu.boy));
+  const son = bolgeIsiYap(dikisIsi(g, olcu, bolge.adim, a.h, 0, olcu.boy));
   a.h = son.h; a.su = son.su!; a.suSeviyesi = son.suSeviyesi!; a.nehirler = g.genel.nehirler;
   return a;
 }
@@ -279,7 +362,7 @@ export async function bolgeKurParcali(taban: Arazi, g: BolgeGeneli, bolge: Bolge
   };
   if (!await dagit((j0, j1) => tabanIsi(taban, olcu, bolge.adim, tohum, j0, j1), (r, o) => a.h.set(r.h, o))) return null;
   for (const x of g.islemler) islemUygula(a, x);
-  if (!await dagit((j0, j1) => dikisIsi(g, olcu, a.h, j0, j1), (r, o) => { a.h.set(r.h, o); a.su.set(r.su!, o); a.suSeviyesi.set(r.suSeviyesi!, o); })) return null;
+  if (!await dagit((j0, j1) => dikisIsi(g, olcu, bolge.adim, a.h, j0, j1), (r, o) => { a.h.set(r.h, o); a.su.set(r.su!, o); a.suSeviyesi.set(r.suSeviyesi!, o); })) return null;
   a.nehirler = g.genel.nehirler;
   return a;
 }
@@ -303,7 +386,7 @@ function daireDegerMi(s: Sekil, w: Pencere): (u: number, v: number, yaricap: num
  * Bölge hesabının okuduğu her şey (önbellek anahtarı için): ölçü, genel arazinin bölgenin altındaki parçası ve
  * bölgeye değen kara şekli / fırçalar. Üretim ayarları ve şekil ayrıca eklenir.
  */
-export function bolgeGirdileri(g: BolgeGeneli, bolge: Bolge): { olcu: BolgeOlcusu; diziler: (Float32Array | Uint8Array)[]; islemler: BolgeIslemi[] } {
+export function bolgeGirdileri(g: BolgeGeneli, bolge: Bolge): { olcu: BolgeOlcusu; diziler: (Float32Array | Uint8Array)[]; islemler: BolgeIslemi[]; nehirler: [number, number][][] } {
   const { genel, oyma } = g;
   const olcu = olcuAl(genel.sekil, bolge);
   const k = kesitOlcusu(genel.sekil, genel, olcu.pencere, olcu.boy, 0, olcu.boy);
@@ -311,5 +394,8 @@ export function bolgeGirdileri(g: BolgeGeneli, bolge: Bolge): { olcu: BolgeOlcus
   const islemler = g.islemler.filter((x) => x.tur === 'kara-sekli'
     ? deger(x.sekil.u, x.sekil.v, x.sekil.yaricap)
     : x.darbe.noktalar.some(([u, v]) => deger(u, v, x.darbe.yaricap)));
-  return { olcu, diziler: [kes(genel.h, genel, k), kes(genel.su, genel, k), kes(genel.suSeviyesi, genel, k), kes(oyma, genel, k)], islemler };
+  // Yatağı bölgeye değebilecek nehirler (yol noktaları arası bir genel hücre kadardır).
+  const yakin = yatakYarisi(bolge.adim) + 30;
+  const nehirler = genel.nehirler.filter((y) => y.some(([u, v]) => deger(u, v, yakin)));
+  return { olcu, diziler: [kes(genel.h, genel, k), kes(genel.su, genel, k), kes(genel.suSeviyesi, genel, k), kes(oyma, genel, k)], islemler, nehirler };
 }

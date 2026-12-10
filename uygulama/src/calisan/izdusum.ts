@@ -21,7 +21,7 @@ import { BILGI_ALANLARI, IDDIA_ALANLARI, bilgiDegeri, iddiaDegeri } from '../ala
 import { akisGecerli, kisitGecerli, paralelGecerli, tarihCoz, tarihMi, takvimGecerli, VARSAYILAN_TAKVIM, type EvrenTarihi, type Takvim, type ZamanSeti } from '../alan/tarih';
 import { BIRIM, donusumGecerli } from '../alan/hizalama';
 import { goreliCoz } from '../alan/goreli';
-import { altlikTemizle, araziIslemiTemizle, bicimTemizle, sekilTemizle, uretimTemizle, yaziTemizle, bolgeTemizle } from '../alan/dunya3b/denetim';
+import { altlikTemizle, araziIslemiTemizle, bicimTemizle, sekilTemizle, uretimTemizle, yaziTemizle, bolgeAdiTemizle, bolgeTemizle } from '../alan/dunya3b/denetim';
 
 /** Evrenin şu anki takvimi (§3.4). */
 export function takvimOku(db: Database): Takvim {
@@ -133,7 +133,7 @@ function tarihleriYenidenHesapla(db: Database) {
 }
 
 /** Görünen tabloların yapısı değişince artar; açılışta tablolar günlükten yeniden kurulur. */
-export const IZDUSUM_SURUMU = 64;
+export const IZDUSUM_SURUMU = 65;
 /**
  * Tabloları silmeden geçilebilen sürümler (K38, D2): anahtar, varılan sürümdür. Yalnız var olan tablolara dokunmadan
  * yeni tablo ekleyen ve yeni tabloyu var olan tablolardan doldurabilen sürüm buraya yazılır; öbür her değişiklikte
@@ -179,6 +179,12 @@ export const YERINDE_GECISLER: Record<number, (db: Database) => void> = {
     for (const r of db.selectObjects("SELECT * FROM islemler WHERE tur IN ('dunya_bolgesi_ac','dunya_bolgesi_sil') ORDER BY saat, kurulum, sira")) {
       const i = { kod: r.kod, kurulum: r.kurulum, sira: Number(r.sira), zaman: Number(r.zaman), tur: r.tur, veri: JSON.parse(r.veri as string) } as unknown as Islem;
       UYGULAYICILAR[i.tur]?.(db, i);
+    }
+  },
+  // K46 Paket F: bölge adı; eski sürümün anlamadan bıraktığı adlandırmalar uygulanır.
+  65: (db) => {
+    for (const r of db.selectObjects("SELECT * FROM islemler WHERE tur='dunya_bolgesi_adla' ORDER BY saat, kurulum, sira")) {
+      UYGULAYICILAR.dunya_bolgesi_adla(db, { tur: r.tur, veri: JSON.parse(r.veri as string) } as unknown as Islem);
     }
   },
 };
@@ -2769,12 +2775,19 @@ export const UYGULAYICILAR: Record<string, Uygulayici> = {
     db.exec({ sql: 'UPDATE dunya_yazilari SET silindi=? WHERE kod=?', bind: [v.silindi === false ? 0 : 1, v.kod] });
   },
   dunya_bolgesi_ac(db, i) {
-    const v = i.veri as { kod?: unknown; harita?: unknown; bolge?: unknown };
+    const v = i.veri as { kod?: unknown; harita?: unknown; bolge?: unknown; ad?: unknown };
     const bolge = bolgeTemizle(v.bolge);
     if (typeof v.kod !== 'string' || typeof v.harita !== 'string' || !bolge) return;
     if (db.selectValue('SELECT 1 FROM dunyalar WHERE harita=?', [v.harita]) === undefined) return;
     db.exec({ sql: 'INSERT OR IGNORE INTO dunya_bolgeleri(kod, harita, deger, olusturma) VALUES(?,?,?,?)',
-      bind: [v.kod, v.harita, JSON.stringify(bolge), i.zaman] });
+      bind: [v.kod, v.harita, JSON.stringify({ ...bolge, ad: bolgeAdiTemizle(v.ad) }), i.zaman] });
+  },
+  dunya_bolgesi_adla(db, i) {
+    const v = i.veri as { kod?: unknown; ad?: unknown };
+    if (typeof v.kod !== 'string') return;
+    const deger = db.selectValue('SELECT deger FROM dunya_bolgeleri WHERE kod=?', [v.kod]);
+    if (typeof deger !== 'string') return;
+    db.exec({ sql: 'UPDATE dunya_bolgeleri SET deger=? WHERE kod=?', bind: [JSON.stringify({ ...JSON.parse(deger), ad: bolgeAdiTemizle(v.ad) }), v.kod] });
   },
   dunya_bolgesi_sil(db, i) {
     const v = i.veri as { kod?: unknown; silindi?: unknown };
