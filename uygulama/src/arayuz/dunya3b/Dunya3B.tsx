@@ -158,7 +158,7 @@ export function Dunya3BEkrani({ d, eylem, ilkKamera, yolculukBaglami, altlikBagl
   useEffect(() => { if (arac !== 'ayrinti') setTaslak(BOS_TASLAK); else setCekmece('arazi'); }, [arac]);
   const [sinirlar, setSinirlar] = useState(true);
   const [yakinKod, setYakinKod] = useState<string | null>(null);
-  const { ince, durum: bolgeDurumu } = useBolge(calisan, { dunyaId: d.kod, islemKodlari: d.islemKodlari, sekil: d.sekil, uretim: d.uretim, islemler: d.islemler }, arazi ? bolgeler.find((b) => b.kod === yakinKod) ?? null : null);
+  const { ince, durum: bolgeDurumu, bayatla: bolgeBayatla } = useBolge(calisan, { dunyaId: d.kod, islemKodlari: d.islemKodlari, sekil: d.sekil, uretim: d.uretim, islemler: d.islemler }, arazi ? bolgeler.find((b) => b.kod === yakinKod) ?? null : null);
   useEffect(() => { const c = cizici.current; if (!c?.arazi) return; c.bolgeYukle(ince); setKare((k) => k + 1); }, [ince, arazi]);
   // Geri al, bu oturumda en son yapılan bölge kaldırmayı da geri getirir.
   const [kaldirilan, setKaldirilan] = useState<{ kod: string; islem: string }[]>([]);
@@ -182,6 +182,7 @@ export function Dunya3BEkrani({ d, eylem, ilkKamera, yolculukBaglami, altlikBagl
     const yari = Math.ceil(yaricapKm / (o.boy / b.boy)) + 2, yariEn = Math.ceil(yaricapKm / (o.en / b.en)) + 2;
     if (Math.min(b.boy, 2 * yari) * Math.min(b.en, 2 * yariEn) > 1_500_000) return;
     uygula(b);
+    bolgeBayatla();
     let dv = v - w.v0;
     if (d.sekil.tur === 'halka') dv = ((dv % 1) + 1) % 1;
     const j = Math.floor(dv / w.dv * b.boy);
