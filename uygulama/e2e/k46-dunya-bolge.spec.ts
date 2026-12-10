@@ -1,6 +1,6 @@
 // K46: 3B haritada ayrıntılı bölge (§8.8). Örnek adlar uydurmadır.
 // RESIM=<klasör> verilirse ekran resmi o klasöre yazılır (depoya konmaz).
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import { sahneAc } from './yardimci';
 
 const RESIM = process.env.RESIM;
@@ -78,4 +78,55 @@ test('3B dünya: ayrıntılı bölge açılır, listede durur, yenileyince kalı
   await expect(liste).toHaveCount(0);
   await geriAl.click();
   await expect(liste.getByLabel('Bölgenin adı')).toHaveValue('Gümüş Koyu');
+});
+
+/** Küçük bir disk dünya: iki köşeyle yüzeyin yarısından geniş yer seçilebilir. */
+async function diskAc(p: Page) {
+  await p.setViewportSize({ width: 1280, height: 800 });
+  const evren = (await sahneAc(p, 'Liman')).match(/#\/e\/([^/]+)/)![1];
+  await p.goto(`/#/e/${evren}/haritalar`);
+  await p.getByRole('button', { name: 'Üç boyutlu dünya oluştur' }).click();
+  await p.locator('.sekil-karti', { hasText: 'Düz dünya' }).click();
+  await p.getByLabel('Diskin yarıçapı (km)').fill('50');
+  await p.getByRole('button', { name: 'Oluştur', exact: true }).click();
+  const cubuk = p.getByRole('toolbar', { name: 'Harita araçları' });
+  await expect(cubuk).toBeVisible({ timeout: 30_000 });
+  const hazir = () => expect(p.getByText(/hazırlanıyor/)).toHaveCount(0, { timeout: 90_000 });
+  await hazir();
+  await cubuk.getByRole('button', { name: 'Ayrıntılı bölge' }).click();
+  return { cubuk, hazir };
+}
+
+test('3B bölge: yeniden hesap sürerken Geri al bölgeyi yeniden istetir', async ({ page: p }) => {
+  test.setTimeout(240_000);
+  // Bölge istekleri sayılır; `bolgeTut` açıkken çalışana gönderilmez (yeni bölge "henüz gelmedi" durumu).
+  await p.addInitScript(() => {
+    const w = window as unknown as { bolgeTut: boolean; bolgeIstegi: number };
+    w.bolgeTut = false; w.bolgeIstegi = 0;
+    const asil = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (this: Worker, m: unknown, ...x: unknown[]) {
+      if ((m as { bolgeKodu?: string })?.bolgeKodu) { w.bolgeIstegi++; if (w.bolgeTut) return; }
+      return (asil as (...a: unknown[]) => void).call(this, m, ...x);
+    } as typeof Worker.prototype.postMessage;
+  });
+  const sayi = () => p.evaluate(() => (window as unknown as { bolgeIstegi: number }).bolgeIstegi);
+  const tut = (x: boolean) => p.evaluate((x) => { (window as unknown as { bolgeTut: boolean }).bolgeTut = x; }, x);
+  const { cubuk, hazir } = await diskAc(p);
+  await p.getByRole('spinbutton', { name: 'Kenar km' }).fill('20');
+  await p.getByRole('button', { name: 'Görünümün ortasına kur' }).click();
+  await p.getByRole('button', { name: 'Bölgeyi aç' }).click();
+  await expect.poll(sayi).toBeGreaterThan(0);
+  await p.waitForTimeout(500);
+  await hazir();
+  await cubuk.getByRole('button', { name: 'Yükselt' }).click();
+  await expect(p.locator('input[type="range"][min="1"]')).toBeVisible({ timeout: 30_000 });
+  await p.locator('input[type="range"][min="1"]').fill('3');
+  await tut(true);
+  const once = await sayi();
+  const c = (await p.locator('.dunya3b canvas').first().boundingBox())!;
+  await p.mouse.click(c.x + c.width / 2, c.y + c.height / 2);
+  await expect.poll(sayi).toBe(once + 1);
+  await tut(false);
+  await p.keyboard.press('Control+z');
+  await expect.poll(sayi, { timeout: 10_000 }).toBe(once + 2);
 });

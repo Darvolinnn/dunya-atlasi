@@ -42,7 +42,9 @@ export function useBolge(calisan: Worker, istek: Omit<AraziIstegi, 'no'>, bolge:
     calisan.postMessage(m);
     return () => calisan.removeEventListener('message', dinle);
   }, [anahtar]);
-  return { ince: bolge && ince?.kod === bolge.kod ? ince.arazi : null, durum };
+  // Ekrandaki ızgara yerinde değiştirildi: artık hiçbir anahtarın sonucu değil. Geri al eski anahtara dönerse yeniden istenir.
+  const bayatla = () => { if (ince) ince.anahtar = ''; };
+  return { ince: bolge && ince?.kod === bolge.kod ? ince.arazi : null, durum, bayatla };
 }
 
 /** Bölgenin kenarlarının ekrandaki parçaları; arkada kalan yerler çizilmez. */
