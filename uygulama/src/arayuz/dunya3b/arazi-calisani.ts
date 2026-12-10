@@ -2,10 +2,19 @@
 // birkaç yardımcı çalışana bölünür; sonuç bölünmeden bağımsızdır (her hücre yalnız kendi yerinden hesaplanır).
 import { araziKur, uretimBitir, type AraziIslemi, type UretimAyari } from '../../alan/dunya3b/arazi';
 import { izgaraBoyutu, type Sekil } from '../../alan/dunya3b/sekil';
+import { AraziOnbellegi } from './arazi-onbellegi';
 
-export interface AraziIstegi { no: number; sekil: Sekil; uretim: UretimAyari | null; islemler: AraziIslemi[] }
+export interface AraziIstegi {
+  no: number;
+  dunyaId?: string;
+  islemKodlari?: string[];
+  sekil: Sekil;
+  uretim: UretimAyari | null;
+  islemler: AraziIslemi[];
+}
 
 const gonder = (m: unknown, t?: Transferable[]) => (self as unknown as Worker).postMessage(m, t ?? []);
+const onbellek = new AraziOnbellegi();
 const yardimcilar: Worker[] = [];
 const YARDIMCI = Math.max(1, Math.min(8, (navigator.hardwareConcurrency || 4) - 1));
 let sonUretim: { anahtar: string; e: Float32Array; d: Float32Array } | null = null;
@@ -38,8 +47,17 @@ async function uret(no: number, sekil: Sekil, ayar: UretimAyari): Promise<{ e: F
 
 let sonNo = 0;
 self.onmessage = async (m: MessageEvent<AraziIstegi>) => {
-  const { no, sekil, uretim, islemler } = m.data;
+  const { no, dunyaId, islemKodlari, sekil, uretim, islemler } = m.data;
   sonNo = no;
+  const girdi = dunyaId ? { dunyaId, sekil, uretim, islemler, islemKodlari } : null;
+  if (girdi) {
+    const hazir = await onbellek.al(girdi);
+    if (no !== sonNo) return;
+    if (hazir) {
+      gonder({ no, arazi: hazir }, [hazir.h.buffer, hazir.su.buffer, hazir.suSeviyesi.buffer]);
+      return;
+    }
+  }
   let hazir;
   if (uretim) {
     const { e, d } = await uret(no, sekil, uretim);
@@ -47,5 +65,9 @@ self.onmessage = async (m: MessageEvent<AraziIstegi>) => {
     hazir = uretimBitir(sekil, uretim, e, d);
   }
   const a = araziKur(sekil, uretim, islemler, (oran) => gonder({ no, oran: 0.85 + 0.15 * oran }), hazir);
-  gonder({ no, arazi: { sekil: a.sekil, en: a.en, boy: a.boy, h: a.h, su: a.su, suSeviyesi: a.suSeviyesi, nehirler: a.nehirler } }, [a.h.buffer, a.su.buffer, a.suSeviyesi.buffer]);
+  if (no !== sonNo) return;
+  const sonuc = { sekil: a.sekil, en: a.en, boy: a.boy, h: a.h, su: a.su, suSeviyesi: a.suSeviyesi, nehirler: a.nehirler };
+  if (girdi) await onbellek.kaydet(girdi, sonuc);
+  if (no !== sonNo) return;
+  gonder({ no, arazi: sonuc }, [sonuc.h.buffer, sonuc.su.buffer, sonuc.suSeviyesi.buffer]);
 };
