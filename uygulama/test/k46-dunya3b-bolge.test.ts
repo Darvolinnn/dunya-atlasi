@@ -1,5 +1,10 @@
 // K46 Paket F (§8.8): ayrıntılı bölge. Aynı işlemler aynı ızgarayı verir; kenarda genel arazi ile dikiş olmaz.
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
+import sqlite3InitModule from '@sqlite.org/sqlite-wasm';
+import type { Database } from '@sqlite.org/sqlite-wasm';
+import { Hizmet } from '../src/calisan/hizmet';
+import { BellekDeposu, type GorselIsleyici } from '../src/calisan/medya';
+import { islemAciklamasi } from '../src/alan/islem-metni';
 import { araziKur, type AraziIslemi } from '../src/alan/dunya3b/arazi';
 import { bolgeKur, bolgeOlcusu, genelOrnek, type Bolge } from '../src/alan/dunya3b/bolge';
 import { bolgeTemizle } from '../src/alan/dunya3b/denetim';
@@ -67,5 +72,35 @@ describe('3B dünya: ayrıntılı bölge (§8.8)', () => {
     // Dikişin öbür yanında merkezlenen darbe de bölgeye ulaşır.
     const dikis = { ...bolge, u0: 0.99, u1: 1.01 };
     expect(ayni(bolgeKur(taban, dikis, [firca(0.005, 0.5)], 5).h, bolgeKur(taban, dikis, [], 5).h)).toBe(false);
+  });
+});
+
+describe('3B dünya: ayrıntılı bölgenin saklanması (§8.8)', () => {
+  let sqlite3: Awaited<ReturnType<typeof sqlite3InitModule>>;
+  beforeAll(async () => { sqlite3 = await sqlite3InitModule(); });
+  const isleyici: GorselIsleyici = async (veri, tur) => ({ veri, tur, en: 10, boy: 10, onizleme: new Uint8Array([1]) });
+  const dosyalar = new Map<string, Database>();
+  const ac = (ad: string) => { let x = dosyalar.get(ad); if (!x) { x = new sqlite3.oo1.DB(':memory:'); dosyalar.set(ad, x); } return x; };
+  const hizmet = () => new Hizmet(ac, 'A', 'A', () => {}, new BellekDeposu(), isleyici);
+
+  it('kayıt, izdüşüm, okuma; kaldırma ve geri getirme; eski sürümden geçiş', () => {
+    const h = hizmet();
+    const { kod: evren } = h.evrenOlustur({ ad: 'Atlas' });
+    const { kod: harita } = h.dunyaOlustur({ evren, ad: 'Erdemar', sekil: kure, uretim });
+    const { kod } = h.dunyaBolgesiAc({ evren, harita, bolge });
+    const oku = (x = h) => x.harita({ evren, kod: harita }).dunya!.bolgeler;
+    expect(oku()).toEqual([{ kod, ...bolge }]);
+    expect(() => h.dunyaBolgesiAc({ evren, harita, bolge: { ...bolge, u1: 0.9, adim: 100 } })).toThrow(/çok büyük/);
+    expect(() => h.dunyaBolgesiAc({ evren, harita, bolge: { ...bolge, u1: 0.1 } })).toThrow(/okunamadı/);
+    h.dunyaBolgesiSil({ evren, harita, kod });
+    expect(oku()).toEqual([]);
+    h.dunyaBolgesiSil({ evren, harita, kod, geriYukle: true });
+    expect(oku()).toHaveLength(1);
+    // 63'ten geçiş: eski program bölge işlemlerini uygulamamış.
+    const db = ac(`/evren-${evren}.db`);
+    db.exec("UPDATE meta SET v='63' WHERE k='izdusum_surumu'");
+    db.exec('DELETE FROM dunya_bolgeleri');
+    expect(oku(hizmet())).toEqual([{ kod, ...bolge }]);
+    for (const tur of ['dunya_bolgesi_ac', 'dunya_bolgesi_sil']) expect(islemAciklamasi(tur as never, { haritaAd: 'Erdemar' } as never)).toMatch(/Erdemar.*bölge/);
   });
 });
