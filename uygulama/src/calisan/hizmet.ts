@@ -3232,7 +3232,8 @@ export class Hizmet implements Omit<Istekler, 'jetonVer' | 'baglantiyiKes' | 'ye
   dunyaIslemiSil({ evren, harita, kod = null, geriYukle = false }: { evren: string; harita: string; kod?: string | null; geriYukle?: boolean }) {
     return dunya.dunyaIslemiSil(this.dunyaBaglami(evren), harita, kod, geriYukle);
   }
-  dunyaBolgesiAc({ evren, harita, bolge }: { evren: string; harita: string; bolge: import('../alan/dunya3b/bolge').Bolge }) { return dunya.dunyaBolgesiAc(this.dunyaBaglami(evren), harita, bolge); }
+  dunyaBolgesiAc({ evren, harita, bolge, ad }: { evren: string; harita: string; bolge: import('../alan/dunya3b/bolge').Bolge; ad?: string }) { return dunya.dunyaBolgesiAc(this.dunyaBaglami(evren), harita, bolge, ad); }
+  dunyaBolgesiAdla({ evren, harita, kod, ad }: { evren: string; harita: string; kod: string; ad: string }) { dunya.dunyaBolgesiAdla(this.dunyaBaglami(evren), harita, kod, ad); }
   dunyaBolgesiSil({ evren, harita, kod, geriYukle = false }: { evren: string; harita: string; kod: string; geriYukle?: boolean }) { dunya.dunyaBolgesiSil(this.dunyaBaglami(evren), harita, kod, geriYukle); }
   dunyaYazisiYaz({ evren, harita, kod = null, deger }: { evren: string; harita: string; kod?: string | null; deger: DunyaYazisiDegeri | null }) {
     return dunya.dunyaYazisiYaz(this.dunyaBaglami(evren), harita, kod, deger);

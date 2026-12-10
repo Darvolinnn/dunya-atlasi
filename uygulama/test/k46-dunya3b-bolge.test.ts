@@ -6,7 +6,7 @@ import { Hizmet } from '../src/calisan/hizmet';
 import { BellekDeposu, type GorselIsleyici } from '../src/calisan/medya';
 import { islemAciklamasi } from '../src/alan/islem-metni';
 import { araziKur, type Arazi, type AraziIslemi } from '../src/alan/dunya3b/arazi';
-import { bolgeGeneli, bolgeIsiYap, bolgeKur, bolgeKurParcali, bolgeOlcusu, genelOrnek, type Bolge, type BolgeIsi } from '../src/alan/dunya3b/bolge';
+import { bolgeBoyu, enInceBasamak, iKoseden, merkezden, yakinBolge, bolgeGeneli, bolgeIsiYap, bolgeKur, bolgeKurParcali, bolgeOlcusu, genelOrnek, type Bolge, type BolgeIsi } from '../src/alan/dunya3b/bolge';
 import { bolgeTemizle } from '../src/alan/dunya3b/denetim';
 import type { Sekil } from '../src/alan/dunya3b/sekil';
 import { AraziOnbellegi, bolgeAlVeyaKur, type OnbellekDeposu, type OnbellekMetasi, type OnbellekVerisi } from '../src/arayuz/dunya3b/arazi-onbellegi';
@@ -32,6 +32,20 @@ function kenarFarki(s: Sekil, b: Bolge, islemler: AraziIslemi[]): number {
 }
 
 describe('3B dünya: ayrıntılı bölge (§8.8)', () => {
+  it('iki köşeden ya da merkez ve kenardan kurulur; sığan en ince basamak ve yakından bakılan bölge bulunur', () => {
+    expect(iKoseden(kure, [0.52, 0.52], [0.5, 0.48])).toEqual({ u0: 0.5, v0: 0.48, u1: 0.52, v1: 0.52 });
+    const dikis = iKoseden(kure, [0.01, 0.5], [0.99, 0.52])!;
+    expect([dikis.u0, dikis.u1]).toEqual([0.99, 1.01]);
+    expect(iKoseden(kure, [0.5, 0.5], [0.5, 0.6])).toBeNull();
+    const m = merkezden(kure, 0.3, 0.4, 100)!, o = bolgeBoyu(kure, m);
+    expect(o.en).toBeCloseTo(100, 0); expect(o.boy).toBeCloseTo(100, 0); expect(o.u).toBeCloseTo(0.3, 6);
+    expect(enInceBasamak(kure, m)).toBe(100);
+    expect(enInceBasamak(kure, merkezden(kure, 0.3, 0.4, 800)!)).toBe(250);
+    expect(yakinBolge(kure, [m], 0.3, 0.4, 150)).toBe(m);
+    expect(yakinBolge(kure, [m], 0.3, 0.4, 3000)).toBeNull();
+    expect(yakinBolge(kure, [m], 0.7, 0.4, 150)).toBeNull();
+  });
+
   it('ızgara istenen adımla ölçülür, 4.096 noktayı aşmaz; bozuk bölge atılır', () => {
     const o = bolgeOlcusu(kure, bolge)!;
     expect(o.en).toBeGreaterThan(245); expect(o.en).toBeLessThan(260); // ≈ 126 km / 500 m
@@ -106,6 +120,27 @@ describe('3B dünya: ayrıntılı bölgenin parçalı hesabı (§8.8)', () => {
     }
   });
 
+  it('nehir bölgede sığ bir yatak oyar; deniz ve su hücreleri değişmez, genel arazi aynı kalır', async () => {
+    // Bölgenin içinden geçen uydurma bir yol (genel arazideki nehir yerine elle verilir).
+    const g = bolgeGeneli(taban, [firca(0.51, 0.5, 'yukselt', 200), firca(0.51, 0.5, 'yukselt', 200)]);
+    const yol: [number, number][] = [[0.505, 0.485], [0.51, 0.5], [0.515, 0.515]];
+    const kur = async (nehirler: [number, number][][]) =>
+      (await bolgeKurParcali(taban, { ...g, genel: { ...g.genel, nehirler } }, bolge, 5, { parca: 17, esZamanli: 3, yap: yardimci }))!;
+    const duz = await kur([]), a = await kur([yol]), b = await kur([yol]);
+    expect(ayniArazi(a, b)).toBe(true);
+    let oyulan = 0, enDerin = 0;
+    for (let q = 0; q < a.h.length; q++) {
+      const fark = duz.h[q] - a.h[q];
+      expect(fark).toBeGreaterThanOrEqual(0);
+      if (!fark) continue;
+      oyulan++; enDerin = Math.max(enDerin, fark);
+      expect([duz.su[q], a.h[q] >= 0.5]).toEqual([0, true]);
+    }
+    expect(oyulan).toBeGreaterThan(50);
+    expect(oyulan).toBeLessThan(a.h.length / 5);
+    expect(enDerin).toBeLessThanOrEqual(8.01);
+  });
+
   it('ilerleme 1’e varır; iptal edilirse sonuç yoktur', async () => {
     const oranlar: number[] = [];
     const g = bolgeGeneli(taban, []);
@@ -175,7 +210,12 @@ describe('3B dünya: ayrıntılı bölgenin saklanması (§8.8)', () => {
     const { kod: harita } = h.dunyaOlustur({ evren, ad: 'Erdemar', sekil: kure, uretim });
     const { kod } = h.dunyaBolgesiAc({ evren, harita, bolge });
     const oku = (x = h) => x.harita({ evren, kod: harita }).dunya!.bolgeler;
-    expect(oku()).toEqual([{ kod, ...bolge }]);
+    expect(oku()).toEqual([{ kod, ad: 'Bölge 1', ...bolge }]);
+    h.dunyaBolgesiAdla({ evren, harita, kod, ad: '  Kuzey   Koyu ' });
+    expect(oku()[0].ad).toBe('Kuzey Koyu');
+    const ikinci = h.dunyaBolgesiAc({ evren, harita, bolge, ad: 'Liman' }).kod;
+    expect(oku().map((b) => b.ad)).toEqual(['Kuzey Koyu', 'Liman']);
+    h.dunyaBolgesiSil({ evren, harita, kod: ikinci });
     expect(() => h.dunyaBolgesiAc({ evren, harita, bolge: { ...bolge, u1: 0.9, adim: 100 } })).toThrow(/çok büyük/);
     expect(() => h.dunyaBolgesiAc({ evren, harita, bolge: { ...bolge, u1: 0.1 } })).toThrow(/okunamadı/);
     h.dunyaBolgesiSil({ evren, harita, kod });
@@ -186,7 +226,29 @@ describe('3B dünya: ayrıntılı bölgenin saklanması (§8.8)', () => {
     const db = ac(`/evren-${evren}.db`);
     db.exec("UPDATE meta SET v='63' WHERE k='izdusum_surumu'");
     db.exec('DELETE FROM dunya_bolgeleri');
-    expect(oku(hizmet())).toEqual([{ kod, ...bolge }]);
-    for (const tur of ['dunya_bolgesi_ac', 'dunya_bolgesi_sil']) expect(islemAciklamasi(tur as never, { haritaAd: 'Erdemar' } as never)).toMatch(/Erdemar.*bölge/);
+    expect(oku(hizmet())).toEqual([{ kod, ad: 'Kuzey Koyu', ...bolge }]);
+    for (const tur of ['dunya_bolgesi_ac', 'dunya_bolgesi_adla', 'dunya_bolgesi_sil']) expect(islemAciklamasi(tur as never, { haritaAd: 'Erdemar' } as never)).toMatch(/Erdemar.*bölge/);
+  });
+
+  it('64’te adsız uygulanmış açma, yerinde 65 geçişiyle adını alır; sonuç baştan kurulumla aynıdır', () => {
+    const h = hizmet();
+    const { kod: evren } = h.evrenOlustur({ ad: 'Atlas' });
+    const { kod: harita } = h.dunyaOlustur({ evren, ad: 'Erdemar', sekil: kure, uretim });
+    h.dunyaBolgesiAc({ evren, harita, bolge, ad: 'Liman' });
+    const { kod: sonra } = h.dunyaBolgesiAc({ evren, harita, bolge, ad: 'Eski Koy' });
+    h.dunyaBolgesiAdla({ evren, harita, kod: sonra, ad: 'Yeni Koy' });
+    const db = ac(`/evren-${evren}.db`);
+    const satirlar = () => db.selectObjects('SELECT * FROM dunya_bolgeleri ORDER BY kod');
+    const ac65 = () => { hizmet().harita({ evren, kod: harita }); return satirlar(); };
+    const beklenen = satirlar();
+    // 64'ün bıraktığı durum: satırlar var, adları yok.
+    db.exec("UPDATE meta SET v='64' WHERE k='izdusum_surumu'");
+    db.exec("UPDATE dunya_bolgeleri SET deger=json_remove(deger, '$.ad')");
+    const yerinde = ac65();
+    expect(hizmet().harita({ evren, kod: harita }).dunya!.bolgeler.map((b) => b.ad)).toEqual(['Liman', 'Yeni Koy']);
+    expect(yerinde).toEqual(beklenen);
+    // Yerinde geçişi olmayan bir sürüm tabloları günlükten baştan kurar.
+    db.exec("UPDATE meta SET v='1' WHERE k='izdusum_surumu'");
+    expect(ac65()).toEqual(yerinde);
   });
 });

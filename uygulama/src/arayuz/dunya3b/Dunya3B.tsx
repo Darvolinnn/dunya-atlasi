@@ -22,6 +22,8 @@ function ilkKalite(): Kalite {
   return 'en-yuksek';
 }
 import type { AraziIstegi } from './arazi-calisani';
+import { bolgeBoyu, iKoseden, yakinBolge, type Bolge } from '../../alan/dunya3b/bolge';
+import { BOS_TASLAK, BolgeFormu, BolgeListesi, sinirCizgileri, useBolge, type BolgeTaslagi, type DunyaBolgesi } from './Bolgeler';
 
 export interface DunyaIsareti { kod: string; ad: string; u: number; v: number; kesinlik: 'kesin' | 'yaklasik'; tur?: string; /** Bağlı kaydın adresi. */ adres?: string; /** Bağlı kayıt. */ kayit?: { kod: string; ad: string; tur: string } }
 export interface DunyaCizimi { kod: string; ad: string; bicim: 'bolge' | 'yol'; noktalar: [number, number][]; renk: string; adres?: string }
@@ -39,6 +41,7 @@ export interface DunyaHaritasi {
   cizimler?: DunyaCizimi[];
   bicim: Bicim;
   altlik?: AltlikAyari | null;
+  bolgeler?: DunyaBolgesi[];
 }
 
 /** Altlık için seçilebilecek resimler ve seçili olanın çözülmüş hâli. */
@@ -52,14 +55,19 @@ export interface DunyaEylemleri {
   /** Son arazi değişikliğini geri alır. */
   geriAl(): void;
   yazi(kod: string | null, deger: DunyaYazisiDegeri | null): void;
+  /** Ayrıntılı bölgeler; verilmezse araç ve liste çalışmaz. */
+  bolgeAc?(bolge: Bolge, ad: string): void;
+  bolgeAdla?(kod: string, ad: string): void;
+  bolgeSil?(kod: string): void;
+  bolgeGeri?(kod: string): void;
   /** İşaret konacak yer seçildi: kayıt seçtirilip işaret konur. Ekran yeri sayfaya göredir. */
   /** Bölge ya da yol çizildi: kayıt seçtirilip çizim kaydedilir. */
   cizimBitti?(a: { bicim: 'bolge' | 'yol'; noktalar: [number, number][]; ekran: { left: number; top: number } }): void;
   isaretYeri?(a: { u: number; v: number; kesinlik: 'kesin' | 'yaklasik'; yaricap: number | null; ekran: { left: number; top: number } }): void;
 }
 
-type Arac = 'gez' | FircaTuru | 'kara-sekli' | 'nehir' | 'gol' | 'bolge' | 'yazi' | 'kesin' | 'yaklasik' | 'yol' | 'yolculuk';
-const ARAZI_ARACLARI: [Arac, string][] = [['gez', 'Gez ve seç'], ...FIRCALAR.map((f) => [f.tur, f.ad] as [Arac, string]), ['kara-sekli', 'Kara şekli'], ['nehir', 'Nehir'], ['gol', 'Göl']];
+type Arac = 'gez' | FircaTuru | 'kara-sekli' | 'nehir' | 'gol' | 'ayrinti' | 'bolge' | 'yazi' | 'kesin' | 'yaklasik' | 'yol' | 'yolculuk';
+const ARAZI_ARACLARI: [Arac, string][] = [['gez', 'Gez ve seç'], ...FIRCALAR.map((f) => [f.tur, f.ad] as [Arac, string]), ['kara-sekli', 'Kara şekli'], ['nehir', 'Nehir'], ['gol', 'Göl'], ['ayrinti', 'Ayrıntılı bölge']];
 const ISARET_ARACLARI: [Arac, string][] = [['kesin', 'Kesin yer'], ['yaklasik', 'Yaklaşık bölge'], ['bolge', 'Bölge çiz'], ['yol', 'Yol çiz'], ['yazi', 'Yazı'], ['yolculuk', 'Yolculuk']];
 
 const YONERGE: Partial<Record<Arac, string>> = {
@@ -72,6 +80,7 @@ const YONERGE: Partial<Record<Arac, string>> = {
   'kara-sekli': 'Çekmeceden bir kara şekli seçin, sonra haritada yerini tıklayın.',
   nehir: 'Nehrin doğduğu yeri tıklayın; nehir denize kendiliğinden akar.',
   gol: 'Gölün ortasını tıklayın; suyun yüzey yüksekliği çekmecede.',
+  ayrinti: 'Bölgenin bir köşesini, sonra karşı köşesini tıklayın. Esc vazgeçer.',
   yolculuk: 'Çıkış yerini, sonra varış yerini tıklayın.',
   kesin: 'Yeri tıklayın, sonra bağlanacak kaydı seçin.',
   yaklasik: 'Bölgenin ortasını tıklayın, sonra bağlanacak kaydı seçin.',
@@ -83,7 +92,7 @@ const YONERGE: Partial<Record<Arac, string>> = {
 let istekNo = 0;
 
 /** Arazi arka planda kurulur; kurulurken ilerleme gösterilir. */
-function useArazi(d: DunyaHaritasi): { arazi: Arazi | null; oran: number } {
+function useArazi(d: DunyaHaritasi): { arazi: Arazi | null; oran: number; calisan: Worker } {
   const [arazi, setArazi] = useState<Arazi | null>(null);
   const [oran, setOran] = useState(0);
   const calisan = useMemo(() => new Worker(new URL('./arazi-calisani.ts', import.meta.url), { type: 'module' }), []);
@@ -99,7 +108,7 @@ function useArazi(d: DunyaHaritasi): { arazi: Arazi | null; oran: number } {
     const istek: AraziIstegi = { no, dunyaId: d.kod, islemKodlari: d.islemKodlari, sekil: d.sekil, uretim: d.uretim, islemler: d.islemler };
     calisan.postMessage(istek);
   }, [anahtar]);
-  return { arazi, oran };
+  return { arazi, oran, calisan };
 }
 
 /** Yolculuk çekmecesinin evrenden istedikleri; verilmezse takvim ve Rota kaydı gösterilmez. */
@@ -113,7 +122,7 @@ export function Dunya3BEkrani({ d, eylem, ilkKamera, yolculukBaglami, altlikBagl
   const tuval = useRef<HTMLCanvasElement>(null);
   const cizici = useRef<DunyaCizici | null>(null);
   const [hata, setHata] = useState<string | null>(null);
-  const { arazi, oran } = useArazi(d);
+  const { arazi, oran, calisan } = useArazi(d);
   const [gorunus, setGorunus] = useState<Gorunus>(ilkKamera?.gorunus ?? 'sekil');
   const [arac, setArac] = useState<Arac>(ilkKamera?.arac ?? 'gez');
   const [cekmece, setCekmece] = useState<string | null>(ilkKamera?.cekmece ?? 'arazi');
@@ -143,6 +152,42 @@ export function Dunya3BEkrani({ d, eylem, ilkKamera, yolculukBaglami, altlikBagl
     if (cizim && cizim.noktalar.length >= (cizim.bicim === 'bolge' ? 3 : 2)) eylem.cizimBitti?.(cizim);
     setCizim(null);
   };
+  // Ayrıntılı bölgeler: yakından bakılanın ince ızgarası hazırlanıp çiziciye verilir.
+  const bolgeler = d.bolgeler ?? [];
+  const [taslak, setTaslak] = useState<BolgeTaslagi>(BOS_TASLAK);
+  useEffect(() => { if (arac !== 'ayrinti') setTaslak(BOS_TASLAK); else setCekmece('arazi'); }, [arac]);
+  const [sinirlar, setSinirlar] = useState(true);
+  const [yakinKod, setYakinKod] = useState<string | null>(null);
+  const { ince, durum: bolgeDurumu } = useBolge(calisan, { dunyaId: d.kod, islemKodlari: d.islemKodlari, sekil: d.sekil, uretim: d.uretim, islemler: d.islemler }, arazi ? bolgeler.find((b) => b.kod === yakinKod) ?? null : null);
+  useEffect(() => { const c = cizici.current; if (!c?.arazi) return; c.bolgeYukle(ince); setKare((k) => k + 1); }, [ince, arazi]);
+  // Geri al, bu oturumda en son yapılan bölge kaldırmayı da geri getirir.
+  const [kaldirilan, setKaldirilan] = useState<{ kod: string; islem: string }[]>([]);
+  const islemIzi = (d.islemKodlari ?? []).join();
+  const bolgeKaldirmasi = kaldirilan.length && kaldirilan[kaldirilan.length - 1].islem === islemIzi ? kaldirilan[kaldirilan.length - 1] : null;
+  const geriAlinabilir = !!bolgeKaldirmasi || d.islemler.length > 0;
+  const geriAl = () => {
+    if (bolgeKaldirmasi) { eylem.bolgeGeri?.(bolgeKaldirmasi.kod); setKaldirilan(kaldirilan.slice(0, -1)); }
+    else eylem.geriAl();
+  };
+  const bolgeyeGit = (b: Bolge) => {
+    const c = cizici.current; if (!c?.arazi) return;
+    const o = bolgeBoyu(d.sekil, b);
+    c.kamera.u = o.u; c.kamera.v = o.v; c.kamera.uzaklik = Math.max(2, Math.max(o.en, o.boy) * 1.4);
+    setKare((n) => n + 1);
+  };
+  /** Fırça ya da kara şekli, hazır bölgenin ince ızgarasında da hemen görünür; çok geniş alan arka planda hesaplanır. */
+  const bolgedeUygula = (v: number, yaricapKm: number, uygula: (a: Arazi) => void) => {
+    const c = cizici.current, b = c?.bolge, w = b?.pencere; if (!c || !b || !w) return;
+    const o = bolgeBoyu(d.sekil, { u0: w.u0, v0: w.v0, u1: w.u0 + w.du, v1: w.v0 + w.dv });
+    const yari = Math.ceil(yaricapKm / (o.boy / b.boy)) + 2, yariEn = Math.ceil(yaricapKm / (o.en / b.en)) + 2;
+    if (Math.min(b.boy, 2 * yari) * Math.min(b.en, 2 * yariEn) > 1_500_000) return;
+    uygula(b);
+    let dv = v - w.v0;
+    if (d.sekil.tur === 'halka') dv = ((dv % 1) + 1) % 1;
+    const j = Math.floor(dv / w.dv * b.boy);
+    c.bolgeTazele(Math.max(0, j - yari), Math.min(b.boy, j + yari));
+  };
+
   const [yeniYazi, setYeniYazi] = useState<{ u: number; v: number; metin: string } | null>(null);
 
   useEffect(() => {
@@ -187,6 +232,8 @@ export function Dunya3BEkrani({ d, eylem, ilkKamera, yolculukBaglami, altlikBagl
     let istek = 0;
     const ciz = () => {
       cizici.current?.ciz(); setYerler((n) => n + 1);
+      const k = cizici.current;
+      if (k?.arazi) setYakinKod(yakinBolge(d.sekil, bolgeler, k.kamera.u, k.kamera.v, k.kamera.uzaklik)?.kod ?? null);
       const o = olcum.current, simdi = performance.now(), ara = simdi - o.son;
       o.son = simdi;
       if (ara > 200) return; // ara verilmiş; ölçülmez
@@ -205,7 +252,7 @@ export function Dunya3BEkrani({ d, eylem, ilkKamera, yolculukBaglami, altlikBagl
     };
     istek = requestAnimationFrame(ciz);
     return () => cancelAnimationFrame(istek);
-  }, [kare, arazi]);
+  }, [kare, arazi, JSON.stringify(bolgeler)]);
   const [, setYerler] = useState(0);
   useEffect(() => { const ro = new ResizeObserver(() => setKare((k) => k + 1)); ro.observe(tuval.current!); return () => ro.disconnect(); }, []);
 
@@ -233,6 +280,7 @@ export function Dunya3BEkrani({ d, eylem, ilkKamera, yolculukBaglami, altlikBagl
     if (son && Math.hypot((son[0] - n[0]) * acilimOlcusu(d.sekil).en, (son[1] - n[1]) * acilimOlcusu(d.sekil).boy) < yaricap / 4) return;
     dr.f.noktalar.push(n);
     fircaUygula(a, { ...dr.f, noktalar: [n] }, dr.hedef);
+    bolgedeUygula(n[1], yaricap, (b) => fircaUygula(b, { ...dr.f, noktalar: [n] }, dr.hedef));
     c.araziYukle(a); setKare((k) => k + 1);
   };
   const darbeBitir = () => { const dr = darbe.current; darbe.current = null; if (dr && dr.f.noktalar.length) eylem.islem({ tur: 'firca', darbe: dr.f }); };
@@ -243,10 +291,16 @@ export function Dunya3BEkrani({ d, eylem, ilkKamera, yolculukBaglami, altlikBagl
       if (oturtma.bekleyen) setOturtma({ ciftler: [...oturtma.ciftler, { resim: oturtma.bekleyen, yer: uv }], bekleyen: null });
       return;
     }
-    if (arac === 'kara-sekli') {
+    if (arac === 'ayrinti') {
+      if (taslak.kose && !taslak.yer) {
+        const yer = iKoseden(d.sekil, taslak.kose, uv);
+        if (yer) setTaslak({ ...taslak, kose: null, yer });
+      } else setTaslak({ ...taslak, kose: uv, yer: null });
+      setCekmece('arazi');
+    } else if (arac === 'kara-sekli') {
       const k = KARA_SEKILLERI.find((s) => s.tur === karaSekli)!;
       const sekil = { tur: karaSekli, u: uv[0], v: uv[1], yaricap: k.yaricap, aci: 0, tohum: 1 + Math.floor(Math.random() * 1e6) };
-      karaSekliUygula(a, sekil); c.araziYukle(a); setKare((n) => n + 1); eylem.islem({ tur: 'kara-sekli', sekil });
+      karaSekliUygula(a, sekil); bolgedeUygula(sekil.v, sekil.yaricap, (b) => karaSekliUygula(b, sekil)); c.araziYukle(a); setKare((n) => n + 1); eylem.islem({ tur: 'kara-sekli', sekil });
     } else if (arac === 'nehir') {
       nehirAkit(a, { u: uv[0], v: uv[1], halic: true }); c.araziYukle(a); setKare((n) => n + 1); eylem.islem({ tur: 'nehir', kaynak: { u: uv[0], v: uv[1], halic: true } });
     } else if (arac === 'gol') {
@@ -318,8 +372,8 @@ export function Dunya3BEkrani({ d, eylem, ilkKamera, yolculukBaglami, altlikBagl
   useEffect(() => {
     const tus = (e: KeyboardEvent) => {
       const yazida = (e.target as HTMLElement | null)?.closest?.('input, textarea, [contenteditable]');
-      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && !yazida && d.islemler.length) { e.preventDefault(); eylem.geriAl(); }
-      if (e.key === 'Escape') { setYeniYazi(null); setCizim(null); setOturtma(null); }
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && !yazida && geriAlinabilir) { e.preventDefault(); geriAl(); }
+      if (e.key === 'Escape') { setYeniYazi(null); setCizim(null); setOturtma(null); setTaslak(BOS_TASLAK); }
       if (e.key === 'Enter' && !yazida) cizimBitir();
     };
     addEventListener('keydown', tus);
@@ -372,6 +426,11 @@ export function Dunya3BEkrani({ d, eylem, ilkKamera, yolculukBaglami, altlikBagl
             })}
             {cizim && <polyline class="taslak" points={cizim.noktalar.map(([u, v]) => c.ekranYeri(u, v)).map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ') + (cizim.bicim === 'bolge' && cizim.noktalar.length > 2 ? ' ' + (() => { const p = c.ekranYeri(...cizim.noktalar[0]); return `${p.x.toFixed(1)},${p.y.toFixed(1)}`; })() : '')} />}
           </svg>}
+          {c?.arazi && ((sinirlar && bolgeler.length > 0) || taslak.kose || taslak.yer) && <svg class="dunya3b-bolgeler">
+            {sinirlar && bolgeler.flatMap((b) => sinirCizgileri(c, b).map((p, i) => <polyline key={`${b.kod}-${i}`} data-bolge={b.kod} points={p} />))}
+            {taslak.yer && sinirCizgileri(c, taslak.yer).map((p, i) => <polyline key={i} class="taslak" points={p} />)}
+            {taslak.kose && (() => { const p = c.ekranYeri(...taslak.kose); return p.gorunur ? <circle cx={p.x} cy={p.y} r={4} /> : null; })()}
+          </svg>}
           {yolNoktalari.length > 1 && <svg class="dunya3b-yol"><polyline points={yolNoktalari.filter((p) => p.gorunur).map((p) => `${p.x},${p.y}`).join(' ')} /></svg>}
           {yolculuk.bas && c?.arazi && (() => { const p = c.ekranYeri(...yolculuk.bas); return p.gorunur ? <span class="dunya3b-uc" style={{ left: `${p.x}px`, top: `${p.y}px` }}>A</span> : null; })()}
           {yolculuk.son && c?.arazi && (() => { const p = c.ekranYeri(...yolculuk.son); return p.gorunur ? <span class="dunya3b-uc" style={{ left: `${p.x}px`, top: `${p.y}px` }}>B</span> : null; })()}
@@ -394,12 +453,12 @@ export function Dunya3BEkrani({ d, eylem, ilkKamera, yolculukBaglami, altlikBagl
         <div class="harita-araclar" role="toolbar" aria-label="Harita araçları" aria-orientation="vertical">
           <span class="arac-grubu">Arazi</span>
           {ARAZI_ARACLARI.map(([k, ad]) => <button key={k} class="harita-araci" aria-pressed={arac === k} onClick={() => setArac(k)}>{ad}</button>)}
-          <button class="harita-araci" disabled={!d.islemler.length} title="Son arazi değişikliğini geri al (Ctrl+Z)" onClick={() => eylem.geriAl()}>Geri al</button>
+          <button class="harita-araci" disabled={!geriAlinabilir} title="Son arazi değişikliğini geri al (Ctrl+Z)" onClick={geriAl}>Geri al</button>
           <span class="arac-grubu">İşaretleme</span>
           {ISARET_ARACLARI.map(([k, ad]) => <button key={k} class="harita-araci" aria-pressed={arac === k} onClick={() => { setArac(k); if (k === 'yolculuk') setCekmece('yolculuk'); }}>{ad}</button>)}
         </div>
         {ilkKamera?.olcum && <div class="dunya3b-olcum" role="status">{KALITELER.find((k) => k.kod === kalite)!.ad} · {cizici.current?.son.ucgen.toLocaleString('tr-TR') ?? 0} üçgen · {kareHizi === null ? 'kare hızı için haritayı sürükleyin' : `saniyede ${kareHizi} kare`}</div>}
-        {(durum || hata || oran < 1) && <div class="harita-durum" role="status">{hata ? <span class="hata">{hata}</span> : oran < 1 ? `Arazi hazırlanıyor… %${Math.round(oran * 100)}` : cizim ? <span class="satir">{cizim.noktalar.length} nokta. <button class="dugme kucuk ana" disabled={cizim.noktalar.length < (cizim.bicim === 'bolge' ? 3 : 2)} onClick={cizimBitir}>Bitir</button><button class="dugme kucuk sade" onClick={() => setCizim(null)}>Vazgeç</button></span> : durum}</div>}
+        {(durum || hata || oran < 1 || !arazi || bolgeDurumu) && <div class="harita-durum" role="status">{hata ? <span class="hata">{hata}</span> : oran < 1 || !arazi ? `Arazi hazırlanıyor… %${Math.round(oran * 100)}` : bolgeDurumu ? ('hata' in bolgeDurumu ? <span class="hata">{bolgeDurumu.hata}</span> : `Ayrıntılı bölge hazırlanıyor… %${Math.round(bolgeDurumu.oran * 100)}`) : cizim ? <span class="satir">{cizim.noktalar.length} nokta. <button class="dugme kucuk ana" disabled={cizim.noktalar.length < (cizim.bicim === 'bolge' ? 3 : 2)} onClick={cizimBitir}>Bitir</button><button class="dugme kucuk sade" onClick={() => setCizim(null)}>Vazgeç</button></span> : durum}</div>}
         <div class="harita-alt-sol">
           <div class="satir zaman-kaydirici" role="group" aria-label="Zaman kaydırıcısı">
             <label class="satir kucuk">Tarih <input class="girdi kucuk" lang="tr" placeholder="Örn. 412" style="width:140px" /></label>
@@ -419,7 +478,10 @@ export function Dunya3BEkrani({ d, eylem, ilkKamera, yolculukBaglami, altlikBagl
                 <button key={k} class="sekme" role="tab" aria-selected={cekmece === k || (k === 'arazi' && cekmece === 'yolculuk')} onClick={() => setCekmece(k)}>{ad}</button>
               ))}
             </div>
-            {cekmece === 'arazi' && <AraziCekmecesi d={d} eylem={eylem} arac={arac} yaricap={yaricap} setYaricap={setYaricap} guc={guc} setGuc={setGuc}
+            {cekmece === 'arazi' && arac === 'ayrinti' && <BolgeFormu sekil={d.sekil} taslak={taslak} setTaslak={setTaslak}
+              merkez={() => { const k = cizici.current!.kamera; return [k.u, k.v]; }}
+              ac={(b, ad) => { eylem.bolgeAc?.(b, ad); setTaslak(BOS_TASLAK); setArac('gez'); bolgeyeGit(b); }} />}
+            {cekmece === 'arazi' && <AraziCekmecesi bolgeAraci={() => setArac('ayrinti')} ince={!!ince} d={d} eylem={eylem} arac={arac} yaricap={yaricap} setYaricap={setYaricap} guc={guc} setGuc={setGuc}
               karaSekli={karaSekli} setKaraSekli={(k) => { setKaraSekli(k); setArac('kara-sekli'); }} golSeviye={golSeviye} setGolSeviye={setGolSeviye} />}
             {cekmece === 'katmanlar' && <>
               <h2>Görünüş</h2>
@@ -427,6 +489,9 @@ export function Dunya3BEkrani({ d, eylem, ilkKamera, yolculukBaglami, altlikBagl
                 <input type="range" min={1} max={60} value={abarti} onInput={(e) => setAbarti(Number((e.target as HTMLInputElement).value))} /></label>
               <p class="soluk kucuk">Gerçek oranda dağlar bütün dünya ölçeğinde görünmez; abartı yalnız görünüşü değiştirir, hesaplar gerçek yükseklikle yapılır.</p>
               <label class="kucuk"><input type="checkbox" checked={cizgiler} onChange={() => setCizgiler(!cizgiler)} /> Enlem ve boylam çizgileri</label>
+              <BolgeListesi bolgeler={bolgeler} sinirlar={sinirlar} setSinirlar={setSinirlar} git={bolgeyeGit}
+                adla={(kod, ad) => eylem.bolgeAdla?.(kod, ad)}
+                kaldir={(b) => { eylem.bolgeSil?.(b.kod); setKaldirilan([...kaldirilan, { kod: b.kod, islem: islemIzi }]); }} />
               <h2>Görüntü kalitesi</h2>
               <div class="bolumlu-secim" role="radiogroup" aria-label="Görüntü kalitesi">
                 {KALITELER.map((k) => <button key={k.kod} role="radio" aria-checked={kalite === k.kod} class="dugme kucuk" onClick={() => setKalite(k.kod)}>{k.ad}</button>)}
@@ -518,8 +583,8 @@ function nehirCizgileri(c: DunyaCizici, nehirler: [number, number][][]): { nokta
   return sonuc;
 }
 
-function AraziCekmecesi({ d, eylem, arac, yaricap, setYaricap, guc, setGuc, karaSekli, setKaraSekli, golSeviye, setGolSeviye }: {
-  d: DunyaHaritasi; eylem: DunyaEylemleri; arac: Arac; yaricap: number; setYaricap: (n: number) => void; guc: number; setGuc: (n: number) => void;
+function AraziCekmecesi({ bolgeAraci, ince, d, eylem, arac, yaricap, setYaricap, guc, setGuc, karaSekli, setKaraSekli, golSeviye, setGolSeviye }: {
+  bolgeAraci: () => void; ince: boolean; d: DunyaHaritasi; eylem: DunyaEylemleri; arac: Arac; yaricap: number; setYaricap: (n: number) => void; guc: number; setGuc: (n: number) => void;
   karaSekli: KaraSekliTuru; setKaraSekli: (k: KaraSekliTuru) => void; golSeviye: number; setGolSeviye: (n: number) => void;
 }) {
   const s = d.sekil;
@@ -529,7 +594,7 @@ function AraziCekmecesi({ d, eylem, arac, yaricap, setYaricap, guc, setGuc, kara
   return <>
     {FIRCALAR.some((f) => f.tur === arac) && <>
       <h2>Fırça</h2>
-      <label class="alan"><span class="alan-adi">Yarıçap: {yaricap.toLocaleString('tr-TR')} km</span><input type="range" min={10} max={1500} step={10} value={yaricap} onInput={(e) => setYaricap(Number((e.target as HTMLInputElement).value))} /></label>
+      <label class="alan"><span class="alan-adi">Yarıçap: {yaricap.toLocaleString('tr-TR')} km</span><input type="range" min={ince ? 1 : 10} max={1500} step={ince ? 1 : 10} value={yaricap} onInput={(e) => setYaricap(Number((e.target as HTMLInputElement).value))} /></label>
       <label class="alan"><span class="alan-adi">Güç: %{Math.round(guc * 100)}</span><input type="range" min={0.05} max={1} step={0.05} value={guc} onInput={(e) => setGuc(Number((e.target as HTMLInputElement).value))} /></label>
     </>}
     {arac === 'gol' && <label class="alan"><span class="alan-adi">Su yüzeyi (m)</span><input class="girdi kucuk" type="number" value={golSeviye} onInput={(e) => setGolSeviye(Number((e.target as HTMLInputElement).value))} /></label>}
@@ -556,7 +621,7 @@ function AraziCekmecesi({ d, eylem, arac, yaricap, setYaricap, guc, setGuc, kara
     </> : <button class="dugme kucuk" onClick={() => eylem.ayar({ uretim: { tohum: 1 + Math.floor(Math.random() * 1e6), karaOrani: 0.3, daglik: 0.5 } })}>Kendiliğinden üret</button>}
     <h2>Ayrıntılı bölgeler</h2>
     <p class="soluk kucuk">Bütün dünya yaklaşık 10 km ayrıntıdadır. Bir bölgeyi 100 metreye kadar ayrıntılı çalışmak için bölge açın.</p>
-    <button class="dugme kucuk">Ayrıntılı bölge aç</button>
+    <button class="dugme kucuk" onClick={bolgeAraci}>Ayrıntılı bölge aç</button>
   </>;
 }
 

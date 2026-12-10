@@ -1,6 +1,7 @@
 // Üç boyutlu dünya haritasının çizimi (§8.8): WebGL2, kütüphanesiz (cihaz deneyi, DEVIR §0.33).
 // Yüzey 65×65 noktalı parçalarla çizilir; yakın yer ince, uzak yer kaba parçalara bölünür (dörtlü ağaç). Parça kenarlarındaki
 // eteklik, ayrıntı düzeyi değişen komşular arasında yarık görünmesini önler. Aynı veri iki görünüşte çizilir: şeklin kendisi ve açılımı.
+import type { Arazi } from '../../alan/dunya3b/arazi';
 import { acilimOlcusu, eksenler, kesitYaricapi, type Sekil } from '../../alan/dunya3b/sekil';
 
 export type Gorunus = 'sekil' | 'duz';
@@ -32,6 +33,13 @@ export interface AraziVerisi { sekil: Sekil; en: number; boy: number; h: Float32
 
 const P = 65; // parça kenarı nokta sayısı
 
+/** [j0, j1) satırlarının çizilen yüksekliği: göl hücrelerinde suyun yüzeyi. */
+function yuzeyDizisi(a: AraziVerisi, j0: number, j1: number): Float32Array {
+  const g = new Float32Array((j1 - j0) * a.en);
+  for (let q = j0 * a.en, k = 0; k < g.length; q++, k++) g[k] = a.su[q] === 2 ? Math.max(a.h[q], a.suSeviyesi[q], 0.5) : a.h[q];
+  return g;
+}
+
 const ORTAK = `
 uniform int sekil;      // 0 elipsoit, 1 disk, 2 halka
 uniform int duz;        // 1: açılım
@@ -41,6 +49,11 @@ uniform vec2 acilim;    // açılımın eni ve boyu (km)
 uniform vec2 izg;       // ızgara eni, boyu
 uniform float abarti;   // yükselti çarpanı (m -> km dahil)
 uniform highp sampler2D yuk;
+// Ayrıntılı bölge: penceresinin içinde genel ızgaranın yerine kendi ince ızgarası okunur.
+uniform int bvar;
+uniform vec4 bpen;      // u0, v0, du, dv
+uniform vec2 bizg;
+uniform highp sampler2D byuk;
 const float PI = 3.141592653589793;
 vec2 sar(vec2 uv) {
   if (sekil != 1) uv.x = fract(uv.x);
@@ -54,7 +67,22 @@ float hucre(ivec2 q) {
   if (sekil == 2) q.y = (q.y % n.y + n.y) % n.y; else q.y = clamp(q.y, 0, n.y - 1);
   return texelFetch(yuk, q, 0).r;
 }
+vec2 bolgeUv(vec2 uv) {
+  vec2 d = uv - bpen.xy;
+  if (sekil != 1) d.x = fract(d.x);
+  if (sekil == 2) d.y = fract(d.y);
+  return d / bpen.zw;
+}
+bool icinde(vec2 q) { return q.x >= 0.0 && q.y >= 0.0 && q.x <= 1.0 && q.y <= 1.0; }
+float bhucre(ivec2 q) { return texelFetch(byuk, clamp(q, ivec2(0), ivec2(bizg) - 1), 0).r; }
 float yukseklik(vec2 uv) {
+  if (bvar == 1) {
+    vec2 w = bolgeUv(uv);
+    if (icinde(w)) {
+      vec2 g = w * bizg - 0.5; vec2 f = floor(g); vec2 t = g - f; ivec2 q = ivec2(f);
+      return mix(mix(bhucre(q), bhucre(q + ivec2(1, 0)), t.x), mix(bhucre(q + ivec2(0, 1)), bhucre(q + ivec2(1, 1)), t.x), t.y);
+    }
+  }
   vec2 g = uv * izg - 0.5;
   vec2 f = floor(g); vec2 t = g - f; ivec2 q = ivec2(f);
   float a = hucre(q), b = hucre(q + ivec2(1, 0)), c = hucre(q + ivec2(0, 1)), d = hucre(q + ivec2(1, 1));
@@ -99,6 +127,7 @@ const PARCA = `#version 300 es
 precision highp float; precision highp int;
 ${ORTAK}
 uniform highp sampler2D suDoku;
+uniform highp sampler2D bsu;
 uniform highp sampler2D altlik;
 uniform float altlikSaydam;
 uniform int bicim;
@@ -130,13 +159,20 @@ vec2 ayrinti(vec2 g, float guc) {
 void main() {
   vec2 s = sar(uv);
   if (sekil == 1 && length(s - 0.5) > 0.5) discard;
-  if (secim == 1) {
-    uint u16 = uint(clamp(uv.x, 0.0, 1.0) * 65535.0), v16 = uint(clamp(uv.y, 0.0, 1.0) * 65535.0);
+  if (secim > 0) {
+    // İki geçiş: 16 bit tek başına ~600 m'dir; ikinci geçiş bölgede gereken kalanı verir.
+    vec2 y = clamp(uv, 0.0, 1.0) * 65535.0;
+    if (secim == 2) y = fract(y) * 65535.0;
+    uint u16 = uint(y.x), v16 = uint(y.y);
     o = vec4(float(u16 >> 8u), float(u16 & 255u), float(v16 >> 8u), float(v16 & 255u)) / 255.0; return;
   }
   float h = yukseklik(s);
   vec4 su = texture(suDoku, vec2(s.x, s.y));
   vec2 e = vec2(1.0) / izg;
+  if (bvar == 1) {
+    vec2 w = bolgeUv(s);
+    if (icinde(w)) { su = texture(bsu, w); e = bpen.zw / bizg; }
+  }
   vec3 p0, n0; taban(s, p0, n0);
   vec3 pa, na, pb, nb;
   float hd = max(h, 0.0);
@@ -146,7 +182,7 @@ void main() {
   if (dot(n, n0) < 0.0) n = -n;
   taban(s + vec2(e.x, 0.0), pa, na); taban(s - vec2(0.0, e.y), pb, nb);
   vec3 dogu = normalize(pa - p0), kuzey = normalize(pb - p0);
-  if (h > 0.0 && secim == 0) {
+  if (h > 0.0) {
     vec2 g = s * izg * 3.0;
     float uzak = length(goz - dp) / (length(pa - p0) + 1e-6);
     float sonum = 1.0 - smoothstep(60.0, 900.0, uzak);
@@ -238,6 +274,9 @@ export class DunyaCizici {
   kalite: Kalite = 'yuksek';
   altlikSaydam = 0;
   kamera: Kamera = { u: 0.5, v: 0.45, uzaklik: 20000, yon: 0, egim: 0 };
+  /** Kameraya yakın ayrıntılı bölgenin ızgarası (pencereli); yoksa null. */
+  bolge: Arazi | null = null;
+  private byukDoku: WebGLTexture | null = null; private bsuDoku: WebGLTexture | null = null;
   /** Son karede çizilen parça ve üçgen sayısı. */
   son = { parca: 0, ucgen: 0 };
   private vp = new Float32Array(16); private goz: [number, number, number] = [0, 0, 0];
@@ -258,7 +297,7 @@ export class DunyaCizici {
       return p;
     };
     this.prog = yap(KOSE, PARCA);
-    for (const a of ['sekil', 'duz', 'eks', 'halka', 'acilim', 'izg', 'abarti', 'yuk', 'parca', 'vp', 'goz', 'eteklik', 'suDoku', 'altlik', 'altlikSaydam', 'bicim', 'cizgiler', 'secim', 'ayrintiKat']) this.yer[a] = gl.getUniformLocation(this.prog, a);
+    for (const a of ['sekil', 'duz', 'eks', 'halka', 'acilim', 'izg', 'abarti', 'yuk', 'bvar', 'bpen', 'bizg', 'byuk', 'bsu', 'parca', 'vp', 'goz', 'eteklik', 'suDoku', 'altlik', 'altlikSaydam', 'bicim', 'cizgiler', 'secim', 'ayrintiKat']) this.yer[a] = gl.getUniformLocation(this.prog, a);
     this.halkaProg = yap(HALKA_KOSE, HALKA_PARCA);
     for (const a of ['vp', 'goz', 'r', 'alt', 'ust', 'renk']) this.hyer[a] = gl.getUniformLocation(this.halkaProg, a);
     // Parça ağı: P×P iç nokta + kenarda eteklik halkası.
@@ -292,23 +331,44 @@ export class DunyaCizici {
 
   /** Arazinin tamamını ekran kartına yükler. Göl hücrelerinde suyun yüzeyi çizilir. */
   araziYukle(a: AraziVerisi) {
-    const gl = this.gl;
     this.arazi = a;
-    const g = new Float32Array(a.h.length);
-    for (let q = 0; q < g.length; q++) g[q] = a.su[q] === 2 ? Math.max(a.h[q], a.suSeviyesi[q], 0.5) : a.h[q];
-    if (this.yukDoku) gl.deleteTexture(this.yukDoku);
-    this.yukDoku = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, this.yukDoku);
+    [this.yukDoku, this.suDoku] = this.dokular(a, this.yukDoku, this.suDoku, true);
+  }
+
+  /** Ayrıntılı bölgeyi yükler ya da (null) kaldırır. */
+  bolgeYukle(a: Arazi | null) {
+    const gl = this.gl;
+    this.bolge = a?.pencere ? a : null;
+    if (this.bolge) { [this.byukDoku, this.bsuDoku] = this.dokular(this.bolge, this.byukDoku, this.bsuDoku, false); return; }
+    gl.deleteTexture(this.byukDoku); gl.deleteTexture(this.bsuDoku);
+    this.byukDoku = this.bsuDoku = null;
+  }
+
+  /** Fırça ya da kara şekli bölgede değiştirdikten sonra yalnız dokunulan satırları yeniden yükler. */
+  bolgeTazele(j0: number, j1: number) {
+    const a = this.bolge; if (!a || j1 <= j0) return;
+    const gl = this.gl;
+    gl.bindTexture(gl.TEXTURE_2D, this.byukDoku);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, j0, a.en, j1 - j0, gl.RED, gl.FLOAT, yuzeyDizisi(a, j0, j1));
+  }
+
+  private dokular(a: AraziVerisi, eskiYuk: WebGLTexture | null, eskiSu: WebGLTexture | null, sarilir: boolean): [WebGLTexture, WebGLTexture] {
+    const gl = this.gl;
+    gl.deleteTexture(eskiYuk);
+    const yuk = gl.createTexture()!; gl.bindTexture(gl.TEXTURE_2D, yuk);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
     gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R32F, a.en, a.boy);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, a.en, a.boy, gl.RED, gl.FLOAT, g);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, a.en, a.boy, gl.RED, gl.FLOAT, yuzeyDizisi(a, 0, a.boy));
     const s = new Uint8Array(a.h.length * 4);
-    for (let q = 0; q < a.su.length; q++) { const t = a.su[q]; s[q * 4] = 0; s[q * 4 + 1] = t === 2 ? 255 : 0; s[q * 4 + 2] = t === 3 ? 255 : 0; s[q * 4 + 3] = 255; }
-    if (this.suDoku) gl.deleteTexture(this.suDoku);
-    this.suDoku = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, this.suDoku);
+    for (let q = 0; q < a.su.length; q++) { const t = a.su[q]; s[q * 4 + 1] = t === 2 ? 255 : 0; s[q * 4 + 2] = t === 3 ? 255 : 0; s[q * 4 + 3] = 255; }
+    gl.deleteTexture(eskiSu);
+    const su = gl.createTexture()!; gl.bindTexture(gl.TEXTURE_2D, su);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, sarilir ? gl.REPEAT : gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, a.en, a.boy, 0, gl.RGBA, gl.UNSIGNED_BYTE, s);
+    return [yuk, su];
   }
 
   /** Altlık resmini açılımın tuvaline oturtup yüzeye sarar. `donusum` resim pikselinden (u, v)'yedir. */
@@ -359,9 +419,16 @@ export class DunyaCizici {
     return { p, n: [n[0] / l, n[1] / l, n[2] / l] };
   }
   yukseklikAl(u: number, v: number): number {
-    const a = this.arazi!; const s = a.sekil;
+    let a: AraziVerisi = this.arazi!; const s = a.sekil;
     if (s.tur !== 'disk') u = ((u % 1) + 1) % 1;
     if (s.tur === 'halka') v = ((v % 1) + 1) % 1;
+    const w = this.bolge?.pencere;
+    if (w) {
+      let x = u - w.u0, y = v - w.v0;
+      if (s.tur !== 'disk') x = ((x % 1) + 1) % 1;
+      if (s.tur === 'halka') y = ((y % 1) + 1) % 1;
+      if (x >= 0 && y >= 0 && x <= w.du && y <= w.dv) { a = this.bolge!; u = x / w.du; v = y / w.dv; }
+    }
     const i = Math.max(0, Math.min(a.en - 1, Math.floor(u * a.en))), j = Math.max(0, Math.min(a.boy - 1, Math.floor(v * a.boy)));
     const q = j * a.en + i;
     return a.su[q] === 2 ? Math.max(a.h[q], a.suSeviyesi[q]) : a.h[q];
@@ -485,7 +552,12 @@ export class DunyaCizici {
       if (!this.gorusteMi(orta, yaricap + 10 * this.abarti)) continue;
       enYakin = Math.max(1e-3, Math.min(enYakin, Math.hypot(orta[0] - this.goz[0], orta[1] - this.goz[1], orta[2] - this.goz[2]) - yaricap));
       const ucgenKm = Math.max(d.du * ac.en, d.dv * ac.boy) / (P - 1);
-      const hucreSayisi = Math.max(d.du * a.en, d.dv * a.boy);
+      let hucreSayisi = Math.max(d.du * a.en, d.dv * a.boy);
+      // Bölgeye değen parça, bölgenin ince ızgarasına kadar bölünebilir.
+      const w = this.bolge?.pencere;
+      if (w && [-1, 0, 1].some((k) => d.u0 < w.u0 + w.du + k && d.u0 + d.du > w.u0 + k) && [-1, 0, 1].some((k) => d.v0 < w.v0 + w.dv + k && d.v0 + d.dv > w.v0 + k)) {
+        hucreSayisi = Math.max(hucreSayisi, d.du / w.du * this.bolge!.en, d.dv / w.dv * this.bolge!.boy);
+      }
       const ekran = ucgenKm / enYakin * piksel;
       if (ekran > esik && hucreSayisi > (P - 1) && yigin.length + sonuc.length < sinir) {
         const hu = d.du / 2, hv = d.dv / 2, sv = d.seviye + 1;
@@ -511,7 +583,7 @@ export class DunyaCizici {
     return [w, h];
   }
 
-  private sahne(secim: boolean, h: number) {
+  private sahne(secim: 0 | 1 | 2, h: number) {
     const gl = this.gl; const a = this.arazi!; const s = a.sekil;
     const e = eksenler(s), ac = acilimOlcusu(s);
     gl.useProgram(this.prog); gl.bindVertexArray(this.vao);
@@ -527,7 +599,13 @@ export class DunyaCizici {
     gl.uniform3f(Y.goz, ...this.goz);
     gl.uniform1i(Y.bicim, BICIMLER.findIndex((b) => b.kod === this.bicim));
     gl.uniform1i(Y.cizgiler, this.cizgiler ? 1 : 0);
-    gl.uniform1i(Y.secim, secim ? 1 : 0);
+    gl.uniform1i(Y.secim, secim);
+    const b = this.bolge, w = b?.pencere;
+    gl.uniform1i(Y.bvar, w ? 1 : 0);
+    gl.uniform4f(Y.bpen, w?.u0 ?? 0, w?.v0 ?? 0, w?.du ?? 1, w?.dv ?? 1);
+    gl.uniform2f(Y.bizg, b?.en ?? 1, b?.boy ?? 1);
+    gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, this.byukDoku ?? this.yukDoku); gl.uniform1i(Y.byuk, 3);
+    gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, this.bsuDoku ?? this.suDoku); gl.uniform1i(Y.bsu, 4);
     gl.uniform1i(Y.ayrintiKat, KALITE_AYARI[this.kalite].kat);
     gl.uniform1f(Y.altlikSaydam, this.altlikDoku ? this.altlikSaydam : 0);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.yukDoku); gl.uniform1i(Y.yuk, 0);
@@ -572,7 +650,7 @@ export class DunyaCizici {
     gl.enable(gl.DEPTH_TEST);
     gl.disable(gl.CULL_FACE);
     if (holo) { gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE); } else gl.disable(gl.BLEND);
-    this.sahne(false, h);
+    this.sahne(0, h);
     gl.disable(gl.BLEND);
   }
 
@@ -596,15 +674,21 @@ export class DunyaCizici {
     gl.viewport(0, 0, w, h);
     const px = Math.round(x * w / this.tuval.clientWidth), py = Math.round(h - y * h / this.tuval.clientHeight);
     gl.enable(gl.SCISSOR_TEST); gl.scissor(px, py, 1, 1);
-    gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.enable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
-    this.sahne(true, h);
-    const b = new Uint8Array(4);
-    gl.readPixels(px, py, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, b);
+    const oku = (gecis: 1 | 2) => {
+      gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      this.sahne(gecis, h);
+      const x = new Uint8Array(4);
+      gl.readPixels(px, py, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, x);
+      return x;
+    };
+    const b = oku(1);
+    const ince = this.bolge && b[0] + b[1] + b[2] + b[3] ? oku(2) : null;
     gl.disable(gl.SCISSOR_TEST);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     if (b[0] + b[1] + b[2] + b[3] === 0) return null;
-    return [((b[0] << 8) | b[1]) / 65535, ((b[2] << 8) | b[3]) / 65535];
+    const kalan = (i: number) => ince ? ((ince[i] << 8) | ince[i + 1]) / 65535 : 0;
+    return [(((b[0] << 8) | b[1]) + kalan(0)) / 65535, (((b[2] << 8) | b[3]) + kalan(2)) / 65535];
   }
 
   /** Kamerayı bütün dünyayı gösterecek uzaklığa getirir. */
