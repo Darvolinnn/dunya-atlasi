@@ -3,6 +3,7 @@
 // Uzak depodaki dosyalar (hepsi Drive'ın uygulama klasöründe, kullanıcıya görünmez; TK4):
 // - parça:    bir kurulumun art arda işlemleri (ilk–son sıra). Yüklendikten sonra değişmez (K15).
 // - görüntü:  evrenin bütün işlemleri; hangi işlemlere kadar olduğunu söyler. Yeni kurulum önce bunu indirir.
+// - izdüşüm:  sonuç tablolarının sıkıştırılmış taşınabilir SQLite görüntüsü; yeni kurulumu hızlandırır.
 // - kurulum:  her kurulumun kendi durum dosyası: adı, son görülme, bu evrende neye kadar aldığı.
 // - medya:    içerikle adlandırılmış görseller (§10.12).
 // Deneme kopyaları (§9.7) aynı düzenle, kendi kodlarıyla eşitlenir; dosyalarında `ana` özelliği bağlı oldukları
@@ -11,9 +12,10 @@
 import { VERI_BICIMI, type Islem } from '../alan/islem';
 import { kodGecerliMi } from '../alan/kod';
 import { zamanYaz } from '../alan/islem-metni';
-import { islemDosyasiOku, islemDosyasiYaz, jsonAc, jsonPaketle } from '../alan/paket';
-import type { GoruntuBilgisi } from './anlik-goruntu';
+import { islemDosyasiOku, islemDosyasiYaz, jsonAc, jsonPaketle, sikistir } from '../alan/paket';
+import { goruntuOzeti, type GoruntuBilgisi } from './anlik-goruntu';
 import type { EvrenVt } from './evren-vt';
+import { IZDUSUM_SURUMU } from './izdusum';
 import type { KurulumVt } from './kurulum-vt';
 import { icerikAdi, onizlemeAdi, type MedyaDeposu } from './medya';
 
@@ -21,12 +23,14 @@ export const PROTOKOL = 1;
 const UYGULAMA = 'dunya-atlasi';
 /** Bir kurulumun kaç parçasından sonra yeni anlık görüntü yazılır. */
 export const GORUNTU_ARALIGI = 40;
+/** Bu işlem sayısının altındaki evrenler için Drive'a `izdusum` yazılmaz (tam günlük zaten <1 sn). */
+export const IZDUSUM_ISLEM_ESIGI = 1_000;
 /**
  * Bir parçaya en çok bu kadar işlem girer (bir işlem grubu bölünmez); daha çoğu birkaç parçaya bölünür. Bir kurulum son
  * görüntüsünden beri bu kadar işlem gönderdiyse yeni görüntü de yazar: yeni cihaz çok sayıda işlemi tek seferde değil,
  * görüntüden parça parça alır. Sınamalar küçültebilir.
  */
-export const sinirlar = { parca: 20_000, /** Görüntüden işlemler bu büyüklükte partilerle alınır. */ parti: 5000 };
+export const sinirlar = { parca: 20_000, /** Görüntüden işlemler bu büyüklükte partilerle alınır. */ parti: 5000, /** Sınamalar küçültebilir. */ izdusumEsigi: IZDUSUM_ISLEM_ESIGI };
 
 export interface UzakDosya { id: string; ad: string; ozellikler: Record<string, string> }
 
@@ -327,6 +331,36 @@ export class Esitleme {
         ozellik(evren, 'goruntu', { kurulum: ben, zaman: String(simdi), ...Object.fromEntries(Object.entries(tum).slice(0, 24).map(([k, s]) => [`s_${k}`, String(s)])) }), veri);
       for (const d of kendiGoruntum) await this.t.sil(d.id); // yalnızca kendi eski görüntülerimi
       dosyalar = [...dosyalar.filter((d) => !kendiGoruntum.includes(d)), yeniGoruntu];
+    }
+
+    // 5b. Taşınabilir izdüşüm görüntüsü: eşik üstü evrenlerde yeni `goruntu` ile birlikte ya da Drive'da
+    // bu sürümle uyumlu hiç `izdusum` yoksa bir kez yüklenir. Yalnız hızlandırmadır; hata eşitlemeyi durdurmaz.
+    const izdusumler = dosyalar.filter((d) => d.ozellikler.tur === 'izdusum');
+    const uyumluIzdusumVar = izdusumler.some((d) => Number(d.ozellikler.izdusumSurumu) === IZDUSUM_SURUMU);
+    if (e.islemSayisi() >= sinirlar.izdusumEsigi && (yeniGoruntu !== null || !uyumluIzdusumVar)) {
+      try {
+        const g = this.x.goruntuTasi(evren);
+        if (g && g.bilgi.islemSayisi >= sinirlar.izdusumEsigi) {
+          const [ozet, sikistirilmis] = await Promise.all([goruntuOzeti(g.veri), sikistir(g.veri)]);
+          const yeniIzdusum = await this.t.yukle(
+            `${UYGULAMA}-${evren}-izdusum-${ben}-${simdi}`,
+            ozellik(evren, 'izdusum', {
+              kurulum: ben,
+              zaman: String(simdi),
+              izdusumSurumu: String(g.bilgi.izdusumSurumu),
+              saat: String(g.bilgi.anahtar[0]),
+              aKurulum: g.bilgi.anahtar[1],
+              sira: String(g.bilgi.anahtar[2]),
+              islem: String(g.bilgi.islemSayisi),
+              ozet,
+            }),
+            sikistirilmis,
+          );
+          dosyalar = [...dosyalar, yeniIzdusum];
+        }
+      } catch (err) {
+        console.warn(`[esitleme] İzdüşüm görüntüsü yüklenemedi (${evren}): ${err instanceof Error ? err.message : String(err)}`);
+      }
     }
 
     // 6. Temizlik (§10.2): kendi parçalarımdan, bütün etkin kurulumların aldığı ve bir görüntünün kapsadığı
