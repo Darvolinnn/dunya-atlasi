@@ -2,7 +2,7 @@
 // Yükselti saklanmaz; genel araziden ve aynı arazi işlemlerinden her cihazda aynı biçimde türetilir.
 // Burada da yalnız toplama, çarpma, bölme ve karekök kullanılır (bkz. sekil.ts).
 import { fircaHedefi, fircaUygula, golKoy, gurultu3, karaSekliUygula, nehirAkit, type Arazi, type AraziIslemi } from './arazi';
-import { YuzeyTablosu, uSarilir, vSarilir, type Pencere, type Sekil, type Vek } from './sekil';
+import { YuzeyTablosu, uSarilir, vSarilir, yuzeyNoktasi, type Pencere, type Sekil, type Vek } from './sekil';
 
 /** `u1` / `v1`, yüzeyin sarıldığı yönde 1'i geçebilir (bölge dikişin üstündedir). `adim` metre. */
 export interface Bolge { u0: number; v0: number; u1: number; v1: number; adim: number }
@@ -282,4 +282,34 @@ export async function bolgeKurParcali(taban: Arazi, g: BolgeGeneli, bolge: Bolge
   if (!await dagit((j0, j1) => dikisIsi(g, olcu, a.h, j0, j1), (r, o) => { a.h.set(r.h, o); a.su.set(r.su!, o); a.suSeviyesi.set(r.suSeviyesi!, o); })) return null;
   a.nehirler = g.genel.nehirler;
   return a;
+}
+
+/** Daire (merkez (u, v), yarıçap km) pencereye değiyor mu? Kuşkuda "değiyor" der. */
+function daireDegerMi(s: Sekil, w: Pencere): (u: number, v: number, yaricap: number) => boolean {
+  const N = 64;
+  const p: Vek[] = [];
+  for (let b = 0; b <= N; b++) for (let a = 0; a <= N; a++) p.push(yuzeyNoktasi(s, w.u0 + a / N * w.du, w.v0 + b / N * w.dv).p);
+  const uzaklik = (x: Vek, y: Vek) => Math.sqrt((x[0] - y[0]) ** 2 + (x[1] - y[1]) ** 2 + (x[2] - y[2]) ** 2);
+  // Penceredeki her yer bir örneğe en çok bir örnek gözünün köşegeni kadar uzaktır.
+  let pay = 0;
+  for (let b = 0; b < N; b++) for (let a = 0; a < N; a++) {
+    const q = b * (N + 1) + a;
+    pay = Math.max(pay, uzaklik(p[q], p[q + N + 2]), uzaklik(p[q + 1], p[q + N + 1]));
+  }
+  return (u, v, yaricap) => { const c = yuzeyNoktasi(s, u, v).p; return p.some((x) => uzaklik(x, c) <= yaricap + pay); };
+}
+
+/**
+ * Bölge hesabının okuduğu her şey (önbellek anahtarı için): ölçü, genel arazinin bölgenin altındaki parçası ve
+ * bölgeye değen kara şekli / fırçalar. Üretim ayarları ve şekil ayrıca eklenir.
+ */
+export function bolgeGirdileri(g: BolgeGeneli, bolge: Bolge): { olcu: BolgeOlcusu; diziler: (Float32Array | Uint8Array)[]; islemler: BolgeIslemi[] } {
+  const { genel, oyma } = g;
+  const olcu = olcuAl(genel.sekil, bolge);
+  const k = kesitOlcusu(genel.sekil, genel, olcu.pencere, olcu.boy, 0, olcu.boy);
+  const deger = daireDegerMi(genel.sekil, olcu.pencere);
+  const islemler = g.islemler.filter((x) => x.tur === 'kara-sekli'
+    ? deger(x.sekil.u, x.sekil.v, x.sekil.yaricap)
+    : x.darbe.noktalar.some(([u, v]) => deger(u, v, x.darbe.yaricap)));
+  return { olcu, diziler: [kes(genel.h, genel, k), kes(genel.su, genel, k), kes(genel.suSeviyesi, genel, k), kes(oyma, genel, k)], islemler };
 }

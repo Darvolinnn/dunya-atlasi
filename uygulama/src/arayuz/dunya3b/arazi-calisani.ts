@@ -3,7 +3,7 @@
 import { araziKur, bosArazi, uretimBitir, type Arazi, type AraziIslemi, type UretimAyari } from '../../alan/dunya3b/arazi';
 import { bolgeGeneli, bolgeKurParcali, type Bolge } from '../../alan/dunya3b/bolge';
 import { izgaraBoyutu, type Sekil } from '../../alan/dunya3b/sekil';
-import { AraziOnbellegi } from './arazi-onbellegi';
+import { AraziOnbellegi, bolgeAlVeyaKur } from './arazi-onbellegi';
 import { YARDIMCI, yardimciyaVer } from './yardimci-havuzu';
 
 export interface AraziIstegi {
@@ -65,7 +65,7 @@ async function tabanAl(sekil: Sekil, ayar: UretimAyari | null, ilerleme: (oran: 
 }
 
 let sonBolgeNo = 0;
-async function bolgeIstegi({ no, sekil, uretim, islemler, bolge }: BolgeIstegi): Promise<void> {
+async function bolgeIstegi({ no, dunyaId, sekil, uretim, islemler, bolge, bolgeKodu }: BolgeIstegi): Promise<void> {
   sonBolgeNo = no;
   const iptal = () => no !== sonBolgeNo;
   const oran = (o: number) => { if (!iptal()) gonder({ bolgeNo: no, oran: o }); };
@@ -73,9 +73,10 @@ async function bolgeIstegi({ no, sekil, uretim, islemler, bolge }: BolgeIstegi):
     const taban = await tabanAl(sekil, uretim, (o) => oran(0.3 * o));
     if (iptal()) return;
     const genel = bolgeGeneli(taban, islemler);
-    const a = await bolgeKurParcali(taban, genel, bolge, uretim?.tohum ?? 0, {
-      parca: 64, esZamanli: YARDIMCI, yap: yardimciyaVer, iptal, ilerleme: (o) => oran(0.3 + 0.7 * o),
-    });
+    const { arazi: a } = await bolgeAlVeyaKur(onbellek, { dunyaId: dunyaId ?? '', bolgeKodu, sekil, uretim, bolge, genel }, () =>
+      bolgeKurParcali(taban, genel, bolge, uretim?.tohum ?? 0, {
+        parca: 64, esZamanli: YARDIMCI, yap: yardimciyaVer, iptal, ilerleme: (o) => oran(0.3 + 0.7 * o),
+      }));
     if (!a || iptal()) return;
     gonder({ bolgeNo: no, bolge: a }, [a.h.buffer, a.su.buffer, a.suSeviyesi.buffer]);
   } catch (h) {
