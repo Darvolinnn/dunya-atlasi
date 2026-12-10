@@ -629,6 +629,7 @@ export class Hizmet implements Omit<Istekler, 'jetonVer' | 'baglantiyiKes' | 'ye
       evreniDisaridanKur: (kod, islemler) => { this.evreniDisaridanKur({ kod, islemler }); },
       dallar: (evren) => this.evren(evren).db.selectObjects('SELECT kod, ad, gordu FROM dallar WHERE silindi IS NULL ORDER BY kod')
         .map((r) => ({ kod: r.kod as string, ad: r.ad as string, gordu: JSON.parse(r.gordu as string) as Record<string, number>, yerel: this.kurulum.ayar(`dal_yerel:${r.kod}`) === '1' })),
+      goruntuTasi: (evren) => (this.sqlite3 ? this.evren(evren).goruntuTasi(this.sqlite3) : null),
     };
   }
 

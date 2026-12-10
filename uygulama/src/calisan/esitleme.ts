@@ -12,6 +12,7 @@ import { VERI_BICIMI, type Islem } from '../alan/islem';
 import { kodGecerliMi } from '../alan/kod';
 import { zamanYaz } from '../alan/islem-metni';
 import { islemDosyasiOku, islemDosyasiYaz, jsonAc, jsonPaketle } from '../alan/paket';
+import type { GoruntuBilgisi } from './anlik-goruntu';
 import type { EvrenVt } from './evren-vt';
 import type { KurulumVt } from './kurulum-vt';
 import { icerikAdi, onizlemeAdi, type MedyaDeposu } from './medya';
@@ -54,6 +55,8 @@ export interface EsitlemeErisimi {
    * Bu cihazda olmayan bir kopya ancak Drive'da dosyası varsa kurulur.
    */
   dallar(evren: string): { kod: string; ad: string; gordu: Record<string, number>; yerel: boolean }[];
+  /** Taşınabilir izdüşüm görüntüsü üretir (Drive `izdusum` dosyası için); sqlite3 yoksa null döner. */
+  goruntuTasi(evren: string): { veri: Uint8Array; bilgi: Omit<GoruntuBilgisi, 'ozet'> } | null;
 }
 
 interface KurulumDosyasi {
