@@ -2,7 +2,7 @@
 // işaret ve çizimler u, v olarak); dünyaya özgü olanlar dunyalar, dunya_islemleri ve dunya_yazilari tablolarındadır.
 import type { IslemGirdisi } from '../alan/islem';
 import { kodGecerliMi, yeniKod } from '../alan/kod';
-import { araziIslemiTemizle, bicimTemizle, sekilTemizle, uretimTemizle, yaziTemizle, type DunyaYazisiDegeri } from '../alan/dunya3b/denetim';
+import { altlikTemizle, araziIslemiTemizle, bicimTemizle, sekilTemizle, uretimTemizle, yaziTemizle, type AltlikAyari, type DunyaYazisiDegeri } from '../alan/dunya3b/denetim';
 import type { AraziIslemi, UretimAyari } from '../alan/dunya3b/arazi';
 import type { Sekil } from '../alan/dunya3b/sekil';
 import type { EvrenVt } from './evren-vt';
@@ -39,6 +39,7 @@ export function dunyaOku(e: EvrenVt, kod: string): DunyaVerisi | null {
     sekil: JSON.parse(r.sekil as string) as Sekil,
     uretim: r.uretim ? JSON.parse(r.uretim as string) as UretimAyari : null,
     bicim: bicimTemizle(r.bicim),
+    altlik: altlikTemizle(JSON.parse((e.db.selectValue('SELECT altlik FROM dunya_altliklari WHERE harita=?', [kod]) as string | undefined) ?? 'null')),
     islemler: e.db.selectObjects('SELECT kod, islem FROM dunya_islemleri WHERE harita=? AND silindi=0 ORDER BY saat, kurulum, sira', [kod])
       .map((x) => ({ kod: x.kod as string, islem: JSON.parse(x.islem as string) as AraziIslemi })),
     yazilar: e.db.selectObjects('SELECT kod, deger FROM dunya_yazilari WHERE harita=? AND silindi=0 ORDER BY olusturma, kod', [kod])
@@ -46,12 +47,13 @@ export function dunyaOku(e: EvrenVt, kod: string): DunyaVerisi | null {
   };
 }
 
-export function dunyaYaz(b: DunyaBaglami, kod: string, a: { sekil?: Sekil; uretim?: UretimAyari | null; bicim?: string }) {
+export function dunyaYaz(b: DunyaBaglami, kod: string, a: { sekil?: Sekil; uretim?: UretimAyari | null; bicim?: string; altlik?: AltlikAyari | null }) {
   const d = dunyaSatiri(b.e, kod);
   const veri: Record<string, unknown> = { kod, haritaAd: d.ad };
   if (a.sekil !== undefined) { const s = sekilTemizle(a.sekil); if (!s) throw new Error('Geçersiz şekil.'); veri.sekil = s; }
   if (a.uretim !== undefined) veri.uretim = a.uretim ? uretimTemizle(a.uretim) : null;
   if (a.bicim !== undefined) veri.bicim = bicimTemizle(a.bicim);
+  if (a.altlik !== undefined) veri.altlik = a.altlik ? altlikTemizle(a.altlik) : null;
   if (Object.keys(veri).length === 2) return;
   b.yaz([{ tur: 'dunya_yaz', veri }], ilgili(d.yer));
 }

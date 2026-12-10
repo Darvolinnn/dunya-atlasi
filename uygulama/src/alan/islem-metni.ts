@@ -235,7 +235,7 @@ const ACIKLAMALAR: Record<string, Aciklayici> = {
   olcekli_arazi_yaz: (v) => `“${v.haritaAd || 'Harita'}” haritası: arazi tanımı kaydedildi`,
   olcekli_arazi_sil: (v) => `“${v.haritaAd || 'Harita'}” haritası: arazi ${v.silindi === false ? 'geri getirildi' : 'kaldırıldı'}`,
   dunya_olustur: (v) => `“${v.ad}” dünya haritası oluşturuldu`,
-  dunya_yaz: (v) => `“${v.haritaAd || 'Harita'}” dünyası: ${[v.sekil ? 'şekil' : '', v.uretim !== undefined ? 'üretim ayarı' : '', v.bicim ? 'görünüş biçimi' : ''].filter(Boolean).join(', ') || 'ayar'} değişti`,
+  dunya_yaz: (v) => `“${v.haritaAd || 'Harita'}” dünyası: ${[v.sekil ? 'şekil' : '', v.uretim !== undefined ? 'üretim ayarı' : '', v.bicim ? 'görünüş biçimi' : '', v.altlik !== undefined ? 'altlık resmi' : ''].filter(Boolean).join(', ') || 'ayar'} değişti`,
   dunya_islemi: (v) => `“${v.haritaAd || 'Harita'}” dünyası: ${DUNYA_ISLEM_ADI[(v.islem as { tur?: string } | null)?.tur ?? ''] ?? 'arazi değişti'}`,
   dunya_islemi_sil: (v) => `“${v.haritaAd || 'Harita'}” dünyası: arazi değişikliği ${v.silindi === false ? 'geri getirildi' : 'geri alındı'}`,
   dunya_yazisi_yaz: (v) => `“${v.haritaAd || 'Harita'}” dünyası: “${(v.deger as { metin?: string } | null)?.metin ?? 'yazı'}” yazısı kaydedildi`,
