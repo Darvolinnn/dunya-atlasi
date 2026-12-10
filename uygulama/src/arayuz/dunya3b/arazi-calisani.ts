@@ -3,6 +3,7 @@
 import { araziKur, uretimBitir, type AraziIslemi, type UretimAyari } from '../../alan/dunya3b/arazi';
 import { izgaraBoyutu, type Sekil } from '../../alan/dunya3b/sekil';
 import { AraziOnbellegi } from './arazi-onbellegi';
+import { YARDIMCI, yardimciyaVer } from './yardimci-havuzu';
 
 export interface AraziIstegi {
   no: number;
@@ -15,34 +16,30 @@ export interface AraziIstegi {
 
 const gonder = (m: unknown, t?: Transferable[]) => (self as unknown as Worker).postMessage(m, t ?? []);
 const onbellek = new AraziOnbellegi();
-const yardimcilar: Worker[] = [];
-const YARDIMCI = Math.max(1, Math.min(8, (navigator.hardwareConcurrency || 4) - 1));
-let sonUretim: { anahtar: string; e: Float32Array; d: Float32Array } | null = null;
+type Uretim = { e: Float32Array; d: Float32Array };
+let sonUretim: { anahtar: string; soz: Promise<Uretim> } | null = null;
 
-async function uret(no: number, sekil: Sekil, ayar: UretimAyari): Promise<{ e: Float32Array; d: Float32Array }> {
+/** Üretimin ham değerleri; aynı ayar için (sürmekte olan dahil) bir kez hesaplanır. */
+function uret(sekil: Sekil, ayar: UretimAyari, ilerleme: (oran: number) => void): Promise<Uretim> {
   const anahtar = JSON.stringify([sekil, ayar]);
-  if (sonUretim?.anahtar === anahtar) return sonUretim;
+  if (sonUretim?.anahtar === anahtar) return sonUretim.soz;
   const { en, boy } = izgaraBoyutu(sekil);
-  while (yardimcilar.length < YARDIMCI) yardimcilar.push(new Worker(new URL('./uretim-calisani.ts', import.meta.url), { type: 'module' }));
   const e = new Float32Array(en * boy), d = new Float32Array(en * boy);
   const PARCA = 32; // satır öbeği
-  let sira = 0, biten = 0;
   const toplam = Math.ceil(boy / PARCA);
-  await new Promise<void>((bitti) => {
-    const ver = (w: Worker) => {
-      if (sira >= toplam) return;
+  let sira = 0, biten = 0;
+  const kol = async () => {
+    while (sira < toplam) {
       const j0 = sira++ * PARCA, j1 = Math.min(boy, j0 + PARCA);
-      w.onmessage = (m: MessageEvent<{ j0: number; e: Float32Array; d: Float32Array }>) => {
-        e.set(m.data.e, m.data.j0 * en); d.set(m.data.d, m.data.j0 * en);
-        biten++; gonder({ no, oran: 0.85 * biten / toplam });
-        if (biten === toplam) bitti(); else ver(w);
-      };
-      w.postMessage({ sekil, ayar, en, boy, j0, j1 });
-    };
-    yardimcilar.forEach(ver);
-  });
-  sonUretim = { anahtar, e, d };
-  return sonUretim;
+      const r = await yardimciyaVer<Uretim>({ tur: 'uretim', sekil, ayar, en, boy, j0, j1 });
+      e.set(r.e, j0 * en); d.set(r.d, j0 * en);
+      ilerleme(++biten / toplam);
+    }
+  };
+  const soz = Promise.all(Array.from({ length: YARDIMCI }, kol)).then(() => ({ e, d }));
+  sonUretim = { anahtar, soz };
+  soz.catch(() => { if (sonUretim?.soz === soz) sonUretim = null; });
+  return soz;
 }
 
 let sonNo = 0;
@@ -60,7 +57,7 @@ self.onmessage = async (m: MessageEvent<AraziIstegi>) => {
   }
   let hazir;
   if (uretim) {
-    const { e, d } = await uret(no, sekil, uretim);
+    const { e, d } = await uret(sekil, uretim, (o) => { if (no === sonNo) gonder({ no, oran: 0.85 * o }); });
     if (no !== sonNo) return;
     hazir = uretimBitir(sekil, uretim, e, d);
   }

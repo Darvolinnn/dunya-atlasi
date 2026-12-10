@@ -35,8 +35,23 @@ export function bolgeOlcusu(s: Sekil, b: Bolge): BolgeOlcusu | null {
   return { pencere, en: Math.min(en, BOLGE_EN_COK_NOKTA), boy: Math.min(boy, BOLGE_EN_COK_NOKTA), sigmadi: en > BOLGE_EN_COK_NOKTA || boy > BOLGE_EN_COK_NOKTA };
 }
 
+/** Genel ızgaradan kesilmiş dikdörtgen (yardımcı çalışana yalnız gereken parça gider). `en`/`boy` kesitin kendi ölçüsü. */
+export interface Kesit { i0: number; j0: number; en: number; boy: number }
+/** Genel arazinin ya bütünü ya da bir kesiti; `en` ve `boy` her zaman bütün ızgaranınkidir. */
+export interface GenelGorunum { sekil: Sekil; en: number; boy: number; kesit?: Kesit }
+
+/** Bütün ızgaradaki (i, j)'nin dizideki yeri. */
+function yer(a: GenelGorunum, i: number, j: number): number {
+  const k = a.kesit;
+  if (!k) return j * a.en + i;
+  let x = i - k.i0, y = j - k.j0;
+  if (x < 0) x += a.en;
+  if (y < 0) y += a.boy;
+  return y * k.en + x;
+}
+
 /** Genel ızgarada (u, v)'deki değer: hücre merkezleri arasında çift doğrusal. */
-export function genelOrnek(a: Arazi, dizi: Float32Array, u: number, v: number): number {
+export function genelOrnek(a: GenelGorunum, dizi: Float32Array, u: number, v: number): number {
   const { en, boy } = a;
   const fx = u * en - 0.5, fy = v * boy - 0.5;
   let i0 = Math.floor(fx), j0 = Math.floor(fy);
@@ -46,8 +61,9 @@ export function genelOrnek(a: Arazi, dizi: Float32Array, u: number, v: number): 
   else { i0 = Math.max(0, Math.min(en - 1, i0)); i1 = Math.max(0, Math.min(en - 1, i1)); }
   if (vSarilir(a.sekil)) { j0 = ((j0 % boy) + boy) % boy; j1 = ((j1 % boy) + boy) % boy; }
   else { j0 = Math.max(0, Math.min(boy - 1, j0)); j1 = Math.max(0, Math.min(boy - 1, j1)); }
-  const p = dizi[j0 * en + i0] + (dizi[j0 * en + i1] - dizi[j0 * en + i0]) * tx;
-  const q = dizi[j1 * en + i0] + (dizi[j1 * en + i1] - dizi[j1 * en + i0]) * tx;
+  const a00 = dizi[yer(a, i0, j0)], a01 = dizi[yer(a, i0, j1)];
+  const p = a00 + (dizi[yer(a, i1, j0)] - a00) * tx;
+  const q = a01 + (dizi[yer(a, i1, j1)] - a01) * tx;
   return p + (q - p) * ty;
 }
 
@@ -66,74 +82,204 @@ function inceAyrinti(p: Vek, taban: number, tohum: number, enKisa: number): numb
 
 const kopyala = (a: Arazi): Arazi => ({ sekil: a.sekil, en: a.en, boy: a.boy, h: a.h.slice(), su: a.su.slice(), suSeviyesi: a.suSeviyesi.slice(), nehirler: [] });
 
+/** Kara şekli ya da fırça; `hedef` düzleştirmenin genel araziden alınan yüksekliği. */
+export type BolgeIslemi = Extract<AraziIslemi, { tur: 'kara-sekli' | 'firca' }> & { hedef?: number };
+
+function islemUygula(a: Arazi, x: BolgeIslemi): void {
+  if (x.tur === 'kara-sekli') karaSekliUygula(a, x.sekil);
+  else fircaUygula(a, x.darbe, x.hedef);
+}
+
+/** Bölge hesabının genel arazi tarafı: işlemleri uygulanmış genel arazi, haliç oyması ve bölgeye sırayla uygulanacaklar. */
+export interface BolgeGeneli { genel: Arazi; oyma: Float32Array; islemler: BolgeIslemi[] }
+
+export function bolgeGeneli(taban: Arazi, islemler: AraziIslemi[]): BolgeGeneli {
+  const genel = kopyala(taban);
+  const bolgeye: BolgeIslemi[] = [];
+  for (const x of islemler) {
+    if (x.tur !== 'kara-sekli' && x.tur !== 'firca') continue;
+    let y: BolgeIslemi = x;
+    if (x.tur === 'firca') {
+      const ilk = x.darbe.noktalar[0];
+      y = { ...x, hedef: x.darbe.tur === 'duzlestir' && ilk ? fircaHedefi(genel, ilk[0], ilk[1]) : 0 };
+    }
+    islemUygula(genel, y);
+    bolgeye.push(y);
+  }
+  const susuz = genel.h.slice();
+  for (const x of islemler) if (x.tur === 'gol') golKoy(genel, x.u, x.v, x.seviye);
+  for (const x of islemler) if (x.tur === 'nehir') nehirAkit(genel, x.kaynak);
+  return { genel, oyma: genel.h.map((h, q) => h - susuz[q]), islemler: bolgeye };
+}
+
+/** Bölgenin [j0, j1) satırlarının genel ızgarada okuduğu hücreler. */
+function kesitOlcusu(s: Sekil, gen: { en: number; boy: number }, w: Pencere, boy: number, j0: number, j1: number): Kesit {
+  const eksen = (ilk: number, son: number, n: number, sarilir: boolean): [number, number] => {
+    const a = Math.floor(ilk * n - 0.5), b = Math.floor(son * n - 0.5) + 1;
+    if (sarilir) return b - a + 1 >= n ? [0, n] : [((a % n) + n) % n, b - a + 1];
+    const x = Math.max(0, Math.min(n - 1, a)), y = Math.max(0, Math.min(n - 1, b));
+    return [x, y - x + 1];
+  };
+  const [i0, en] = eksen(w.u0, w.u0 + w.du, gen.en, uSarilir(s));
+  const [kj0, kboy] = eksen(w.v0 + (j0 + 0.5) / boy * w.dv, w.v0 + (j1 - 0.5) / boy * w.dv, gen.boy, vSarilir(s));
+  return { i0, j0: kj0, en, boy: kboy };
+}
+
+function kes<T extends Float32Array | Uint8Array>(dizi: T, gen: { en: number; boy: number }, k: Kesit): T {
+  const y = new (dizi.constructor as new (n: number) => T)(k.en * k.boy);
+  const ilk = Math.min(k.en, gen.en - k.i0);
+  for (let j = 0; j < k.boy; j++) {
+    const o = ((k.j0 + j) % gen.boy) * gen.en;
+    y.set(dizi.subarray(o + k.i0, o + k.i0 + ilk), j * k.en);
+    if (ilk < k.en) y.set(dizi.subarray(o, o + k.en - ilk), j * k.en + ilk);
+  }
+  return y;
+}
+
+interface IsTemeli { sekil: Sekil; olcu: BolgeOlcusu; j0: number; j1: number }
+/** Bir satır öbeğinin ilk adımı: genel araziden örnek + ince ayrıntı. */
+export interface TabanIsi extends IsTemeli { tur: 'bolge-taban'; gen: GenelGorunum; h: Float32Array; adim: number; tohum: number }
+/** Son adımı: kenar dikişi ve su. `h` öbeğin işlemleri uygulanmış yükseltisi. */
+export interface DikisIsi extends IsTemeli { tur: 'bolge-dikis'; gen: GenelGorunum; genelH: Float32Array; su: Uint8Array; suSeviyesi: Float32Array; oyma: Float32Array; h: Float32Array }
+export type BolgeIsi = TabanIsi | DikisIsi;
+export interface BolgeParcasi { h: Float32Array; su?: Uint8Array; suSeviyesi?: Float32Array }
+
+/** Bir satır öbeğini hesaplar (yardımcı çalışanda ya da yerinde). Her nokta yalnız kendi yerine bağlıdır. */
+export function bolgeIsiYap(is: BolgeIsi): BolgeParcasi {
+  const { sekil: s, olcu, j0, j1, gen } = is;
+  const { pencere: w, en, boy } = olcu;
+  const t = new YuzeyTablosu(s, en, boy, w);
+  const U = (i: number) => w.u0 + (i + 0.5) / en * w.du, V = (j: number) => w.v0 + (j + 0.5) / boy * w.dv;
+  const n = (j1 - j0) * en;
+  if (is.tur === 'bolge-taban') {
+    const enKisa = 2 * Math.max(is.adim / 1000, t.hucreKm(boy >> 1).dv);
+    const cikti = new Float32Array(n);
+    const p: Vek = [0, 0, 0];
+    for (let j = j0; j < j1; j++) for (let i = 0; i < en; i++) {
+      const h = genelOrnek(gen, is.h, U(i), V(j));
+      cikti[(j - j0) * en + i] = h + inceAyrinti(t.nokta(i, j, p), h, is.tohum | 0, enKisa);
+    }
+    return { h: cikti };
+  }
+  const h = is.h;
+  const su = new Uint8Array(n), suSeviyesi = new Float32Array(n);
+  // Kenar kuşağı: en dıştaki noktada ağırlık 0 (genel arazi), kuşağın içinde 1 (bölge hesabı).
+  const orta = t.hucreKm(boy >> 1);
+  const kisaKenar = Math.min(orta.du * en, orta.dv * boy);
+  const kusak = Math.max(1e-9, Math.min(KUSAK_KM, kisaKenar / 4));
+  for (let j = j0; j < j1; j++) {
+    const km = t.hucreKm(j);
+    const dy = Math.min(j, boy - 1 - j) * km.dv;
+    const v = V(j);
+    for (let i = 0; i < en; i++) {
+      const q = (j - j0) * en + i, u = U(i);
+      const x = Math.max(0, Math.min(1, Math.min(dy, Math.min(i, en - 1 - i) * km.du) / kusak));
+      const agirlik = x * x * (3 - 2 * x);
+      const G = genelOrnek(gen, is.genelH, u, v);
+      h[q] = G + (h[q] + genelOrnek(gen, is.oyma, u, v) - G) * agirlik;
+      suAktar(is, h, su, suSeviyesi, q, u, v);
+    }
+  }
+  return { h, su, suSeviyesi };
+}
+
+/** Noktayı çevreleyen dört genel hücreden biri göl ya da haliçse ve nokta o suyun altındaysa su sayılır. */
+function suAktar(is: DikisIsi, h: Float32Array, su: Uint8Array, suSeviyesi: Float32Array, q: number, u: number, v: number): void {
+  const gen = is.gen;
+  const { en, boy } = gen;
+  const i0 = Math.floor(u * en - 0.5), j0 = Math.floor(v * boy - 0.5);
+  for (let dj = 0; dj < 2; dj++) for (let di = 0; di < 2; di++) {
+    let i = i0 + di, j = j0 + dj;
+    i = uSarilir(gen.sekil) ? ((i % en) + en) % en : Math.max(0, Math.min(en - 1, i));
+    j = vSarilir(gen.sekil) ? ((j % boy) + boy) % boy : Math.max(0, Math.min(boy - 1, j));
+    const g = yer(gen, i, j), tur = is.su[g];
+    if (tur === 2 && h[q] < is.suSeviyesi[g]) {
+      if (su[q] !== 2 || is.suSeviyesi[g] > suSeviyesi[q]) { su[q] = 2; suSeviyesi[q] = is.suSeviyesi[g]; }
+    } else if (tur === 3 && su[q] === 0 && h[q] < 0) su[q] = 3;
+  }
+}
+
+/** Bölgenin satırlarını öbek öbek kuran adımlar. */
+export interface BolgeBolumu {
+  /** Öbekteki satır sayısı. */
+  parca: number;
+  /** Aynı anda dağıtılan öbek sayısı. */
+  esZamanli: number;
+  yap: (is: BolgeIsi) => Promise<BolgeParcasi>;
+  ilerleme?: (oran: number) => void;
+  /** true dönerse hesap bırakılır. */
+  iptal?: () => boolean;
+}
+
+/** Bölgenin ölçüsü; bölge yüzeyin dışındaysa hata. */
+function olcuAl(s: Sekil, bolge: Bolge): BolgeOlcusu {
+  const olcu = bolgeOlcusu(s, bolge);
+  if (!olcu) throw new Error('Bölge yüzeyin dışında.');
+  return olcu;
+}
+
+const tabanIsi = (taban: Arazi, olcu: BolgeOlcusu, adim: number, tohum: number, j0: number, j1: number): TabanIsi => {
+  const k = kesitOlcusu(taban.sekil, taban, olcu.pencere, olcu.boy, j0, j1);
+  return { tur: 'bolge-taban', sekil: taban.sekil, olcu, j0, j1, adim, tohum, gen: { sekil: taban.sekil, en: taban.en, boy: taban.boy, kesit: k }, h: kes(taban.h, taban, k) };
+};
+
+const dikisIsi = (g: BolgeGeneli, olcu: BolgeOlcusu, h: Float32Array, j0: number, j1: number): DikisIsi => {
+  const { genel, oyma } = g;
+  const k = kesitOlcusu(genel.sekil, genel, olcu.pencere, olcu.boy, j0, j1);
+  return {
+    tur: 'bolge-dikis', sekil: genel.sekil, olcu, j0, j1, gen: { sekil: genel.sekil, en: genel.en, boy: genel.boy, kesit: k },
+    genelH: kes(genel.h, genel, k), su: kes(genel.su, genel, k), suSeviyesi: kes(genel.suSeviyesi, genel, k), oyma: kes(oyma, genel, k),
+    h: h.slice(j0 * olcu.en, j1 * olcu.en),
+  };
+};
+
+const bosBolge = (s: Sekil, o: BolgeOlcusu): Arazi => {
+  const n = o.en * o.boy;
+  return { sekil: s, en: o.en, boy: o.boy, h: new Float32Array(n), su: new Uint8Array(n), suSeviyesi: new Float32Array(n), nehirler: [], pencere: o.pencere };
+};
+
 /**
  * Bölgenin ızgarasını kurar. `taban` yalnız üretimi yapılmış genel arazidir (`araziKur(sekil, uretim, [])`); değiştirilmez.
  * Kara şekli ve fırçalar hem genel kopyaya hem bölgeye sırayla uygulanır. Su yalnız genel arazide hesaplanır; göl ve haliç
  * bölgeye ince kıyıyla aktarılır. Kenarda bölge genel arazinin kendisine döner (dikiş olmaz).
  */
 export function bolgeKur(taban: Arazi, bolge: Bolge, islemler: AraziIslemi[], tohum: number): Arazi {
-  const s = taban.sekil;
-  const olcu = bolgeOlcusu(s, bolge);
-  if (!olcu) throw new Error('Bölge yüzeyin dışında.');
-  const { pencere: w, en, boy } = olcu;
-  const n = en * boy;
-  const a: Arazi = { sekil: s, en, boy, h: new Float32Array(n), su: new Uint8Array(n), suSeviyesi: new Float32Array(n), nehirler: [], pencere: w };
-  const t = new YuzeyTablosu(s, en, boy, w);
-  const U = (i: number) => w.u0 + (i + 0.5) / en * w.du, V = (j: number) => w.v0 + (j + 0.5) / boy * w.dv;
-  const orta = t.hucreKm(boy >> 1);
-  const enKisa = 2 * Math.max(bolge.adim / 1000, orta.dv);
-  const p: Vek = [0, 0, 0];
-  for (let j = 0; j < boy; j++) for (let i = 0; i < en; i++) {
-    const h = genelOrnek(taban, taban.h, U(i), V(j));
-    a.h[j * en + i] = h + inceAyrinti(t.nokta(i, j, p), h, tohum | 0, enKisa);
-  }
-
-  const genel = kopyala(taban);
-  for (const x of islemler) {
-    if (x.tur === 'kara-sekli') { karaSekliUygula(genel, x.sekil); karaSekliUygula(a, x.sekil); }
-    else if (x.tur === 'firca') {
-      const ilk = x.darbe.noktalar[0];
-      const hedef = x.darbe.tur === 'duzlestir' && ilk ? fircaHedefi(genel, ilk[0], ilk[1]) : 0;
-      fircaUygula(genel, x.darbe, hedef);
-      fircaUygula(a, x.darbe, hedef);
-    }
-  }
-  const susuz = genel.h.slice();
-  for (const x of islemler) if (x.tur === 'gol') golKoy(genel, x.u, x.v, x.seviye);
-  for (const x of islemler) if (x.tur === 'nehir') nehirAkit(genel, x.kaynak);
-  a.nehirler = genel.nehirler;
-  const oyma = genel.h.map((h, q) => h - susuz[q]);
-
-  // Kenar kuşağı: en dıştaki noktada ağırlık 0 (genel arazi), kuşağın içinde 1 (bölge hesabı).
-  const kisaKenar = Math.min(orta.du * en, orta.dv * boy);
-  const kusak = Math.max(1e-9, Math.min(KUSAK_KM, kisaKenar / 4));
-  for (let j = 0; j < boy; j++) {
-    const km = t.hucreKm(j);
-    const dy = Math.min(j, boy - 1 - j) * km.dv;
-    const v = V(j);
-    for (let i = 0; i < en; i++) {
-      const q = j * en + i, u = U(i);
-      const x = Math.max(0, Math.min(1, Math.min(dy, Math.min(i, en - 1 - i) * km.du) / kusak));
-      const agirlik = x * x * (3 - 2 * x);
-      const G = genelOrnek(genel, genel.h, u, v);
-      a.h[q] = G + (a.h[q] + genelOrnek(genel, oyma, u, v) - G) * agirlik;
-      suAktar(genel, a, q, u, v);
-    }
-  }
+  const olcu = olcuAl(taban.sekil, bolge);
+  const a = bosBolge(taban.sekil, olcu);
+  a.h = bolgeIsiYap(tabanIsi(taban, olcu, bolge.adim, tohum, 0, olcu.boy)).h;
+  const g = bolgeGeneli(taban, islemler);
+  for (const x of g.islemler) islemUygula(a, x);
+  const son = bolgeIsiYap(dikisIsi(g, olcu, a.h, 0, olcu.boy));
+  a.h = son.h; a.su = son.su!; a.suSeviyesi = son.suSeviyesi!; a.nehirler = g.genel.nehirler;
   return a;
 }
 
-/** Noktayı çevreleyen dört genel hücreden biri göl ya da haliçse ve nokta o suyun altındaysa su sayılır. */
-function suAktar(genel: Arazi, a: Arazi, q: number, u: number, v: number): void {
-  const { en, boy } = genel;
-  const i0 = Math.floor(u * en - 0.5), j0 = Math.floor(v * boy - 0.5);
-  for (let dj = 0; dj < 2; dj++) for (let di = 0; di < 2; di++) {
-    let i = i0 + di, j = j0 + dj;
-    i = uSarilir(genel.sekil) ? ((i % en) + en) % en : Math.max(0, Math.min(en - 1, i));
-    j = vSarilir(genel.sekil) ? ((j % boy) + boy) % boy : Math.max(0, Math.min(boy - 1, j));
-    const g = j * en + i, tur = genel.su[g];
-    if (tur === 2 && a.h[q] < genel.suSeviyesi[g]) {
-      if (a.su[q] !== 2 || genel.suSeviyesi[g] > a.suSeviyesi[q]) { a.su[q] = 2; a.suSeviyesi[q] = genel.suSeviyesi[g]; }
-    } else if (tur === 3 && a.su[q] === 0 && a.h[q] < 0) a.su[q] = 3;
-  }
+/**
+ * `bolgeKur` ile bit bit aynı sonuç; noktaların birbirinden bağımsız olduğu iki adım satır öbeklerine dağıtılır.
+ * Kara şekli ve fırçalar (yumuşatma komşuya bakar) burada, tek elde uygulanır. İptal edilirse null.
+ */
+export async function bolgeKurParcali(taban: Arazi, g: BolgeGeneli, bolge: Bolge, tohum: number, bolum: BolgeBolumu): Promise<Arazi | null> {
+  const olcu = olcuAl(taban.sekil, bolge);
+  const a = bosBolge(taban.sekil, olcu);
+  const { en, boy } = olcu;
+  const obek = Math.ceil(boy / bolum.parca);
+  let biten = 0;
+  const dagit = async (is: (j0: number, j1: number) => BolgeIsi, koy: (r: BolgeParcasi, o: number) => void) => {
+    let sira = 0;
+    const kol = async () => {
+      while (sira < obek && !bolum.iptal?.()) {
+        const j0 = sira++ * bolum.parca, j1 = Math.min(boy, j0 + bolum.parca);
+        const r = await bolum.yap(is(j0, j1));
+        koy(r, j0 * en);
+        bolum.ilerleme?.(++biten / (2 * obek));
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(obek, Math.max(1, bolum.esZamanli)) }, kol));
+    return !bolum.iptal?.();
+  };
+  if (!await dagit((j0, j1) => tabanIsi(taban, olcu, bolge.adim, tohum, j0, j1), (r, o) => a.h.set(r.h, o))) return null;
+  for (const x of g.islemler) islemUygula(a, x);
+  if (!await dagit((j0, j1) => dikisIsi(g, olcu, a.h, j0, j1), (r, o) => { a.h.set(r.h, o); a.su.set(r.su!, o); a.suSeviyesi.set(r.suSeviyesi!, o); })) return null;
+  a.nehirler = g.genel.nehirler;
+  return a;
 }
