@@ -75,13 +75,15 @@ export function BolgeFormu({ sekil, taslak, setTaslak, merkez, ac }: {
 }) {
   const [kenar, setKenar] = useState(100);
   const yer = taslak.yer;
+  // Kayıtta bir kenar yüzeyin yarısını geçemez (`bolgeTemizle`); sessizce kırpılmasın diye seçim baştan geri çevrilir.
+  const genis = !!yer && Math.max(yer.u1 - yer.u0, yer.v1 - yer.v0) > 0.5 + 1e-9;
   const bilgi = useMemo(() => {
     if (!yer) return null;
     const adim = taslak.adim ?? enInceBasamak(sekil, yer) ?? BOLGE_BASAMAKLARI[BOLGE_BASAMAKLARI.length - 1];
     return { adim, boy: bolgeBoyu(sekil, yer), sigmadi: bolgeOlcusu(sekil, { ...yer, adim })?.sigmadi !== false };
   }, [JSON.stringify([sekil, yer, taslak.adim])]);
   return (
-    <form class="bolge-formu" onSubmit={(e) => { e.preventDefault(); if (yer && bilgi && !bilgi.sigmadi) ac({ ...yer, adim: bilgi.adim }, taslak.ad); }}>
+    <form class="bolge-formu" onSubmit={(e) => { e.preventDefault(); if (yer && bilgi && !bilgi.sigmadi && !genis) ac({ ...yer, adim: bilgi.adim }, taslak.ad); }}>
       <h2>Yeni ayrıntılı bölge</h2>
       <p class="soluk kucuk">{yer ? 'Yer seçildi. Başka bir yer için haritaya yeniden tıklayın.' : taslak.kose ? 'Şimdi karşı köşeyi tıklayın.' : 'Haritada bölgenin bir köşesini, sonra karşı köşesini tıklayın. İsterseniz kenar uzunluğu da yazabilirsiniz.'}</p>
       <div class="satir">
@@ -94,10 +96,11 @@ export function BolgeFormu({ sekil, taslak, setTaslak, merkez, ac }: {
         <label class="alan"><span class="alan-adi">Ayrıntı</span><select class="girdi kucuk" aria-label="Ayrıntı" value={String(bilgi.adim)} onChange={(e) => setTaslak({ ...taslak, adim: Number((e.target as HTMLSelectElement).value) })}>
           {BOLGE_BASAMAKLARI.map((m) => <option key={m} value={String(m)}>{basamakAdi(m)}</option>)}
         </select></label>
+        {genis && <p class="hata kucuk" role="alert">Bu yer yüzeyin yarısından geniş; bir bölge en çok yarısı kadar olabilir. Köşeleri birbirine daha yakın seçin.</p>}
         {bilgi.sigmadi && <p class="hata kucuk" role="alert">Bu yer seçilen ayrıntı için çok büyük. Daha küçük bir yer seçin ya da daha kaba bir ayrıntı seçin.</p>}
       </>}
       <div class="satir">
-        <button class="dugme kucuk ana" disabled={!yer || !!bilgi?.sigmadi}>Bölgeyi aç</button>
+        <button class="dugme kucuk ana" disabled={!yer || !!bilgi?.sigmadi || genis}>Bölgeyi aç</button>
         {(taslak.kose || yer) && <button type="button" class="dugme kucuk sade" onClick={() => setTaslak(BOS_TASLAK)}>Vazgeç</button>}
       </div>
     </form>

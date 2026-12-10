@@ -130,3 +130,15 @@ test('3B bölge: yeniden hesap sürerken Geri al bölgeyi yeniden istetir', asyn
   await p.keyboard.press('Control+z');
   await expect.poll(sayi, { timeout: 10_000 }).toBe(once + 2);
 });
+
+test('3B bölge: yüzeyin yarısından geniş seçim uyarır ve açılmaz', async ({ page: p }) => {
+  test.setTimeout(240_000);
+  await diskAc(p);
+  const t = (await p.locator('.dunya3b canvas').first().boundingBox())!;
+  const x = t.x + t.width / 2, y = t.y + t.height / 2, a = t.height * 0.38;
+  await p.mouse.click(x - 150, y - a);
+  await p.mouse.click(x + 50, y + a);
+  await expect(p.getByText(/Yaklaşık .* km/)).toBeVisible();
+  await expect(p.getByText(/yarısından geniş/)).toBeVisible();
+  await expect(p.getByRole('button', { name: 'Bölgeyi aç' })).toBeDisabled();
+});
