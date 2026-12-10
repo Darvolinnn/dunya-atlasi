@@ -127,7 +127,7 @@ Adımlar:
 - [x] Günlük yedek klasörü Android'de SAF ile seçilir ve atomik yazılır (#104). [ ] Tablette denenecek.
 - [x] (9 Aralık, eski PR #52'den alındı) Tablette "Yedek al" ve dışa aktarmalar (Markdown, PDF, Word, EPUB, kapak, alfabe yazı tipi, yazarlık kanıtı, görünüm resimleri) sayfa görüntüleyicisi indirme yapamadığı için kaybolmuyor: kabuk isteği `indirilenlere_kaydet` dosyayı tabletin İndirilenler klasörüne yazar (aynı adda dosya varsa "(2)" eki; üstüne yazmaz), Çıktı ekranı kaydedilen adı gösterir (`veri/indir.ts` `dosyaKaydet`, `Cikti.tsx` `indir`). İstek yalnız `capabilities/android.json`'da izinli; Windows'ta kapalı (Rust sınaması). Android'in buluta otomatik yedeği kapalı (`allowBackup=false`). #52'nin Google girişi parçası K40 (§0.27) ile zaten main'deydi, alınmadı. [ ] Tablette denenecek.
 - [x] 4. aşama: S Pen ve dokunma arayüzü — dokunma kipi, avuç içi reddi, harita kalemi, el yazısı, uzun basma, kalemle seçme (#105). [ ] Tablette denenecek (avuç eşiği, yan düğme, Samsung el yazısı).
-- [ ] Tasarım belgesinde tablet satırları (§14.3, §17) "ertelendi"den çıkarılacak.
+- [x] Tasarım belgesinde tablet satırları (§14.3, §17) "ertelendi"den çıkarıldı (#97).
 
 ## 0.22 Dördüncü kapsamlı hata avı (7 Kasım 2026; eski PR #49)
 
