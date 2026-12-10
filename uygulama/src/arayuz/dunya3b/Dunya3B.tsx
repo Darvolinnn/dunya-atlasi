@@ -28,10 +28,12 @@ export interface DunyaCizimi { kod: string; ad: string; bicim: 'bolge' | 'yol'; 
 export interface DunyaYazisi { kod: string; metin: string; u: number; v: number; boy: number; aci: number }
 
 export interface DunyaHaritasi {
+  kod?: string;
   ad: string;
   sekil: Sekil;
   uretim: UretimAyari | null;
   islemler: AraziIslemi[];
+  islemKodlari?: string[];
   isaretler: DunyaIsareti[];
   yazilar: DunyaYazisi[];
   cizimler?: DunyaCizimi[];
@@ -86,7 +88,7 @@ function useArazi(d: DunyaHaritasi): { arazi: Arazi | null; oran: number } {
   const [oran, setOran] = useState(0);
   const calisan = useMemo(() => new Worker(new URL('./arazi-calisani.ts', import.meta.url), { type: 'module' }), []);
   useEffect(() => () => calisan.terminate(), [calisan]);
-  const anahtar = JSON.stringify([d.sekil, d.uretim, d.islemler]);
+  const anahtar = JSON.stringify([d.kod, d.sekil, d.uretim, d.islemKodlari, d.islemler]);
   useEffect(() => {
     const no = ++istekNo;
     setOran(0);
@@ -94,7 +96,7 @@ function useArazi(d: DunyaHaritasi): { arazi: Arazi | null; oran: number } {
       if (e.data.no !== no) return;
       if (e.data.arazi) { setArazi(e.data.arazi); setOran(1); } else setOran(e.data.oran);
     };
-    const istek: AraziIstegi = { no, sekil: d.sekil, uretim: d.uretim, islemler: d.islemler };
+    const istek: AraziIstegi = { no, dunyaId: d.kod, islemKodlari: d.islemKodlari, sekil: d.sekil, uretim: d.uretim, islemler: d.islemler };
     calisan.postMessage(istek);
   }, [anahtar]);
   return { arazi, oran };

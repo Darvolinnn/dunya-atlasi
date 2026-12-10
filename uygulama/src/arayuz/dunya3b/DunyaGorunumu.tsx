@@ -39,8 +39,10 @@ export function DunyaGorunumu({ istemci, evren, h }: { istemci: Istemci; evren: 
     return () => { bitti = true; if (adres) URL.revokeObjectURL(adres); };
   }, [evren, w.altlik?.gorsel]);
   const islemAnahtari = w.islemler.map((x) => x.kod).join();
+  const islemKodlari = useMemo(() => w.islemler.map((x) => x.kod), [islemAnahtari]);
   const islemler = useMemo(() => w.islemler.map((x) => x.islem), [islemAnahtari]);
   const d: DunyaHaritasi = {
+    kod: `${evren}/${h.kod}`, islemKodlari,
     ad: h.ad, sekil: w.sekil, uretim: w.uretim, bicim: w.bicim, altlik: w.altlik, islemler,
     isaretler: h.isaretler.filter((i) => i.konum.x !== null && i.konum.y !== null)
       .map((i) => ({ kod: i.kod, ad: i.kayit.ad, tur: i.kayit.tur, adres: `#/e/${evren}/k/${i.kayit.kod}`, u: i.konum.x!, v: i.konum.y!, kesinlik: i.konum.kesinlik === 'yaklasik' ? 'yaklasik' : 'kesin', kayit: i.kayit })),
