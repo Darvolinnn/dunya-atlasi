@@ -356,7 +356,9 @@ export class Esitleme {
             }),
             sikistirilmis,
           );
-          dosyalar = [...dosyalar, yeniIzdusum];
+          const kendiIzdusumlerim = izdusumler.filter((d) => d.ozellikler.kurulum === ben);
+          for (const d of kendiIzdusumlerim) await this.t.sil(d.id); // yalnızca kendi eski izdüşümlerimi (§10.2)
+          dosyalar = [...dosyalar.filter((d) => !kendiIzdusumlerim.includes(d)), yeniIzdusum];
         }
       } catch (err) {
         console.warn(`[esitleme] İzdüşüm görüntüsü yüklenemedi (${evren}): ${err instanceof Error ? err.message : String(err)}`);
