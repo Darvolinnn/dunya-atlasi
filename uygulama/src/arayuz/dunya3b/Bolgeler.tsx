@@ -88,8 +88,8 @@ export function BolgeFormu({ sekil, taslak, setTaslak, merkez, ac }: {
       </div>
       {bilgi && <>
         <p class="kucuk">Yaklaşık {km(bilgi.boy.en)} × {km(bilgi.boy.boy)} km</p>
-        <label class="alan"><span class="alan-adi">Ad</span><input class="girdi kucuk" lang="tr" placeholder="Örn. Gümüş Koyu" value={taslak.ad} onInput={(e) => setTaslak({ ...taslak, ad: (e.target as HTMLInputElement).value })} /></label>
-        <label class="alan"><span class="alan-adi">Ayrıntı</span><select class="girdi kucuk" value={String(bilgi.adim)} onChange={(e) => setTaslak({ ...taslak, adim: Number((e.target as HTMLSelectElement).value) })}>
+        <label class="alan"><span class="alan-adi">Ad</span><input class="girdi kucuk" lang="tr" aria-label="Ad" placeholder="Örn. Gümüş Koyu" value={taslak.ad} onInput={(e) => setTaslak({ ...taslak, ad: (e.target as HTMLInputElement).value })} /></label>
+        <label class="alan"><span class="alan-adi">Ayrıntı</span><select class="girdi kucuk" aria-label="Ayrıntı" value={String(bilgi.adim)} onChange={(e) => setTaslak({ ...taslak, adim: Number((e.target as HTMLSelectElement).value) })}>
           {BOLGE_BASAMAKLARI.map((m) => <option key={m} value={String(m)}>{basamakAdi(m)}</option>)}
         </select></label>
         {bilgi.sigmadi && <p class="hata kucuk" role="alert">Bu yer seçilen ayrıntı için çok büyük. Daha küçük bir yer seçin ya da daha kaba bir ayrıntı seçin.</p>}
