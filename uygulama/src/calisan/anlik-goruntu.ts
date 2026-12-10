@@ -46,6 +46,11 @@ export function goruntuAl(db: Database, anahtar: Anahtar, islem: number) {
   db.exec({ sql: 'INSERT INTO goruntuler(yuva, saat, kurulum, sira, islem, surum) VALUES(?,?,?,?,?,?)', bind: [yuva, ...anahtar, islem, IZDUSUM_SURUMU] });
 }
 
+/** Evrenin adını taşımayan (boş ya da boş tabandan türemiş) görüntü var mı? */
+export function bosGoruntuVar(db: Database): boolean {
+  return goruntuler(db).some((g) => db.selectValue(`SELECT 1 FROM ${tabloAdi(g.yuva, 'evren')} WHERE k='ad'`) === undefined);
+}
+
 /** Anahtardan kesin önce alınmış en yeni görüntü. */
 export function goruntuBul(db: Database, once: Anahtar): Goruntu | null {
   return goruntuler(db).filter((g) => karsilastir(g.anahtar, once) < 0).pop() ?? null;

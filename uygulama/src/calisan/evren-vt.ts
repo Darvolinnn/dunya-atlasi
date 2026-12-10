@@ -9,7 +9,7 @@ import type { Database } from '@sqlite.org/sqlite-wasm';
 import { VERI_BICIMI, type Islem, type IslemGirdisi } from '../alan/islem';
 import { kodGecerliMi, yeniKod } from '../alan/kod';
 import { UYGULAYICILAR, sonrasi, IZDUSUM_SEMA, IZDUSUM_SURUMU, YERINDE_GECISLER, IZDUSUM_TABLOLARI, metinBelleginiTemizle, topluBaslat, topluBirak, topluBitir } from './izdusum';
-import { goruntuAl, goruntuBul, goruntuDisaAktar, goruntuIceAl, goruntuleriSil, goruntuSemasi, goruntuYukle, sonGoruntuIslemi, type Goruntu, type GoruntuBilgisi, type Sqlite3 } from './anlik-goruntu';
+import { bosGoruntuVar, goruntuAl, goruntuBul, goruntuDisaAktar, goruntuIceAl, goruntuleriSil, goruntuSemasi, goruntuYukle, sonGoruntuIslemi, type Goruntu, type GoruntuBilgisi, type Sqlite3 } from './anlik-goruntu';
 
 /**
  * K37–K39'da eklenen işlemler ve var olan işlemlere eklenen bilgiler. Eski program bunları günlükte bırakır ama
@@ -151,6 +151,8 @@ export class EvrenVt {
       if (yarim) db.exec("DELETE FROM meta WHERE k='yarim'");
     } else db.exec(IZDUSUM_SEMA);
     goruntuSemasi(db);
+    // Eski program uygulamasız alımda boş tabloların görüntüsünü saklayabiliyordu; ondan kurulan tablolar da eksiktir.
+    if (bosGoruntuVar(db)) this.yenidenKur('guncelleme');
     this.anlasilmayanlariUygula();
     this.islemAdedi = this.islemSayisi();
     for (const r of db.selectObjects('SELECT kurulum, max(sira) s FROM islemler GROUP BY kurulum')) {
@@ -397,7 +399,8 @@ export class EvrenVt {
       if (bildir) this.ilerleme({ neden: 'kurulum', yapilan: adaylar.size, toplam: adaylar.size });
       this.db.exec('COMMIT');
       this.islemAdedi += alinanlar.length;
-      this.goruntuGerekirseAl();
+      // Uygulamasız alımda tablolar günlüğün gerisindedir: görüntü `goruntudenKur`dan sonra alınır.
+      if (!uygulamasiz) this.goruntuGerekirseAl();
       return { alinan: alinanlar.length, bekleyen: kalan.length, bastanKuruldu: bastan, islemler: alinanlar };
     } catch (e) {
       this.db.exec('ROLLBACK');
@@ -490,6 +493,7 @@ export class EvrenVt {
     this.db.exec('BEGIN IMMEDIATE');
     try {
       metinBelleginiTemizle(this.db);
+      goruntuleriSil(this.db);
       // Kuyruk: görüntüden sonra günlüğe girmiş işlemler (uygulama sırasıyla). Görüntünün anahtarından önce ya da ona eşit
       // saatli (geç gelen) işlem varsa görüntü o işlemi kapsamamış olabilir: görüntü bırakılır, günlükten baştan kurulur.
       const sirali = [...kuyruk].sort((a, b) => anahtarKarsilastir(anahtari(a), anahtari(b)));
@@ -513,13 +517,15 @@ export class EvrenVt {
       console.info(`[evren-vt] Görüntüden kurma bırakıldı, günlükten baştan kuruluyor: ${x instanceof Error ? x.message : String(x)}`);
     }
     if (!kullanildi) this.yenidenKur('kurulum');
+    this.goruntuGerekirseAl();
     return kullanildi;
   }
 
   /** İzdüşüm tablolarını silip bütün günlüğü baştan uygular. Sınama ve onarım için. */
   yenidenKur(neden: 'guncelleme' | 'kurulum' = 'kurulum') {
     this.db.exec('BEGIN IMMEDIATE');
-    try { this.bastanUygula(neden); this.db.exec('COMMIT'); }
+    // Eski görüntüler şimdiki tablolarla tutarlı olmayabilir; baştan kurmayla birlikte bırakılır.
+    try { goruntuleriSil(this.db); this.bastanUygula(neden); this.db.exec('COMMIT'); }
     catch (e) { this.db.exec('ROLLBACK'); metinBelleginiTemizle(this.db); this.ilerlemeyiKapat(); throw e; }
   }
 
