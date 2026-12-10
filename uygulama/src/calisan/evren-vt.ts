@@ -125,7 +125,8 @@ export class EvrenVt {
     db.exec(GUNLUK_KORUMASI);
     db.exec('CREATE INDEX IF NOT EXISTS islemler_sira ON islemler(saat, kurulum, sira)');
     const izdusum = Number(this.meta('izdusum_surumu') ?? 0);
-    const yerinde = izdusum > 0 && izdusum < IZDUSUM_SURUMU
+    const yarim = this.meta('yarim') === '1';
+    const yerinde = !yarim && izdusum > 0 && izdusum < IZDUSUM_SURUMU
       && Array.from({ length: IZDUSUM_SURUMU - izdusum }, (_, i) => izdusum + 1 + i).every((v) => YERINDE_GECISLER[v]);
     if (yerinde) {
       // Yalnız yeni tablo eklenmiş: var olan tablolar kalır, yeni tablolar onlardan doldurulur (K38, D2).
@@ -138,14 +139,16 @@ export class EvrenVt {
         db.exec({ sql: "INSERT INTO meta VALUES('izdusum_surumu', ?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", bind: [String(IZDUSUM_SURUMU)] });
         db.exec('COMMIT');
       } catch (e) { db.exec('ROLLBACK'); throw e; }
-    } else if (izdusum !== IZDUSUM_SURUMU) {
-      // Tabloların yapısı değişti: tablolar ve eski görüntüleri silinir, günlükten baştan kurulur (veri günlükte durur).
+    } else if (yarim || izdusum !== IZDUSUM_SURUMU) {
+      // Tabloların yapısı değişti ya da görüntüyle kurma yarıda kaldı: tablolar ve eski görüntüleri silinir,
+      // günlükten baştan kurulur (veri günlükte durur, kayıp olmaz).
       goruntuSemasi(db);
       goruntuleriSil(db);
       for (const t of IZDUSUM_TABLOLARI) db.exec(`DROP TABLE IF EXISTS ${t}`);
       db.exec(IZDUSUM_SEMA);
-      this.yenidenKur('guncelleme');
+      this.yenidenKur(yarim ? 'kurulum' : 'guncelleme');
       db.exec({ sql: "INSERT INTO meta VALUES('izdusum_surumu', ?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", bind: [String(IZDUSUM_SURUMU)] });
+      if (yarim) db.exec("DELETE FROM meta WHERE k='yarim'");
     } else db.exec(IZDUSUM_SEMA);
     goruntuSemasi(db);
     this.anlasilmayanlariUygula();
@@ -524,6 +527,11 @@ export class EvrenVt {
   islemler(sinir = -1, sondan = false): Islem[] {
     const y = sondan ? 'DESC' : 'ASC';
     return this.db.selectObjects(`SELECT * FROM islemler ORDER BY saat ${y}, kurulum ${y}, sira ${y} LIMIT ?`, [sinir]).map(satirdan);
+  }
+
+  /** Verilen anahtardan sonraki işlemler (uygulama sırasıyla; görüntüden kurmada kuyruk olarak). */
+  sonrakiIslemler(anahtar: Anahtar): Islem[] {
+    return this.db.selectObjects('SELECT * FROM islemler WHERE (saat, kurulum, sira) > (?, ?, ?) ORDER BY saat, kurulum, sira', anahtar).map(satirdan);
   }
 
   /** Günlükteki en büyük satır numarası. Günlükten hiçbir şey silinmediği için sonra yazılan her işlemin numarası daha büyüktür. */

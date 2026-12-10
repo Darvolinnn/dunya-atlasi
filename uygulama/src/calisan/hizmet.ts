@@ -26,7 +26,7 @@ import { bagGorunumuGecerli, bagGorunumuOku, bagVarsayilanMi, type BagGorunumu }
 import { kararGecerli, kurguTuruGecerli, turBul, turGecerli } from '../alan/turler';
 import type { BaglamSecimi, BelgeSunumu, OkurYayiniAyari, OkurYayiniBaskisi, SahneYerlesimi, YerlesimOkumasi, GokyuzuKosulu, GokyuzuTanimi, SozlukTanimi, YogunlukIstegi, AnlatimTanimi, DelilTanimi, KullanimMasasiTanimi, YayimCelismesi, GezintiAdimi, TuvalOgesi, Dayaniklilik, KanalTanimi, SahneNiyeti, MontajHedefi, KalitimDegeri, KalitimOzelligi, VerasetKurali, DilTanimi, DilYeterliligi, HukukTanimGirdisi, KuralOrnegiTanimi, AdimDurumu, SurecAdimi, BoslukTuru, VarsayilanKarari, BilgiAlani, BilgiGirdisi, GorunurlukBilgisi, IsaretGirdisi, SinirGirdisi, RotaGirdisi, YolculukAsamaGirdisi, IzModeli, VarsayimGirdisi, DurumAlani, DurumGirdisi, KisaKayit, SahneAlani, SahneBaglami, SahneKatilimcisi, KaldigiYer, KaldigiYerBilgisi, Catisma, EsitlemeDurumu, IceAktarimRaporu, YedekBilgisi, AdDuzeltmesi, AramaSonucu, Basliklar, BaglananKayit, DegisebilirAlan, DegisimSatiri, DurumSatiri, IliskiSatiri, Istekler, Kayit, KayitOzeti, SahneOlayBilgisi, Spans } from '../veri/api';
 import { EvrenVt } from './evren-vt';
-import { Esitleme, IzinHatasi, type EsitlemeErisimi, type Tasiyici } from './esitleme';
+import { Esitleme, IzinHatasi, type EsitlemeErisimi, type HazirGoruntu, type Tasiyici } from './esitleme';
 import type { DriveSecenekleri, YuklemeIlerlemesi } from './drive';
 import { KurulumVt } from './kurulum-vt';
 import { GORUNTU_DOSYASI, goruntuOzeti, type Sqlite3 } from './anlik-goruntu';
@@ -254,6 +254,19 @@ export class Hizmet implements Omit<Istekler, 'jetonVer' | 'baglantiyiKes' | 'ye
   private evrenVt(kod: string, db: Database = this.ac(`/evren-${kod}.db`)) {
     const ad = this.kurulum.evrenler().find((x) => x.kod === kod)?.ad ?? '';
     return new EvrenVt(db, this.kurulum.kod, (d) => this.ilerle({ evren: kod, ad, ...d }));
+  }
+
+  /** Önceki bir indirme/geri yükleme yarıda kalmışsa yarım dosyayı silip temiz veritabanı açar. */
+  private temizEvrenAc(kod: string): EvrenVt {
+    const db = this.ac(`/evren-${kod}.db`);
+    const yarim = db.selectValue("SELECT 1 FROM sqlite_master WHERE type='table' AND name='meta'") !== undefined
+      && db.selectValue("SELECT v FROM meta WHERE k='yarim'") === '1';
+    if (yarim) {
+      db.close();
+      for (const ek of ['', '-journal']) this.dosyaSil(`/evren-${kod}.db${ek}`);
+      return this.evrenVt(kod);
+    }
+    return this.evrenVt(kod, db);
   }
 
   /** İkinci hesap çalışanına kopyalanacak veritabanları (K38, D4); listede olmayan (sürüm, deneme kopyası) evrende null. */
@@ -617,6 +630,48 @@ export class Hizmet implements Omit<Istekler, 'jetonVer' | 'baglantiyiKes' | 'ye
     return { kod, yeni: true };
   }
 
+  /**
+   * Drive'dan indirilen bir evreni `uygulamasiz` günlük alımı + taşınabilir görüntüyle kurar.
+   * Kurulum bitene dek `meta='yarim'` işaretlenir; yarıda kalırsa açılışta `yenidenKur` ile tam kurulur (veri kaybı yok).
+   */
+  private async evreniGoruntuyleKur(
+    kod: string,
+    goruntu: HazirGoruntu,
+    al: (ekle: (islemler: Islem[]) => void) => Promise<void>,
+  ): Promise<boolean> {
+    if (!kodGecerliMi(kod)) throw new Error('Evren bulunamadı.');
+    if (this.kurulum.evrenler().some((x) => x.kod === kod)) return true;
+    const e = this.temizEvrenAc(kod);
+    const yarimiSil = () => { e.db.close(); for (const ek of ['', '-journal']) this.dosyaSil(`/evren-${kod}.db${ek}`); };
+    e.db.exec("INSERT INTO meta VALUES('yarim', '1') ON CONFLICT(k) DO UPDATE SET v=excluded.v");
+    evrenKoduYaz(e.db, kod);
+    let alinan = 0;
+    try {
+      await al((islemler) => {
+        if (!islemler.length) return;
+        alinan += e.disaridanAl(islemler, true).alinan;
+      });
+    } catch (x) { yarimiSil(); throw x; }
+    if (alinan === 0 || e.islemSayisi() === 0) {
+      yarimiSil();
+      return false;
+    }
+    try {
+      const kuyruk = e.sonrakiIslemler(goruntu.bilgi.anahtar);
+      e.goruntudenKur(this.sqlite3!, goruntu.veri, goruntu.bilgi, kuyruk);
+    } catch (x) { yarimiSil(); throw x; }
+    const ad = (e.db.selectValue("SELECT v FROM evren WHERE k='ad'") as string | undefined) ?? 'Adsız evren';
+    if (!kodGecerliMi(e.db.selectValue("SELECT v FROM evren WHERE k='kod'"))) {
+      yarimiSil();
+      throw new Error('Gelen evren eksik.');
+    }
+    evrenKoduYaz(e.db, kod);
+    e.db.exec("DELETE FROM meta WHERE k='yarim'");
+    this.kurulum.evrenEkle(kod, ad, Number(e.db.selectValue("SELECT v FROM evren WHERE k='olusturma'")) || Date.now());
+    this.acik.set(kod, e);
+    return true;
+  }
+
   // ---------- Drive eşitlemesi (§10) ----------
   private esitleme: Esitleme | null = null;
   private esitlemeSuruyor: Promise<void> | null = null;
@@ -627,6 +682,7 @@ export class Hizmet implements Omit<Istekler, 'jetonVer' | 'baglantiyiKes' | 'ye
       kurulum: this.kurulum, medya: this.medya, evrenVt: (k) => this.evren(k), evrenler: () => this.kurulum.evrenler(),
       islemleriAl: (evren, islemler) => this.islemleriAl({ evren, islemler }),
       evreniDisaridanKur: (kod, islemler) => { this.evreniDisaridanKur({ kod, islemler }); },
+      evreniGoruntuyleKur: this.sqlite3 ? (kod, goruntu, al) => this.evreniGoruntuyleKur(kod, goruntu, al) : undefined,
       dallar: (evren) => this.evren(evren).db.selectObjects('SELECT kod, ad, gordu FROM dallar WHERE silindi IS NULL ORDER BY kod')
         .map((r) => ({ kod: r.kod as string, ad: r.ad as string, gordu: JSON.parse(r.gordu as string) as Record<string, number>, yerel: this.kurulum.ayar(`dal_yerel:${r.kod}`) === '1' })),
       goruntuTasi: (evren) => (this.sqlite3 ? this.evren(evren).goruntuTasi(this.sqlite3) : null),
@@ -4573,10 +4629,8 @@ export class Hizmet implements Omit<Istekler, 'jetonVer' | 'baglantiyiKes' | 'ye
         if ((await goruntuOzeti(v)) === gb.ozet) goruntu = { veri: v, bilgi: { izdusumSurumu: gb.izdusumSurumu, anahtar: gb.anahtar as [number, string, number], islemSayisi: gb.islemSayisi } };
       } catch { goruntu = null; }
     }
-    let e = this.evrenVt(kod);
+    const e = this.temizEvrenAc(kod);
     const yarimiSil = () => { e.db.close(); for (const ek of ['', '-journal']) this.dosyaSil(`/evren-${kod}.db${ek}`); };
-    // Önceki bir geri yükleme yarıda kalmışsa onun yarım evreni silinir (asıl evren değildir; yedekten kuruluyordu).
-    if (e.meta('yarim') === '1') { yarimiSil(); e = this.evrenVt(kod); }
     if (e.islemSayisi() > 0) throw new Error('Bu evren bu cihazda zaten var.');
     e.db.exec("INSERT INTO meta VALUES('yarim', '1') ON CONFLICT(k) DO UPDATE SET v=excluded.v");
     evrenKoduYaz(e.db, kod);
