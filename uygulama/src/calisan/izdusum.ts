@@ -21,7 +21,7 @@ import { BILGI_ALANLARI, IDDIA_ALANLARI, bilgiDegeri, iddiaDegeri } from '../ala
 import { akisGecerli, kisitGecerli, paralelGecerli, tarihCoz, tarihMi, takvimGecerli, VARSAYILAN_TAKVIM, type EvrenTarihi, type Takvim, type ZamanSeti } from '../alan/tarih';
 import { BIRIM, donusumGecerli } from '../alan/hizalama';
 import { goreliCoz } from '../alan/goreli';
-import { araziIslemiTemizle, bicimTemizle, sekilTemizle, uretimTemizle, yaziTemizle } from '../alan/dunya3b/denetim';
+import { altlikTemizle, araziIslemiTemizle, bicimTemizle, sekilTemizle, uretimTemizle, yaziTemizle } from '../alan/dunya3b/denetim';
 
 /** Evrenin şu anki takvimi (§3.4). */
 export function takvimOku(db: Database): Takvim {
@@ -133,7 +133,7 @@ function tarihleriYenidenHesapla(db: Database) {
 }
 
 /** Görünen tabloların yapısı değişince artar; açılışta tablolar günlükten yeniden kurulur. */
-export const IZDUSUM_SURUMU = 62;
+export const IZDUSUM_SURUMU = 63;
 /**
  * Tabloları silmeden geçilebilen sürümler (K38, D2): anahtar, varılan sürümdür. Yalnız var olan tablolara dokunmadan
  * yeni tablo ekleyen ve yeni tabloyu var olan tablolardan doldurabilen sürüm buraya yazılır; öbür her değişiklikte
@@ -167,7 +167,21 @@ export const YERINDE_GECISLER: Record<number, (db: Database) => void> = {
       if (v.kod && kodlar.has(v.kod)) UYGULAYICILAR[i.tur]?.(db, i);
     }
   },
+  // K46 Paket F: altlık resmi yeni tablodadır; eski sürümün anlamadan bıraktığı altlık seçimleri uygulanır.
+  63: (db) => {
+    for (const r of db.selectObjects("SELECT veri, zaman FROM islemler WHERE tur='dunya_yaz' ORDER BY saat, kurulum, sira")) {
+      const v = JSON.parse(r.veri as string) as { kod?: unknown; altlik?: unknown };
+      if (v.altlik !== undefined) altlikYaz(db, v.kod, v.altlik);
+    }
+  },
 };
+
+function altlikYaz(db: Database, harita: unknown, altlik: unknown) {
+  if (typeof harita !== 'string' || db.selectValue('SELECT 1 FROM dunyalar WHERE harita=?', [harita]) === undefined) return;
+  const a = altlikTemizle(altlik);
+  if (a) db.exec({ sql: 'INSERT OR REPLACE INTO dunya_altliklari(harita, altlik) VALUES(?,?)', bind: [harita, JSON.stringify(a)] });
+  else db.exec({ sql: 'DELETE FROM dunya_altliklari WHERE harita=?', bind: [harita] });
+}
 
 export const IZDUSUM_SEMA = `
 CREATE TABLE IF NOT EXISTS evren(k TEXT PRIMARY KEY, v TEXT);
@@ -892,6 +906,10 @@ CREATE TABLE IF NOT EXISTS dunyalar(
   bicim TEXT NOT NULL DEFAULT 'dogal',
   duzenleme INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS dunya_altliklari(
+  harita TEXT PRIMARY KEY,
+  altlik TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS dunya_islemleri(
   kod TEXT PRIMARY KEY,
   harita TEXT NOT NULL,
@@ -930,7 +948,7 @@ IZDUSUM_TABLOLARI.push('harita_kunyeleri');
 IZDUSUM_TABLOLARI.push('surec_sorumlulari');
 IZDUSUM_TABLOLARI.push('iz_kayitlari');
 IZDUSUM_TABLOLARI.push('olcekli_olcekler', 'olcekli_araziler');
-IZDUSUM_TABLOLARI.push('dunyalar', 'dunya_islemleri', 'dunya_yazilari');
+IZDUSUM_TABLOLARI.push('dunyalar', 'dunya_altliklari', 'dunya_islemleri', 'dunya_yazilari');
 
 type Uygulayici = (db: Database, i: Islem) => void;
 
@@ -2705,6 +2723,7 @@ export const UYGULAYICILAR: Record<string, Uygulayici> = {
     if (v.sekil !== undefined) { const s = sekilTemizle(v.sekil); if (s) db.exec({ sql: 'UPDATE dunyalar SET sekil=? WHERE harita=?', bind: [JSON.stringify(s), v.kod] }); }
     if (v.uretim !== undefined) db.exec({ sql: 'UPDATE dunyalar SET uretim=? WHERE harita=?', bind: [v.uretim ? JSON.stringify(uretimTemizle(v.uretim)) : null, v.kod] });
     if (v.bicim !== undefined) db.exec({ sql: 'UPDATE dunyalar SET bicim=? WHERE harita=?', bind: [bicimTemizle(v.bicim), v.kod] });
+    if ((v as { altlik?: unknown }).altlik !== undefined) altlikYaz(db, v.kod, (v as { altlik?: unknown }).altlik);
     db.exec({ sql: 'UPDATE dunyalar SET duzenleme=? WHERE harita=?', bind: [i.zaman, v.kod] });
   },
   /** Arazi işlemleri (§8.8) günlükteki sırayla (saat, kurulum, sıra) uygulanır; hangi sırayla gelirse gelsin arazi aynı olur. */

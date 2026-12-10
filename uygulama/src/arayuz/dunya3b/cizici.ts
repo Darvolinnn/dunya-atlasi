@@ -311,6 +311,23 @@ export class DunyaCizici {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, a.en, a.boy, 0, gl.RGBA, gl.UNSIGNED_BYTE, s);
   }
 
+  /** Altlık resmini açılımın tuvaline oturtup yüzeye sarar. `donusum` resim pikselinden (u, v)'yedir. */
+  altlikOturtYukle(resim: ImageBitmap | null, donusum: [number, number, number, number, number, number]) {
+    if (!resim || !this.arazi) { this.altlikYukle(null); return; }
+    const s = this.arazi.sekil, ac = acilimOlcusu(s);
+    const w = Math.min(4096, this.gl.getParameter(this.gl.MAX_TEXTURE_SIZE) as number);
+    const h = Math.max(256, Math.min(w, Math.round(w * ac.boy / ac.en)));
+    const t = document.createElement('canvas'); t.width = w; t.height = h;
+    const c = t.getContext('2d')!;
+    const [a, b, cc, d, e, f] = donusum;
+    // Sarılan yönde taşan parça öbür uçtan görünür.
+    for (const du of s.tur === 'disk' ? [0] : [-1, 0, 1]) for (const dv of s.tur === 'halka' ? [-1, 0, 1] : [0]) {
+      c.setTransform(a * w, b * h, cc * w, d * h, (e + du) * w, (f + dv) * h);
+      c.drawImage(resim, 0, 0);
+    }
+    this.altlikYukle(t);
+  }
+
   /** Altlık resmi (düz görünüşe oturtulmuş, şekle sarılır). */
   altlikYukle(kaynak: TexImageSource | null) {
     const gl = this.gl;
@@ -319,6 +336,7 @@ export class DunyaCizici {
     this.altlikDoku = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, this.altlikDoku);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, kaynak);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     gl.generateMipmap(gl.TEXTURE_2D);
   }
 

@@ -13,6 +13,17 @@ const sayi = (x: unknown, alt: number, ust: number, yok: number) => (typeof x ==
 const nesne = (x: unknown): Record<string, unknown> | null => (x && typeof x === 'object' && !Array.isArray(x) ? x as Record<string, unknown> : null);
 const uv = (x: unknown) => sayi(x, 0, 1, NaN);
 
+/** Altlık resmi (§8.8): evrendeki yüklü bir harita görseli ve resim pikselinden (u, v)'ye oturtma. */
+export interface AltlikAyari { gorsel: string; donusum: [number, number, number, number, number, number] | null; saydam: number }
+
+export function altlikTemizle(x: unknown): AltlikAyari | null {
+  const o = nesne(x);
+  if (!o || typeof o.gorsel !== 'string' || !o.gorsel || o.gorsel.length > 200) return null;
+  const d = o.donusum;
+  const donusum = Array.isArray(d) && d.length === 6 && d.every((n) => typeof n === 'number' && Number.isFinite(n)) ? d as AltlikAyari['donusum'] : null;
+  return { gorsel: o.gorsel, donusum, saydam: sayi(o.saydam, 0, 1, 0.6) };
+}
+
 export function sekilTemizle(x: unknown): Sekil | null {
   const o = nesne(x);
   if (!o || !TURLER.includes(o.tur as SekilTuru)) return null;

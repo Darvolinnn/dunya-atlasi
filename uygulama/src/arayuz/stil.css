@@ -2293,6 +2293,7 @@ button.isi-hucre:hover, button.isi-hucre:focus-visible { outline: 2px solid var(
 .dunya3b-lejant { margin-top: 6px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .lejant-olcek { display: inline-block; width: 120px; height: 8px; border-radius: 4px; background: linear-gradient(90deg, #0a2147 0%, #548c9e 30%, #c7bd8c 34%, #5e8747 45%, #7a854d 60%, #806649 75%, #8c8785 88%, #f2f5fa 100%); }
 .dunya3b { accent-color: var(--vurgu); }
+.dunya3b-altlik-resmi { display: block; width: 100%; height: auto; cursor: crosshair; border: 1px solid var(--cizgi); border-radius: 6px; margin-bottom: 6px; }
 .dunya3b .cekmece-sekmeleri .sekme { padding: 8px 7px; }
 .dunya3b .bicim-secimi { flex-wrap: nowrap; gap: 6px; }
 .dunya3b .bicim-secimi .girdi { width: auto; }

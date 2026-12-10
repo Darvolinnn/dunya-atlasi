@@ -3226,7 +3226,7 @@ export class Hizmet implements Omit<Istekler, 'jetonVer' | 'baglantiyiKes' | 'ye
   dunyaOlustur({ evren, ad, yer = null, sekil, uretim }: { evren: string; ad: string; yer?: string | null; sekil: Sekil3B; uretim: UretimAyari | null }) {
     return dunya.dunyaOlustur(this.dunyaBaglami(evren), { ad, yer, sekil, uretim });
   }
-  dunyaYaz({ evren, kod, ...a }: { evren: string; kod: string; sekil?: Sekil3B; uretim?: UretimAyari | null; bicim?: string }) { dunya.dunyaYaz(this.dunyaBaglami(evren), kod, a); }
+  dunyaYaz({ evren, kod, ...a }: { evren: string; kod: string; sekil?: Sekil3B; uretim?: UretimAyari | null; bicim?: string; altlik?: import('../alan/dunya3b/denetim').AltlikAyari | null }) { dunya.dunyaYaz(this.dunyaBaglami(evren), kod, a); }
   dunyaIslemi({ evren, harita, islem }: { evren: string; harita: string; islem: AraziIslemi }) { return dunya.dunyaIslemi(this.dunyaBaglami(evren), harita, islem); }
   dunyaIslemiSil({ evren, harita, kod = null, geriYukle = false }: { evren: string; harita: string; kod?: string | null; geriYukle?: boolean }) {
     return dunya.dunyaIslemiSil(this.dunyaBaglami(evren), harita, kod, geriYukle);

@@ -6,6 +6,8 @@ import { Hizmet } from '../src/calisan/hizmet';
 import { BellekDeposu, type GorselIsleyici } from '../src/calisan/medya';
 import { rotaTaslagi, varisHesapla } from '../src/alan/dunya3b/yolculuk';
 import type { Takvim } from '../src/alan/tarih';
+import { altlikOturt, sigdirDonusumu } from '../src/alan/dunya3b/altlik';
+import { uygula } from '../src/alan/hizalama';
 
 let sqlite3: Awaited<ReturnType<typeof sqlite3InitModule>>;
 beforeAll(async () => { sqlite3 = await sqlite3InitModule(); });
@@ -43,5 +45,21 @@ describe('3B yolculuk: Rota kaydı', () => {
     expect(r.sureler).toEqual([{ kosul: 'hesaplanan tahmin: yürüyerek, günde 8 saat', gun: 3.5 }]);
     expect(ozet).toContain('Varsayım');
     expect(ozet.length).toBeLessThanOrEqual(500);
+  });
+});
+
+describe('3B altlık resmi: oturtma', () => {
+  const ac = { en: 20000, boy: 10000 };
+  it('oturtulmamış resim oranı korunarak ortalanır', () => {
+    const d = sigdirDonusumu(100, 100, ac);
+    expect(uygula(d, [0, 0])).toEqual([0.25, 0]);
+    expect(uygula(d, [100, 100])).toEqual([0.75, 1]);
+  });
+  it('iki nokta çifti resmi yerine oturtur; tarih çizgisini aşan nokta öbür uca atlamaz', () => {
+    const d = altlikOturt([{ resim: [0, 0], yer: [0.9, 0.2] }, { resim: [200, 0], yer: [0.1, 0.2] }], ac, true)!;
+    const [u, v] = uygula(d, [100, 100]);
+    expect(u).toBeCloseTo(1, 6);
+    expect(v).toBeCloseTo(0.4, 6);
+    expect(altlikOturt([{ resim: [0, 0], yer: [0.5, 0.5] }], ac, true)).toBeNull();
   });
 });

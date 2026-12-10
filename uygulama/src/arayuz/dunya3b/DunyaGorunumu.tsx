@@ -20,10 +20,28 @@ export function DunyaGorunumu({ istemci, evren, h }: { istemci: Istemci; evren: 
   const [surum, setSurum] = useState(0);
   useEffect(() => istemci.dinle((x) => { if (x.evren === evren) setSurum((n) => n + 1); }), [evren]);
   useEffect(() => { istemci.iste('takvim', { evren }).then(setTakvim, () => setTakvim(null)); }, [evren, surum]);
+  // Altlık: evrendeki resimli haritaların görselleri; seçili olan çözülüp çiziciye verilir.
+  const [secenekler, setSecenekler] = useState<{ gorsel: string; ad: string }[]>([]);
+  useEffect(() => { istemci.iste('haritalar', { evren }).then((l) => setSecenekler(l.filter((x) => !x.dunya && x.gorsel).map((x) => ({ gorsel: x.gorsel!, ad: x.ad }))), () => setSecenekler([])); }, [evren, surum]);
+  const [altlik, setAltlik] = useState<{ resim: ImageBitmap | null; adres: string | null; hata: string | null }>({ resim: null, adres: null, hata: null });
+  useEffect(() => {
+    const ad = w.altlik?.gorsel;
+    let bitti = false, adres: string | null = null;
+    setAltlik({ resim: null, adres: null, hata: null });
+    if (ad) istemci.iste('gorsel', { evren, ad }).then(async (g) => {
+      if (g.durum !== 'var') throw new Error(g.durum === 'indirilmemis' ? 'Resim bu cihaza henüz inmedi.' : 'Resim bulunamadı.');
+      const blob = new Blob([g.veri as BlobPart], { type: g.tur });
+      const resim = await createImageBitmap(blob);
+      if (bitti) return;
+      adres = URL.createObjectURL(blob);
+      setAltlik({ resim, adres, hata: null });
+    }).catch((e) => { if (!bitti) setAltlik({ resim: null, adres: null, hata: (e as Error).message }); });
+    return () => { bitti = true; if (adres) URL.revokeObjectURL(adres); };
+  }, [evren, w.altlik?.gorsel]);
   const islemAnahtari = w.islemler.map((x) => x.kod).join();
   const islemler = useMemo(() => w.islemler.map((x) => x.islem), [islemAnahtari]);
   const d: DunyaHaritasi = {
-    ad: h.ad, sekil: w.sekil, uretim: w.uretim, bicim: w.bicim, islemler,
+    ad: h.ad, sekil: w.sekil, uretim: w.uretim, bicim: w.bicim, altlik: w.altlik, islemler,
     isaretler: h.isaretler.filter((i) => i.konum.x !== null && i.konum.y !== null)
       .map((i) => ({ kod: i.kod, ad: i.kayit.ad, tur: i.kayit.tur, adres: `#/e/${evren}/k/${i.kayit.kod}`, u: i.konum.x!, v: i.konum.y!, kesinlik: i.konum.kesinlik === 'yaklasik' ? 'yaklasik' : 'kesin', kayit: i.kayit })),
     yazilar: w.yazilar,
@@ -51,7 +69,7 @@ export function DunyaGorunumu({ istemci, evren, h }: { istemci: Istemci; evren: 
   };
   return <>
     {hata && <p class="hata kucuk" role="alert">{hata}</p>}
-    <Dunya3BEkrani d={d} eylem={eylem} yolculukBaglami={{ takvim, rotaBolumu: (s, gundeSaat, uclar, oneri) =>
+    <Dunya3BEkrani d={d} eylem={eylem} altlikBaglami={{ secenekler, ...altlik }} yolculukBaglami={{ takvim, rotaBolumu: (s, gundeSaat, uclar, oneri) =>
       <RotaKaydet key={`${uclar.bas}-${uclar.son}`} istemci={istemci} evren={evren} sonuc={s} gundeSaat={gundeSaat} basOneri={oneri(uclar.bas)} sonOneri={oneri(uclar.son)} /> }} />
     {yeniCizim && <BaglantiSecici istemci={istemci} evren={evren} sorgu="" konum={yeniCizim.ekran} sec={(k) => cizimKaydet(k.kod)} kapat={() => setYeniCizim(null)} />}
     {yeni && <BaglantiSecici istemci={istemci} evren={evren} sorgu="" konum={yeni.ekran} sec={(k) => koy(k.kod)} kapat={() => setYeni(null)} />}

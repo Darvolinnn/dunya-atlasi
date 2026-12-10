@@ -47,6 +47,16 @@ describe('3B dünya haritasının saklanması (§8.8)', () => {
     expect(() => h.dunyaIslemi({ evren, harita: yeniKod(), islem: firca(0.1) })).toThrow(/bulunamadı/);
   });
 
+  it('altlık resmi künyede saklanır, öbür cihaza gider ve kaldırılır', () => {
+    const h = cihaz();
+    const { kod: evren } = h.evrenOlustur({ ad: 'Atlas' });
+    const { kod } = h.dunyaOlustur({ evren, ad: 'X', sekil: { tur: 'kure', yaricap: 3000 }, uretim: null });
+    h.dunyaYaz({ evren, kod, altlik: { gorsel: 'abc.png', donusum: null, saydam: 7 } });
+    expect(h.harita({ evren, kod }).dunya?.altlik).toEqual({ gorsel: 'abc.png', donusum: null, saydam: 1 });
+    h.dunyaYaz({ evren, kod, altlik: null });
+    expect(h.harita({ evren, kod }).dunya?.altlik).toBeNull();
+  });
+
   it('bozuk değerler atılır; sayılar sınırlanır', () => {
     const h = cihaz();
     const { kod: evren } = h.evrenOlustur({ ad: 'Atlas' });

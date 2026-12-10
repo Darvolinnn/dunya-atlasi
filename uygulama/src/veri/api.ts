@@ -1173,6 +1173,7 @@ export interface DunyaVerisi {
   bicim: 'dogal' | 'boyali' | 'parsomen' | 'hologram';
   islemler: { kod: string; islem: import('../alan/dunya3b/arazi').AraziIslemi }[];
   yazilar: ({ kod: string } & import('../alan/dunya3b/denetim').DunyaYazisiDegeri)[];
+  altlik: import('../alan/dunya3b/denetim').AltlikAyari | null;
 }
 export interface HaritaIsareti { kod: string; kayit: KisaKayit; karar: string; konum: IsaretGirdisi; altHarita: string | null; /** Bakış açısında: yalnızca o bilenin inancında var. */ inanc?: boolean;
   /** Kaydın kuruluş ve yıkılış tarihi; tarih seçiliyse o tarihteki durumu (K38). */
@@ -1800,7 +1801,7 @@ export interface Istekler {
   haritaDegistir(a: { evren: string; kod: string; alan: 'ad' | 'yer'; deger: unknown }): void;
   haritaSil(a: { evren: string; kod: string; geriYukle?: boolean }): void;
   dunyaOlustur(a: { evren: string; ad: string; yer?: string | null; sekil: import('../alan/dunya3b/sekil').Sekil; uretim: import('../alan/dunya3b/arazi').UretimAyari | null }): { kod: string };
-  dunyaYaz(a: { evren: string; kod: string; sekil?: import('../alan/dunya3b/sekil').Sekil; uretim?: import('../alan/dunya3b/arazi').UretimAyari | null; bicim?: string }): void;
+  dunyaYaz(a: { evren: string; kod: string; sekil?: import('../alan/dunya3b/sekil').Sekil; uretim?: import('../alan/dunya3b/arazi').UretimAyari | null; bicim?: string; altlik?: import('../alan/dunya3b/denetim').AltlikAyari | null }): void;
   dunyaIslemi(a: { evren: string; harita: string; islem: import('../alan/dunya3b/arazi').AraziIslemi }): { kod: string };
   dunyaIslemiSil(a: { evren: string; harita: string; kod?: string | null; geriYukle?: boolean }): { kod: string };
   dunyaYazisiYaz(a: { evren: string; harita: string; kod?: string | null; deger: import('../alan/dunya3b/denetim').DunyaYazisiDegeri | null }): { kod: string };
