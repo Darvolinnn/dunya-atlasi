@@ -181,13 +181,25 @@ export const YERINDE_GECISLER: Record<number, (db: Database) => void> = {
       UYGULAYICILAR[i.tur]?.(db, i);
     }
   },
-  // K46 Paket F: bölge adı; eski sürümün anlamadan bıraktığı adlandırmalar uygulanır.
+  // K46 Paket F: bölge adı; eski sürümün anlamadan bıraktığı adlandırmalar uygulanır. 64, eşitlemeyle gelen açma
+  // işlemini adsız uygulamış olabilir: açılıştaki ad da var olan satıra, adlandırmalarla aynı sırada yazılır.
   65: (db) => {
-    for (const r of db.selectObjects("SELECT * FROM islemler WHERE tur='dunya_bolgesi_adla' ORDER BY saat, kurulum, sira")) {
-      UYGULAYICILAR.dunya_bolgesi_adla(db, { tur: r.tur, veri: JSON.parse(r.veri as string) } as unknown as Islem);
+    for (const r of db.selectObjects("SELECT tur, veri FROM islemler WHERE tur IN ('dunya_bolgesi_ac','dunya_bolgesi_adla') ORDER BY saat, kurulum, sira")) {
+      const i = { tur: r.tur, veri: JSON.parse(r.veri as string) } as unknown as Islem;
+      if (i.tur === 'dunya_bolgesi_ac') bolgeAdiYaz(db, i);
+      else UYGULAYICILAR.dunya_bolgesi_adla(db, i);
     }
   },
 };
+
+/** Bölge satırı varsa adını işlemdeki ad yapar; yoksa dokunmaz. */
+function bolgeAdiYaz(db: Database, i: Islem) {
+  const v = i.veri as { kod?: unknown; ad?: unknown };
+  if (typeof v.kod !== 'string') return;
+  const deger = db.selectValue('SELECT deger FROM dunya_bolgeleri WHERE kod=?', [v.kod]);
+  if (typeof deger !== 'string') return;
+  db.exec({ sql: 'UPDATE dunya_bolgeleri SET deger=? WHERE kod=?', bind: [JSON.stringify({ ...JSON.parse(deger), ad: bolgeAdiTemizle(v.ad) }), v.kod] });
+}
 
 function altlikYaz(db: Database, harita: unknown, altlik: unknown) {
   if (typeof harita !== 'string' || db.selectValue('SELECT 1 FROM dunyalar WHERE harita=?', [harita]) === undefined) return;
@@ -2782,13 +2794,7 @@ export const UYGULAYICILAR: Record<string, Uygulayici> = {
     db.exec({ sql: 'INSERT OR IGNORE INTO dunya_bolgeleri(kod, harita, deger, olusturma) VALUES(?,?,?,?)',
       bind: [v.kod, v.harita, JSON.stringify({ ...bolge, ad: bolgeAdiTemizle(v.ad) }), i.zaman] });
   },
-  dunya_bolgesi_adla(db, i) {
-    const v = i.veri as { kod?: unknown; ad?: unknown };
-    if (typeof v.kod !== 'string') return;
-    const deger = db.selectValue('SELECT deger FROM dunya_bolgeleri WHERE kod=?', [v.kod]);
-    if (typeof deger !== 'string') return;
-    db.exec({ sql: 'UPDATE dunya_bolgeleri SET deger=? WHERE kod=?', bind: [JSON.stringify({ ...JSON.parse(deger), ad: bolgeAdiTemizle(v.ad) }), v.kod] });
-  },
+  dunya_bolgesi_adla: bolgeAdiYaz,
   dunya_bolgesi_sil(db, i) {
     const v = i.veri as { kod?: unknown; silindi?: unknown };
     if (typeof v.kod !== 'string') return;

@@ -229,4 +229,26 @@ describe('3B dünya: ayrıntılı bölgenin saklanması (§8.8)', () => {
     expect(oku(hizmet())).toEqual([{ kod, ad: 'Kuzey Koyu', ...bolge }]);
     for (const tur of ['dunya_bolgesi_ac', 'dunya_bolgesi_adla', 'dunya_bolgesi_sil']) expect(islemAciklamasi(tur as never, { haritaAd: 'Erdemar' } as never)).toMatch(/Erdemar.*bölge/);
   });
+
+  it('64’te adsız uygulanmış açma, yerinde 65 geçişiyle adını alır; sonuç baştan kurulumla aynıdır', () => {
+    const h = hizmet();
+    const { kod: evren } = h.evrenOlustur({ ad: 'Atlas' });
+    const { kod: harita } = h.dunyaOlustur({ evren, ad: 'Erdemar', sekil: kure, uretim });
+    h.dunyaBolgesiAc({ evren, harita, bolge, ad: 'Liman' });
+    const { kod: sonra } = h.dunyaBolgesiAc({ evren, harita, bolge, ad: 'Eski Koy' });
+    h.dunyaBolgesiAdla({ evren, harita, kod: sonra, ad: 'Yeni Koy' });
+    const db = ac(`/evren-${evren}.db`);
+    const satirlar = () => db.selectObjects('SELECT * FROM dunya_bolgeleri ORDER BY kod');
+    const ac65 = () => { hizmet().harita({ evren, kod: harita }); return satirlar(); };
+    const beklenen = satirlar();
+    // 64'ün bıraktığı durum: satırlar var, adları yok.
+    db.exec("UPDATE meta SET v='64' WHERE k='izdusum_surumu'");
+    db.exec("UPDATE dunya_bolgeleri SET deger=json_remove(deger, '$.ad')");
+    const yerinde = ac65();
+    expect(hizmet().harita({ evren, kod: harita }).dunya!.bolgeler.map((b) => b.ad)).toEqual(['Liman', 'Yeni Koy']);
+    expect(yerinde).toEqual(beklenen);
+    // Yerinde geçişi olmayan bir sürüm tabloları günlükten baştan kurar.
+    db.exec("UPDATE meta SET v='1' WHERE k='izdusum_surumu'");
+    expect(ac65()).toEqual(yerinde);
+  });
 });
