@@ -482,19 +482,32 @@ export class EvrenVt {
    * ya da günlüğün gerçek durumuyla (son işlem, işlem sayısı) tutmuyorsa ya da bozuksa tablolar bütün günlükten
    * baştan kurulur: sonuç aynıdır, yalnız yavaştır. Görüntü kullanıldıysa true döner.
    */
-  goruntudenKur(sqlite3: Sqlite3, veri: Uint8Array, bilgi: Pick<GoruntuBilgisi, 'izdusumSurumu' | 'anahtar' | 'islemSayisi'>): boolean {
+  goruntudenKur(sqlite3: Sqlite3, veri: Uint8Array, bilgi: Pick<GoruntuBilgisi, 'izdusumSurumu' | 'anahtar' | 'islemSayisi'>, kuyruk: Islem[] = []): boolean {
     let kullanildi = false;
     this.db.exec('BEGIN IMMEDIATE');
     try {
       metinBelleginiTemizle(this.db);
-      if (this.islemAdedi !== bilgi.islemSayisi || anahtarKarsilastir(this.son, bilgi.anahtar) !== 0) throw new Error('Görüntü günlükle tutmuyor.');
-      goruntuIceAl(sqlite3, this.db, veri, bilgi);
-      this.sonKurma = { goruntudenMi: true, uygulanan: 0 };
+      // Kuyruk: görüntüden sonra günlüğe girmiş işlemler (uygulama sırasıyla). Görüntünün anahtarından önce ya da ona eşit
+      // saatli (geç gelen) işlem varsa görüntü o işlemi kapsamamış olabilir: görüntü bırakılır, günlükten baştan kurulur.
+      const sirali = [...kuyruk].sort((a, b) => anahtarKarsilastir(anahtari(a), anahtari(b)));
+      if (sirali.some((i) => anahtarKarsilastir(anahtari(i), bilgi.anahtar) <= 0)) throw new Error('Kuyrukta geç gelen işlem var.');
+      const sonAnahtar = sirali.length ? anahtari(sirali[sirali.length - 1]) : bilgi.anahtar;
+      if (this.islemAdedi !== bilgi.islemSayisi + sirali.length || anahtarKarsilastir(this.son, sonAnahtar) !== 0) throw new Error('Görüntü günlükle tutmuyor.');
+      const { gorulen } = goruntuIceAl(sqlite3, this.db, veri, bilgi);
+      if (sirali.length && !gorulen) throw new Error('Görüntü kuyruk uygulamaya uygun değil (gorulen yok).');
+      if (sirali.length) {
+        topluBaslat(this.db);
+        for (const i of sirali) this.uygula(i);
+        topluBitir(this.db);
+      }
+      this.sonKurma = { goruntudenMi: true, uygulanan: sirali.length };
       this.db.exec('COMMIT');
       kullanildi = true;
-    } catch {
+    } catch (x) {
       this.db.exec('ROLLBACK');
+      topluBirak(this.db);
       metinBelleginiTemizle(this.db);
+      console.info(`[evren-vt] Görüntüden kurma bırakıldı, günlükten baştan kuruluyor: ${x instanceof Error ? x.message : String(x)}`);
     }
     if (!kullanildi) this.yenidenKur('kurulum');
     return kullanildi;
