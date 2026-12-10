@@ -5,7 +5,11 @@ import type { Arazi, AraziIslemi, FircaTuru, KaraSekliTuru, UretimAyari } from '
 import { FIRCALAR, KARA_SEKILLERI, fircaHedefi, fircaUygula, golKoy, karaSekliUygula, nehirAkit, type FircaDarbesi } from '../../alan/dunya3b/arazi';
 import type { DunyaYazisiDegeri } from '../../alan/dunya3b/denetim';
 import { SEKILLER, acilimOlcusu, type Sekil } from '../../alan/dunya3b/sekil';
-import { gunlereBol, yolBul, type YolculukSonucu } from '../../alan/dunya3b/yolculuk';
+import { TURLER } from '../../alan/turler';
+import { CIKIS_SAATI, gunlereBol, varisHesapla, yolBul, type YolculukSonucu } from '../../alan/dunya3b/yolculuk';
+import { yuzeyUzakligi } from '../../alan/dunya3b/sekil';
+import type { Takvim } from '../../alan/tarih';
+import type { ComponentChildren } from 'preact';
 import { BICIMLER, DunyaCizici, KALITELER, type Bicim, type Gorunus, type Kalite } from './cizici';
 
 // Çizim kalitesi bu cihazda saklanır, eşitlenmez. Her cihaz en yüksekle başlar (kullanıcı kararı); takılırsa kendisi iner.
@@ -18,7 +22,7 @@ function ilkKalite(): Kalite {
 }
 import type { AraziIstegi } from './arazi-calisani';
 
-export interface DunyaIsareti { kod: string; ad: string; u: number; v: number; kesinlik: 'kesin' | 'yaklasik'; tur?: string; /** Bağlı kaydın adresi. */ adres?: string }
+export interface DunyaIsareti { kod: string; ad: string; u: number; v: number; kesinlik: 'kesin' | 'yaklasik'; tur?: string; /** Bağlı kaydın adresi. */ adres?: string; /** Bağlı kayıt. */ kayit?: { kod: string; ad: string; tur: string } }
 export interface DunyaCizimi { kod: string; ad: string; bicim: 'bolge' | 'yol'; noktalar: [number, number][]; renk: string; adres?: string }
 export interface DunyaYazisi { kod: string; metin: string; u: number; v: number; boy: number; aci: number }
 
@@ -91,7 +95,14 @@ function useArazi(d: DunyaHaritasi): { arazi: Arazi | null; oran: number } {
   return { arazi, oran };
 }
 
-export function Dunya3BEkrani({ d, eylem, ilkKamera }: { d: DunyaHaritasi; eylem: DunyaEylemleri; ilkKamera?: Partial<import('./cizici').Kamera> & { gorunus?: Gorunus; arac?: Arac; cekmece?: 'arazi' | 'isaretler' | 'katmanlar' | 'kunye' | 'yolculuk'; /** Deneme: kare hızını gösterir, kalite kendiliğinden inmez. */ olcum?: boolean; yolculuk?: [[number, number], [number, number]]; kafile?: number; firca?: [number, number] } }) {
+/** Yolculuk çekmecesinin evrenden istedikleri; verilmezse takvim ve Rota kaydı gösterilmez. */
+export interface DunyaYolculukBaglami {
+  takvim: Takvim | null;
+  /** İki ucu seçilip Rota kaydı oluşturur. */
+  rotaBolumu(s: YolculukSonucu, gundeSaat: number, uclar: { bas: [number, number]; son: [number, number] }, oneri: (uv: [number, number]) => { kod: string; ad: string; tur: string } | null): ComponentChildren;
+}
+
+export function Dunya3BEkrani({ d, eylem, ilkKamera, yolculukBaglami }: { yolculukBaglami?: DunyaYolculukBaglami; d: DunyaHaritasi; eylem: DunyaEylemleri; ilkKamera?: Partial<import('./cizici').Kamera> & { gorunus?: Gorunus; arac?: Arac; cekmece?: 'arazi' | 'isaretler' | 'katmanlar' | 'kunye' | 'yolculuk'; /** Deneme: kare hızını gösterir, kalite kendiliğinden inmez. */ olcum?: boolean; yolculuk?: [[number, number], [number, number]]; kafile?: number; firca?: [number, number] } }) {
   const tuval = useRef<HTMLCanvasElement>(null);
   const cizici = useRef<DunyaCizici | null>(null);
   const [hata, setHata] = useState<string | null>(null);
@@ -399,7 +410,7 @@ export function Dunya3BEkrani({ d, eylem, ilkKamera }: { d: DunyaHaritasi; eylem
               <p class="soluk kucuk">Yüklediğiniz bir harita resmini düz görünüşe oturtup üstünden çizebilirsiniz; şekil görünüşünde yüzeye sarılır.</p>
               <button class="dugme kucuk">Resim seç…</button>
             </>}
-            {cekmece === 'yolculuk' && yolculuk && <YolculukCekmecesi y={yolculuk} oynat={() => setKafile(0)} />}
+            {cekmece === 'yolculuk' && <YolculukCekmecesi y={yolculuk} oynat={() => setKafile(0)} baglam={yolculukBaglami} oneri={(uv) => enYakinKayit(d, uv)} />}
             {cekmece === 'isaretler' && (d.isaretler.length
               ? <ul class="isaret-listesi">{d.isaretler.map((i) => <li key={i.kod}><a href={i.adres}>{i.ad}</a> <button class="dugme sade kucuk" onClick={() => { const c = cizici.current; if (c) { c.kamera.u = i.u; c.kamera.v = i.v; setKare((n) => n + 1); } }}>Göster</button></li>)}</ul>
               : <p class="soluk kucuk">Henüz işaret yok. Soldan "Kesin yer" ya da "Yaklaşık bölge"yi seçip haritada yeri tıklayın; sonra bağlanacak kaydı seçin.</p>)}
@@ -413,6 +424,19 @@ export function Dunya3BEkrani({ d, eylem, ilkKamera }: { d: DunyaHaritasi; eylem
       </div>
     </div>
   );
+}
+
+/** Yola en yakın işaretli yer kaydı (rota ucu önerisi). */
+function enYakinKayit(d: DunyaHaritasi, uv: [number, number]): { kod: string; ad: string; tur: string } | null {
+  const ac = acilimOlcusu(d.sekil);
+  let en: { kod: string; ad: string; tur: string } | null = null, enKm = Infinity;
+  for (const i of d.isaretler) {
+    if (!i.kayit || TURLER.find((t) => t.kod === i.kayit!.tur)?.grup !== 'Yerler' || i.kayit.tur === 'rota' || i.kayit.tur === 'yolculuk') continue;
+    const km = yuzeyUzakligi(d.sekil, uv, [i.u, i.v], 64);
+    if (km < enKm) { enKm = km; en = i.kayit; }
+  }
+  // Uzaktaki bir yer uç sayılmaz.
+  return enKm <= ac.en / 100 ? en : null;
 }
 
 /** Nehirler: kaynaktan ağza yumuşatılmış, ağza doğru kalınlaşan çizgiler; arkada kalan parçalar çizilmez. */
@@ -489,28 +513,35 @@ function AraziCekmecesi({ d, eylem, arac, yaricap, setYaricap, guc, setGuc, kara
   </>;
 }
 
-function YolculukCekmecesi({ y, oynat }: { y: { bas?: [number, number]; son?: [number, number]; sonuc?: YolculukSonucu | null }; oynat: () => void }) {
+function YolculukCekmecesi({ y, oynat, baglam, oneri }: { y: { bas?: [number, number]; son?: [number, number]; sonuc?: YolculukSonucu | null }; oynat: () => void; baglam?: DunyaYolculukBaglami; oneri: (uv: [number, number]) => { kod: string; ad: string; tur: string } | null }) {
   const [gundeSaat, setGundeSaat] = useState(8);
+  const [cikis, setCikis] = useState('');
   if (!y.bas) return <><h2>Yolculuk</h2><p class="soluk kucuk">Haritada çıkış yerini tıklayın.</p></>;
   if (!y.son) return <><h2>Yolculuk</h2><p class="soluk kucuk">Şimdi varış yerini tıklayın.</p></>;
   const s = y.sonuc;
   if (!s) return <><h2>Yolculuk</h2><p class="hata kucuk">Bu iki yer arasında yürüyerek gidilecek bir yol yok (deniz ya da göl ayırıyor).</p></>;
   const g = gunlereBol(s.saat, gundeSaat);
+  const t = baglam?.takvim ?? null;
+  const v = t && cikis.trim() ? varisHesapla(t, cikis, s.saat, gundeSaat) : null;
   const sayi = (x: number, b = 0) => x.toLocaleString('tr-TR', { maximumFractionDigits: b });
+  const aylarVar = !!t?.aylar?.length;
   return <>
     <h2>Yolculuk: yürüyerek</h2>
+    {aylarVar && <label class="alan"><span class="alan-adi">Çıkış günü</span><input class="girdi kucuk" lang="tr" placeholder={`Örn. 4 ${t!.aylar![0].ad} 412`} value={cikis} onInput={(e) => setCikis((e.target as HTMLInputElement).value)} /></label>}
+    {aylarVar && cikis.trim() && !v && <p class="hata kucuk">Çıkış günü anlaşılamadı; gün, ay ve yıl yazın.</p>}
+    <label class="alan"><span class="alan-adi">Günde yürünen saat: {gundeSaat}</span><input type="range" min={4} max={12} value={gundeSaat} onInput={(e) => setGundeSaat(Number((e.target as HTMLInputElement).value))} /></label>
     <dl class="yolculuk-ozeti">
       <dt>Yol</dt><dd>{sayi(s.km)} km</dd>
       <dt>Yürüyüş</dt><dd>{sayi(s.saat, 1)} saat</dd>
       <dt>Süre</dt><dd>{g.gun} gün, {g.gece} gece konaklama</dd>
-      <dt>Varış</dt><dd>{3 + g.gun} Hasat 412, saat {String(8 + Math.round(g.sonGunSaat)).padStart(2, '0')}.00 dolayı</dd>
+      {v && <><dt>Varış</dt><dd>{v.varis}, saat {v.saat} dolayı</dd></>}
       <dt>Tırmanış / iniş</dt><dd>{sayi(s.tirmanis)} m / {sayi(s.inis)} m</dd>
     </dl>
-    <label class="alan"><span class="alan-adi">Günde yürünen saat: {gundeSaat}</span><input type="range" min={4} max={12} value={gundeSaat} onInput={(e) => setGundeSaat(Number((e.target as HTMLInputElement).value))} /></label>
     <h2>Yükselti profili</h2>
     <Profil s={s} />
-    <div class="satir"><button class="dugme kucuk ana" onClick={oynat}>Yolculuğu oynat</button><button class="dugme kucuk">Yolculuk kaydına bağla</button></div>
-    <p class="soluk kucuk">Varsayım: çıkış 4 Hasat 412 sabahı; hız eğime göre (düzde yaklaşık 5 km/sa, dik yokuşta yavaşlar); deniz ve göl geçilmez, nehir geçişi yarım saat ekler.</p>
+    <div class="satir"><button class="dugme kucuk ana" onClick={oynat}>Yolculuğu oynat</button></div>
+    {baglam?.rotaBolumu(s, gundeSaat, { bas: y.bas, son: y.son }, oneri)}
+    <p class="soluk kucuk">Varsayım: her gün saat {String(CIKIS_SAATI).padStart(2, '0')}.00'de yola çıkılır; hız eğime göre (düzde yaklaşık 5 km/sa, dik yokuşta yavaşlar); deniz ve göl geçilmez, nehir geçişi yarım saat ekler.{!aylarVar && ' Evren takviminde ay tanımlı olmadığı için varış tarihi yazılmaz.'}</p>
   </>;
 }
 

@@ -1,9 +1,11 @@
 // Kayıtlı 3B dünya haritası (§8.8): harita isteğinden ekranın verisini kurar, ekranın her değişikliğini tek bir
 // kayıtlı değişiklik olarak yazar. Arazi, ayar ve işlemlerden her cihazda yeniden kurulur.
-import { useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useState } from 'preact/hooks';
 import type { Istemci } from '../../veri/istemci';
 import type { HaritaAyrintisi } from '../../veri/api';
 import { BaglantiSecici } from '../BaglantiSecici';
+import type { Takvim } from '../../alan/tarih';
+import { RotaKaydet } from './RotaKaydet';
 import { Dunya3BEkrani, type DunyaEylemleri, type DunyaHaritasi } from './Dunya3B';
 
 /** Kayda göre sabit renk: aynı kaydın bölgeleri her haritada aynı renktedir (resimli haritayla aynı). */
@@ -14,12 +16,16 @@ export function DunyaGorunumu({ istemci, evren, h }: { istemci: Istemci; evren: 
   const [yeniCizim, setYeniCizim] = useState<Parameters<NonNullable<DunyaEylemleri['cizimBitti']>>[0] | null>(null);
   const [yeni, setYeni] = useState<Parameters<NonNullable<DunyaEylemleri['isaretYeri']>>[0] | null>(null);
   const w = h.dunya!;
+  const [takvim, setTakvim] = useState<Takvim | null>(null);
+  const [surum, setSurum] = useState(0);
+  useEffect(() => istemci.dinle((x) => { if (x.evren === evren) setSurum((n) => n + 1); }), [evren]);
+  useEffect(() => { istemci.iste('takvim', { evren }).then(setTakvim, () => setTakvim(null)); }, [evren, surum]);
   const islemAnahtari = w.islemler.map((x) => x.kod).join();
   const islemler = useMemo(() => w.islemler.map((x) => x.islem), [islemAnahtari]);
   const d: DunyaHaritasi = {
     ad: h.ad, sekil: w.sekil, uretim: w.uretim, bicim: w.bicim, islemler,
     isaretler: h.isaretler.filter((i) => i.konum.x !== null && i.konum.y !== null)
-      .map((i) => ({ kod: i.kod, ad: i.kayit.ad, tur: i.kayit.tur, adres: `#/e/${evren}/k/${i.kayit.kod}`, u: i.konum.x!, v: i.konum.y!, kesinlik: i.konum.kesinlik === 'yaklasik' ? 'yaklasik' : 'kesin' })),
+      .map((i) => ({ kod: i.kod, ad: i.kayit.ad, tur: i.kayit.tur, adres: `#/e/${evren}/k/${i.kayit.kod}`, u: i.konum.x!, v: i.konum.y!, kesinlik: i.konum.kesinlik === 'yaklasik' ? 'yaklasik' : 'kesin', kayit: i.kayit })),
     yazilar: w.yazilar,
     cizimler: h.cizimler.filter((z) => z.gecerli !== 'hayir').map((z) => ({ kod: z.kod, ad: z.kayit.ad, bicim: z.bicim, noktalar: z.noktalar, renk: kayitRengi(z.kayit.kod), adres: `#/e/${evren}/k/${z.kayit.kod}` })),
   };
@@ -45,7 +51,8 @@ export function DunyaGorunumu({ istemci, evren, h }: { istemci: Istemci; evren: 
   };
   return <>
     {hata && <p class="hata kucuk" role="alert">{hata}</p>}
-    <Dunya3BEkrani d={d} eylem={eylem} />
+    <Dunya3BEkrani d={d} eylem={eylem} yolculukBaglami={{ takvim, rotaBolumu: (s, gundeSaat, uclar, oneri) =>
+      <RotaKaydet key={`${uclar.bas}-${uclar.son}`} istemci={istemci} evren={evren} sonuc={s} gundeSaat={gundeSaat} basOneri={oneri(uclar.bas)} sonOneri={oneri(uclar.son)} /> }} />
     {yeniCizim && <BaglantiSecici istemci={istemci} evren={evren} sorgu="" konum={yeniCizim.ekran} sec={(k) => cizimKaydet(k.kod)} kapat={() => setYeniCizim(null)} />}
     {yeni && <BaglantiSecici istemci={istemci} evren={evren} sorgu="" konum={yeni.ekran} sec={(k) => koy(k.kod)} kapat={() => setYeni(null)} />}
   </>;
