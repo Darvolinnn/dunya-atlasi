@@ -75,12 +75,12 @@ export function araziIslemiTemizle(x: unknown): AraziIslemi | null {
   return null;
 }
 
-/** Ayrıntılı bölge (§8.8). Şekle bağlı sınırlar (sarılma, nokta sayısı) `bolge.ts`'dedir. */
 /** Bölgenin adı; boş bırakılabilir (okurken "Bölge N" yazılır). */
 export function bolgeAdiTemizle(x: unknown): string {
   return typeof x === 'string' ? x.replace(/\s+/g, ' ').trim().slice(0, 80) : '';
 }
 
+/** Ayrıntılı bölge (§8.8). Şekle bağlı sınırlar (sarılma, nokta sayısı) `bolge.ts`'dedir. */
 export function bolgeTemizle(x: unknown): Bolge | null {
   const o = nesne(x);
   if (!o) return null;
