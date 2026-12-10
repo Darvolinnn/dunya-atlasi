@@ -47,6 +47,7 @@ export function DunyaGorunumu({ istemci, evren, h }: { istemci: Istemci; evren: 
     isaretler: h.isaretler.filter((i) => i.konum.x !== null && i.konum.y !== null)
       .map((i) => ({ kod: i.kod, ad: i.kayit.ad, tur: i.kayit.tur, adres: `#/e/${evren}/k/${i.kayit.kod}`, u: i.konum.x!, v: i.konum.y!, kesinlik: i.konum.kesinlik === 'yaklasik' ? 'yaklasik' : 'kesin', kayit: i.kayit })),
     yazilar: w.yazilar,
+    bolgeler: w.bolgeler,
     cizimler: h.cizimler.filter((z) => z.gecerli !== 'hayir').map((z) => ({ kod: z.kod, ad: z.kayit.ad, bicim: z.bicim, noktalar: z.noktalar, renk: kayitRengi(z.kayit.kod), adres: `#/e/${evren}/k/${z.kayit.kod}` })),
   };
   const yap = (p: Promise<unknown>) => { p.then(() => setHata(null), (e) => setHata((e as Error).message)); };
@@ -56,6 +57,10 @@ export function DunyaGorunumu({ istemci, evren, h }: { istemci: Istemci; evren: 
     islem: (islem) => yap(istemci.iste('dunyaIslemi', { evren, harita: h.kod, islem })),
     geriAl: () => yap(istemci.iste('dunyaIslemiSil', { evren, harita: h.kod })),
     yazi: (kod, deger) => yap(istemci.iste('dunyaYazisiYaz', { evren, harita: h.kod, kod, deger })),
+    bolgeAc: (bolge, ad) => yap(istemci.iste('dunyaBolgesiAc', { evren, harita: h.kod, bolge, ad })),
+    bolgeAdla: (kod, ad) => yap(istemci.iste('dunyaBolgesiAdla', { evren, harita: h.kod, kod, ad })),
+    bolgeSil: (kod) => yap(istemci.iste('dunyaBolgesiSil', { evren, harita: h.kod, kod })),
+    bolgeGeri: (kod) => yap(istemci.iste('dunyaBolgesiSil', { evren, harita: h.kod, kod, geriYukle: true })),
     isaretYeri: (a) => setYeni(a),
     cizimBitti: (a) => setYeniCizim(a),
   };
