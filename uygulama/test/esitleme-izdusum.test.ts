@@ -7,7 +7,7 @@ import { pmNodeToSpans } from '@automerge/prosemirror';
 import { Hizmet } from '../src/calisan/hizmet';
 import { EvrenVt } from '../src/calisan/evren-vt';
 import { IZDUSUM_SURUMU, IZDUSUM_TABLOLARI } from '../src/calisan/izdusum';
-import { goruntuDisaAktar, goruntuOzeti } from '../src/calisan/anlik-goruntu';
+import { goruntuAl, goruntuDisaAktar, goruntuOzeti } from '../src/calisan/anlik-goruntu';
 import { BellekTasiyici } from '../src/calisan/bellek-tasiyici';
 import { IZDUSUM_ISLEM_ESIGI, sinirlar, type Tasiyici } from '../src/calisan/esitleme';
 import { sikistir, sikistirmaAc } from '../src/alan/paket';
@@ -572,5 +572,78 @@ describe('Yeni cihazda görüntüden kurma (PR 3)', () => {
     await y.evreniIndir({ kod: evren });
     expect(vt(y, evren).sonKurma).toBeNull();
     expect(tablolar(vt(y, evren).db)).toEqual(tablolar(vt(m, evren).db));
+  });
+});
+
+// ---------- Uygulamasız alımda boş yerel görüntü ----------
+
+describe('uygulamasız alım ve yerel görüntü', () => {
+  const varsayilanAralik = EvrenVt.goruntuAraligi, varsayilanParca = sinirlar.parca;
+  afterEach(() => {
+    EvrenVt.goruntuAraligi = varsayilanAralik;
+    sinirlar.parca = varsayilanParca;
+    sinirlar.izdusumEsigi = IZDUSUM_ISLEM_ESIGI;
+    vi.restoreAllMocks();
+  });
+  const yerelGoruntuler = (db: Database) => db.selectObjects('SELECT * FROM goruntuler');
+
+  it('görüntüyle indirilen cihazda boş görüntü kalmaz; arada kalan geç işlem uygulanır', async () => {
+    EvrenVt.goruntuAraligi = 20;
+    sinirlar.izdusumEsigi = 20; sinirlar.parca = 200;
+    vi.spyOn(console, 'info').mockImplementation(() => {});
+    const drive = new BellekTasiyici();
+    const m = esitCihaz('Masaüstü', drive);
+    const t = esitCihaz('Tablet', drive);
+    const { kod: evren } = m.evrenOlustur({ ad: 'Kuzey' });
+    const kayitlar: string[] = [];
+    doldur(m, evren, kayitlar, 0, 5);
+    await m.esitle();
+    await t.evreniIndir({ kod: evren });
+    doldur(m, evren, kayitlar, 5, 60);
+    await m.esitle();
+
+    const y = esitCihaz('Yeni', drive);
+    await y.evreniIndir({ kod: evren });
+    expect(vt(y, evren).sonKurma?.goruntudenMi).toBe(true);
+    for (const g of yerelGoruntuler(vt(y, evren).db)) {
+      expect(vt(y, evren).db.selectValue(`SELECT count(*) FROM goruntu${g.yuva}_kayitlar`)).toBeGreaterThan(0);
+    }
+
+    // Tabletin işlemi indirmeden sonra, ama masaüstünün son işlemlerinden önceye düşer.
+    await t.esitle();
+    const gec = t.kayitOlustur({ evren, ad: 'Erken', tur: 'karakter' }).kod;
+    await new Promise((r) => setTimeout(r, 5));
+    doldur(m, evren, kayitlar, 60, 75);
+    await m.esitle();
+    await y.esitle();
+    await t.esitle();
+    await y.esitle();
+    await m.esitle();
+    expect(vt(y, evren).db.selectValue('SELECT ad FROM kayitlar WHERE kod=?', [gec])).toBe('Erken');
+    expect(tablolar(vt(y, evren).db)).toEqual(tablolar(vt(m, evren).db));
+  });
+
+  it('diskte boş görüntüsü kalmış evren açılışta düzelir (bozulmuş tablolar dahil)', () => {
+    const k = kaynak(60, 10);
+    const { db, e } = gunlukOlarak(k.hepsi);
+    // Eski sürümün bıraktığı hâl: boş tablolardan alınmış görüntü, tablolar da eksik.
+    const son = e.islemler(1, true)[0];
+    db.exec('BEGIN');
+    goruntuAl(db, anahtari(son), e.islemSayisi());
+    db.exec('COMMIT');
+    const acilan = new EvrenVt(db, 'baska');
+    expect(yerelGoruntuler(db)).toHaveLength(0);
+    expect(acilan.sonKurma?.goruntudenMi).toBe(false);
+    expect(tablolar(db)).toEqual(tablolar(k.e.db));
+  });
+
+  it('sağlam görüntü açılışta korunur', () => {
+    EvrenVt.goruntuAraligi = 20;
+    const k = kaynak(60, 0);
+    const onceki = yerelGoruntuler(k.e.db);
+    expect(onceki.length).toBeGreaterThan(0);
+    const acilan = new EvrenVt(k.e.db, 'baska');
+    expect(yerelGoruntuler(k.e.db)).toEqual(onceki);
+    expect(acilan.sonKurma).toBeNull();
   });
 });
