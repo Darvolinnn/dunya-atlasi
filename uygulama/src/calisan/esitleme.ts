@@ -12,7 +12,7 @@
 import { VERI_BICIMI, type Islem } from '../alan/islem';
 import { kodGecerliMi } from '../alan/kod';
 import { zamanYaz } from '../alan/islem-metni';
-import { islemDosyasiOku, islemDosyasiYaz, jsonAc, jsonPaketle, sikistir } from '../alan/paket';
+import { islemDosyasiOku, islemDosyasiYaz, jsonAc, jsonPaketle, sikistir, sikistirmaAc } from '../alan/paket';
 import { goruntuOzeti, type GoruntuBilgisi } from './anlik-goruntu';
 import type { EvrenVt } from './evren-vt';
 import { IZDUSUM_SURUMU } from './izdusum';
@@ -46,6 +46,12 @@ export interface Tasiyici {
 /** Google izni yok ya da süresi doldu: yazma sürer, kullanıcı dokununca yenilenir (§10.8, TK3). */
 export class IzinHatasi extends Error {}
 
+/** Drive'dan indirilip açılmış ve özeti doğrulanmış taşınabilir izdüşüm görüntüsü. */
+export interface HazirGoruntu {
+  veri: Uint8Array;
+  bilgi: Pick<GoruntuBilgisi, 'izdusumSurumu' | 'anahtar' | 'islemSayisi'>;
+}
+
 /** Eşitlemenin hizmetten istediği erişim. */
 export interface EsitlemeErisimi {
   kurulum: KurulumVt;
@@ -54,6 +60,11 @@ export interface EsitlemeErisimi {
   evrenler(): { kod: string; ad: string }[];
   islemleriAl(evren: string, islemler: Islem[]): { alinan: number; bekleyen: number };
   evreniDisaridanKur(kod: string, islemler: Islem[]): void;
+  /**
+   * Başka cihazdaki evreni `uygulamasiz` günlük alımı + taşınabilir görüntüyle kurar. SQLite modülü yoksa tanımsızdır.
+   * `al` bütün işlem partilerini `ekle`'ye aktarır; bitince `goruntudenKur` (kuyrukla) çalıştırılır.
+   */
+  evreniGoruntuyleKur?(kod: string, goruntu: HazirGoruntu, al: (ekle: (islemler: Islem[]) => void) => Promise<void>): Promise<boolean>;
   /**
    * Evrenin silinmemiş deneme kopyaları: açıldıkları andaki görülenler (`gordu`) ve bu cihazda bulunup bulunmadığı.
    * Bu cihazda olmayan bir kopya ancak Drive'da dosyası varsa kurulur.
@@ -151,21 +162,72 @@ export class Esitleme {
   }
 
   /**
-   * Drive'daki bir evreni bu cihaza indirir. Görüntüdeki işlemler parti parti alınır (çok büyük evren belleğe tek
-   * seferde alınmaz); evren ilk partiyle kurulur. İndirme yarıda kalırsa evren bir sonraki eşitlemede tamamlanır.
+   * Drive'daki bir evreni bu cihaza indirir. Uyumlu bir `izdusum` görüntüsü varsa günlüğü `uygulamasiz` alıp tabloları
+   * görüntü + kuyruktan kurar; yoksa ya da görüntü okunamazsa eski yolla (tam günlükten) kurar. Görüntüdeki işlemler
+   * parti parti alınır (çok büyük evren belleğe tek seferde alınmaz).
    */
   async evreniIndir(evren: string) {
     if (!kodGecerliMi(evren)) throw new Error('Evren bulunamadı.');
     const dosyalar = await this.t.listele({ uygulama: UYGULAMA, evren });
+    const izdusum = this.x.evreniGoruntuyleKur ? await this.enIyiIzdusumuIndir(dosyalar) : null;
     let kuruldu = false;
-    await this.uzakIslemler(dosyalar, {}, (islemler) => {
-      if (!islemler.length) return;
-      if (!kuruldu) { this.x.evreniDisaridanKur(evren, islemler); kuruldu = true; }
-      else this.x.islemleriAl(evren, islemler);
-    });
+    if (izdusum && this.x.evreniGoruntuyleKur) {
+      kuruldu = await this.x.evreniGoruntuyleKur(evren, izdusum, async (ekle) => {
+        await this.uzakIslemler(dosyalar, {}, (islemler) => { if (islemler.length) ekle(islemler); });
+      });
+    } else {
+      await this.uzakIslemler(dosyalar, {}, (islemler) => {
+        if (!islemler.length) return;
+        if (!kuruldu) { this.x.evreniDisaridanKur(evren, islemler); kuruldu = true; }
+        else this.x.islemleriAl(evren, islemler);
+      });
+    }
     if (!kuruldu) throw new Error('Bu evrenin Drive\'da okunabilir değişikliği yok.');
     this.kurulum.ayarYaz(`esitle:${evren}`, '1');
     await this.evreniEsitle(evren);
+  }
+
+  /**
+   * Drive listesinde sürümü bu programla aynı olan en kapsamlı (en çok işlemli, eşitlikte en yeni) `izdusum` dosyasını
+   * indirir, sıkıştırmasını açar ve SHA-256 özetini doğrular. Uygun dosya yoksa ya da indirme/açma/özet hatasında
+   * `null` döner (çağıran tam günlük yoluna düşer).
+   */
+  private async enIyiIzdusumuIndir(dosyalar: UzakDosya[]): Promise<HazirGoruntu | null> {
+    const adaylar = dosyalar
+      .filter((d) => d.ozellikler.tur === 'izdusum' && Number(d.ozellikler.izdusumSurumu) === IZDUSUM_SURUMU)
+      .map((d) => ({
+        d,
+        saat: Number(d.ozellikler.saat),
+        aKurulum: d.ozellikler.aKurulum,
+        sira: Number(d.ozellikler.sira),
+        islem: Number(d.ozellikler.islem),
+        zaman: Number(d.ozellikler.zaman) || 0,
+        ozet: d.ozellikler.ozet,
+      }))
+      .filter((a) => Number.isInteger(a.saat) && kodGecerliMi(a.aKurulum) && Number.isInteger(a.sira) && a.sira > 0
+        && Number.isInteger(a.islem) && a.islem > 0 && typeof a.ozet === 'string' && a.ozet.length > 0)
+      .sort((a, b) => b.islem - a.islem || b.zaman - a.zaman);
+    const secilen = adaylar[0];
+    if (!secilen) return null;
+    try {
+      const sikistirilmis = await this.t.indir(secilen.d.id);
+      const veri = await sikistirmaAc(sikistirilmis);
+      if ((await goruntuOzeti(veri)) !== secilen.ozet) {
+        console.warn(`[esitleme] İzdüşüm özeti tutmuyor (${secilen.d.ad}), günlükten kuruluyor.`);
+        return null;
+      }
+      return {
+        veri,
+        bilgi: {
+          izdusumSurumu: IZDUSUM_SURUMU,
+          anahtar: [secilen.saat, secilen.aKurulum, secilen.sira],
+          islemSayisi: secilen.islem,
+        },
+      };
+    } catch (err) {
+      console.warn(`[esitleme] İzdüşüm indirilemedi veya açılamadı (${secilen.d.ad}), günlükten kuruluyor: ${err instanceof Error ? err.message : String(err)}`);
+      return null;
+    }
   }
 
   /**
