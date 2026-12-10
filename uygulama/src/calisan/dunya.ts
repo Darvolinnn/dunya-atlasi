@@ -1,9 +1,10 @@
 // 3B dünya haritası (§8.8): ayarlar, arazi işlemleri ve yazılar. Harita satırı haritalar tablosundadır (uzay 1×1,
-// işaret ve çizimler u, v olarak); dünyaya özgü olanlar dunyalar, dunya_islemleri ve dunya_yazilari tablolarındadır.
+// işaret ve çizimler u, v olarak); dünyaya özgü olanlar dunyalar, dunya_islemleri, dunya_yazilari ve dunya_bolgeleri tablolarındadır.
 import type { IslemGirdisi } from '../alan/islem';
 import { kodGecerliMi, yeniKod } from '../alan/kod';
-import { altlikTemizle, araziIslemiTemizle, bicimTemizle, sekilTemizle, uretimTemizle, yaziTemizle, type AltlikAyari, type DunyaYazisiDegeri } from '../alan/dunya3b/denetim';
+import { altlikTemizle, araziIslemiTemizle, bicimTemizle, bolgeTemizle, sekilTemizle, uretimTemizle, yaziTemizle, type AltlikAyari, type DunyaYazisiDegeri } from '../alan/dunya3b/denetim';
 import type { AraziIslemi, UretimAyari } from '../alan/dunya3b/arazi';
+import { bolgeOlcusu, type Bolge } from '../alan/dunya3b/bolge';
 import type { Sekil } from '../alan/dunya3b/sekil';
 import type { EvrenVt } from './evren-vt';
 import type { DunyaVerisi } from '../veri/api';
@@ -44,6 +45,8 @@ export function dunyaOku(e: EvrenVt, kod: string): DunyaVerisi | null {
       .map((x) => ({ kod: x.kod as string, islem: JSON.parse(x.islem as string) as AraziIslemi })),
     yazilar: e.db.selectObjects('SELECT kod, deger FROM dunya_yazilari WHERE harita=? AND silindi=0 ORDER BY olusturma, kod', [kod])
       .map((x) => ({ kod: x.kod as string, ...(JSON.parse(x.deger as string) as DunyaYazisiDegeri) })),
+    bolgeler: e.db.selectObjects('SELECT kod, deger FROM dunya_bolgeleri WHERE harita=? AND silindi=0 ORDER BY olusturma, kod', [kod])
+      .map((x) => ({ kod: x.kod as string, ...(JSON.parse(x.deger as string) as Bolge) })),
   };
 }
 
@@ -88,4 +91,22 @@ export function dunyaYazisiYaz(b: DunyaBaglami, harita: string, kod: string | nu
   const k = kod && kodGecerliMi(kod) ? kod : yeniKod();
   b.yaz([{ tur: 'dunya_yazisi_yaz', veri: { kod: k, harita, haritaAd: d.ad, deger: temiz } }], ilgili(d.yer));
   return { kod: k };
+}
+
+export function dunyaBolgesiAc(b: DunyaBaglami, harita: string, bolge: Bolge) {
+  const d = dunyaSatiri(b.e, harita);
+  const temiz = bolgeTemizle(bolge);
+  const olcu = temiz && bolgeOlcusu(d.sekil, temiz);
+  if (!temiz || !olcu) throw new Error('Ayrıntılı bölgenin yeri okunamadı.');
+  if (olcu.sigmadi) throw new Error('Bölge bu ayrıntıda çok büyük. Daha küçük bir yer seçin ya da ayrıntıyı azaltın.');
+  const kod = yeniKod();
+  b.yaz([{ tur: 'dunya_bolgesi_ac', veri: { kod, harita, haritaAd: d.ad, bolge: temiz } }], ilgili(d.yer));
+  return { kod };
+}
+
+/** Ayrıntılı bölgeyi kaldırır ya da geri getirir; arazi işlemleri kalır. */
+export function dunyaBolgesiSil(b: DunyaBaglami, harita: string, kod: string, geriYukle = false) {
+  const d = dunyaSatiri(b.e, harita);
+  if (b.e.db.selectValue('SELECT 1 FROM dunya_bolgeleri WHERE kod=? AND harita=?', [kod, harita]) === undefined) throw new Error('Ayrıntılı bölge bulunamadı.');
+  b.yaz([{ tur: 'dunya_bolgesi_sil', veri: { kod, harita, haritaAd: d.ad, silindi: !geriYukle } }], ilgili(d.yer));
 }

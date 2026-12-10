@@ -1,6 +1,7 @@
 // Saklanan 3B dünya verisinin denetimi (§8.8, §18): başka cihazdan ya da eski sürümden gelen değer bozuk olabilir.
 // Geçersiz alan atılır, sayılar sınırlanır; işlem bütünüyle anlamsızsa null döner.
 import type { AraziIslemi, FircaTuru, KaraSekliTuru, UretimAyari } from './arazi';
+import type { Bolge } from './bolge';
 import type { Sekil, SekilTuru } from './sekil';
 
 const TURLER: SekilTuru[] = ['kure', 'basik', 'uzamis', 'disk', 'halka'];
@@ -72,6 +73,16 @@ export function araziIslemiTemizle(x: unknown): AraziIslemi | null {
     return { tur: 'gol', u, v, seviye: sayi(o.seviye, -12_000, 12_000, 300) };
   }
   return null;
+}
+
+/** Ayrıntılı bölge (§8.8). Şekle bağlı sınırlar (sarılma, nokta sayısı) `bolge.ts`'dedir. */
+export function bolgeTemizle(x: unknown): Bolge | null {
+  const o = nesne(x);
+  if (!o) return null;
+  const u0 = uv(o.u0), v0 = uv(o.v0);
+  const u1 = sayi(o.u1, 0, 1.5, NaN), v1 = sayi(o.v1, 0, 1.5, NaN);
+  if (Number.isNaN(u0 + v0 + u1 + v1) || u0 >= 1 || v0 >= 1 || u1 <= u0 || v1 <= v0) return null;
+  return { u0, v0, u1: Math.min(u1, u0 + 0.5), v1: Math.min(v1, v0 + 0.5), adim: Math.round(sayi(o.adim, 100, 10_000, 100)) };
 }
 
 export interface DunyaYazisiDegeri { metin: string; u: number; v: number; boy: number; aci: number }

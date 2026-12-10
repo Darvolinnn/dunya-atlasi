@@ -238,6 +238,8 @@ const ACIKLAMALAR: Record<string, Aciklayici> = {
   dunya_yaz: (v) => `“${v.haritaAd || 'Harita'}” dünyası: ${[v.sekil ? 'şekil' : '', v.uretim !== undefined ? 'üretim ayarı' : '', v.bicim ? 'görünüş biçimi' : '', v.altlik !== undefined ? 'altlık resmi' : ''].filter(Boolean).join(', ') || 'ayar'} değişti`,
   dunya_islemi: (v) => `“${v.haritaAd || 'Harita'}” dünyası: ${DUNYA_ISLEM_ADI[(v.islem as { tur?: string } | null)?.tur ?? ''] ?? 'arazi değişti'}`,
   dunya_islemi_sil: (v) => `“${v.haritaAd || 'Harita'}” dünyası: arazi değişikliği ${v.silindi === false ? 'geri getirildi' : 'geri alındı'}`,
+  dunya_bolgesi_ac: (v) => `“${v.haritaAd || 'Harita'}” dünyası: ayrıntılı bölge açıldı`,
+  dunya_bolgesi_sil: (v) => `“${v.haritaAd || 'Harita'}” dünyası: ayrıntılı bölge ${v.silindi === false ? 'geri getirildi' : 'kaldırıldı'}`,
   dunya_yazisi_yaz: (v) => `“${v.haritaAd || 'Harita'}” dünyası: “${(v.deger as { metin?: string } | null)?.metin ?? 'yazı'}” yazısı kaydedildi`,
   dunya_yazisi_sil: (v) => `“${v.haritaAd || 'Harita'}” dünyası: yazı ${v.silindi === false ? 'geri getirildi' : 'kaldırıldı'}`,
 };
