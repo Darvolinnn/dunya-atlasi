@@ -102,8 +102,8 @@ export function goruntuDisaAktar(sqlite3: Sqlite3, db: Database, anahtar: Anahta
     for (const t of IZDUSUM_TABLOLARI) db.exec(`CREATE TEMP TABLE ${TASINAN}${t} AS SELECT rowid AS goruntu_rowid, * FROM main.${t}`);
     db.exec(`CREATE TEMP TABLE ${TASINAN_BILGI}(k TEXT PRIMARY KEY, v TEXT NOT NULL)`);
     db.exec({
-      sql: `INSERT INTO ${TASINAN_BILGI} VALUES('surum', ?), ('saat', ?), ('kurulum', ?), ('sira', ?), ('islem', ?)`,
-      bind: [String(IZDUSUM_SURUMU), String(anahtar[0]), anahtar[1], String(anahtar[2]), String(islem)],
+      sql: `INSERT INTO ${TASINAN_BILGI} VALUES('surum', ?), ('saat', ?), ('kurulum', ?), ('sira', ?), ('islem', ?), ('gorulen', ?)`,
+      bind: [String(IZDUSUM_SURUMU), String(anahtar[0]), anahtar[1], String(anahtar[2]), String(islem), JSON.stringify(anahtar)],
     });
     return sqlite3.capi.sqlite3_js_db_export(db, 'temp');
   } finally {
@@ -123,9 +123,11 @@ function goruntuAc(sqlite3: Sqlite3, veri: Uint8Array): Database {
 }
 
 /** Taşınabilir dosyanın kendi içindeki bilgi (paket.json'dakiyle karşılaştırmak için). */
-function dosyaBilgisi(d: Database): Pick<GoruntuBilgisi, 'izdusumSurumu' | 'anahtar' | 'islemSayisi'> {
+function dosyaBilgisi(d: Database): Pick<GoruntuBilgisi, 'izdusumSurumu' | 'anahtar' | 'islemSayisi'> & { gorulen: Anahtar | null } {
   const m = new Map(d.selectArrays(`SELECT k, v FROM ${TASINAN_BILGI}`).map((r) => [String(r[0]), String(r[1])]));
-  return { izdusumSurumu: Number(m.get('surum')), anahtar: [Number(m.get('saat')), m.get('kurulum') ?? '', Number(m.get('sira'))], islemSayisi: Number(m.get('islem')) };
+  return { izdusumSurumu: Number(m.get('surum')), anahtar: [Number(m.get('saat')), m.get('kurulum') ?? '', Number(m.get('sira'))], islemSayisi: Number(m.get('islem')),
+    // Görüntünün kapsadığı son işlemin anahtarı. İsteğe bağlı: eski görüntülerde yoktur (kuyruk uygulanamaz).
+    gorulen: m.has('gorulen') ? (JSON.parse(m.get('gorulen')!) as Anahtar) : null };
 }
 
 /**
@@ -133,13 +135,14 @@ function dosyaBilgisi(d: Database): Pick<GoruntuBilgisi, 'izdusumSurumu' | 'anah
  * programın tablolarına uymuyorsa (sürüm, sütunlar, bilgi) ya da bozuksa hata verir; çağıran işlemi geri alır.
  * Bellekte açılan geçici veritabanı her durumda kapatılır.
  */
-export function goruntuIceAl(sqlite3: Sqlite3, db: Database, veri: Uint8Array, bekle: Pick<GoruntuBilgisi, 'izdusumSurumu' | 'anahtar' | 'islemSayisi'>) {
+export function goruntuIceAl(sqlite3: Sqlite3, db: Database, veri: Uint8Array, bekle: Pick<GoruntuBilgisi, 'izdusumSurumu' | 'anahtar' | 'islemSayisi'>): { gorulen: Anahtar | null } {
   const d = goruntuAc(sqlite3, veri);
   try {
     const b = dosyaBilgisi(d);
     if (b.izdusumSurumu !== IZDUSUM_SURUMU || bekle.izdusumSurumu !== IZDUSUM_SURUMU || b.islemSayisi !== bekle.islemSayisi || karsilastir(b.anahtar, bekle.anahtar) !== 0) {
       throw new Error('Görüntü paketin bildirdiğiyle tutmuyor.');
     }
+    if (b.gorulen && karsilastir(b.gorulen, b.anahtar) !== 0) throw new Error('Görüntünün kapsadığı son işlem tutarsız.');
     for (const t of IZDUSUM_TABLOLARI) {
       const sutunlar = db.selectObjects(`PRAGMA table_info(${t})`).map((r) => String(r.name));
       const kaynakSutunlar = d.selectObjects(`PRAGMA table_info(${TASINAN}${t})`).map((r) => String(r.name));
@@ -155,6 +158,7 @@ export function goruntuIceAl(sqlite3: Sqlite3, db: Database, veri: Uint8Array, b
           callback: (satir: unknown) => { ekle.bind(satir as never).stepReset(); } });
       } finally { ekle.finalize(); }
     }
+    return { gorulen: b.gorulen };
   } finally { d.close(); }
 }
 
