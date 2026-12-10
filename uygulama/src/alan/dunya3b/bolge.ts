@@ -2,7 +2,7 @@
 // Yükselti saklanmaz; genel araziden ve aynı arazi işlemlerinden her cihazda aynı biçimde türetilir.
 // Burada da yalnız toplama, çarpma, bölme ve karekök kullanılır (bkz. sekil.ts).
 import { fircaHedefi, fircaUygula, golKoy, gurultu3, karaSekliUygula, nehirAkit, type Arazi, type AraziIslemi } from './arazi';
-import { YuzeyTablosu, uSarilir, vSarilir, yuzeyNoktasi, type Pencere, type Sekil, type Vek } from './sekil';
+import { YuzeyTablosu, uSarilir, vSarilir, yuzeyNoktasi, yuzeyUzakligi, type Pencere, type Sekil, type Vek } from './sekil';
 
 /** `u1` / `v1`, yüzeyin sarıldığı yönde 1'i geçebilir (bölge dikişin üstündedir). `adim` metre. */
 export interface Bolge { u0: number; v0: number; u1: number; v1: number; adim: number }
@@ -398,4 +398,64 @@ export function bolgeGirdileri(g: BolgeGeneli, bolge: Bolge): { olcu: BolgeOlcus
   const yakin = yatakYarisi(bolge.adim) + 30;
   const nehirler = genel.nehirler.filter((y) => y.some(([u, v]) => deger(u, v, yakin)));
   return { olcu, diziler: [kes(genel.h, genel, k), kes(genel.su, genel, k), kes(genel.suSeviyesi, genel, k), kes(oyma, genel, k)], islemler, nehirler };
+}
+
+// ---------- Ekranın bölge açma ve seçme hesapları ----------
+/** Yazarın seçebildiği ayrıntı basamakları (metre). */
+export const BOLGE_BASAMAKLARI = [100, 250, 1000];
+export type BolgeYeri = Pick<Bolge, 'u0' | 'v0' | 'u1' | 'v1'>;
+
+/** (u, v) çevresinde u ve v'nin bir biriminin km karşılığı. */
+function kmBirim(s: Sekil, u: number, v: number): { u: number; v: number } {
+  const e = 5e-4, y = Math.max(e, Math.min(1 - e, v));
+  return { u: yuzeyUzakligi(s, [u - e, y], [u + e, y], 2) / (2 * e), v: yuzeyUzakligi(s, [u, y - e], [u, y + e], 2) / (2 * e) };
+}
+
+/** Bölgenin ortası ve kenarları (km, ortadaki ölçüyle). */
+export function bolgeBoyu(s: Sekil, b: BolgeYeri): { u: number; v: number; en: number; boy: number } {
+  const u = (b.u0 + b.u1) / 2, v = (b.v0 + b.v1) / 2, k = kmBirim(s, u, v);
+  return { u: ((u % 1) + 1) % 1, v: ((v % 1) + 1) % 1, en: (b.u1 - b.u0) * k.u, boy: (b.v1 - b.v0) * k.v };
+}
+
+/** Bir eksende iki yerin arası; sarılan yönde kısa taraf alınır. */
+function aralik(a: number, b: number, sarilir: boolean): [number, number] {
+  const x = Math.min(a, b), y = Math.max(a, b);
+  return sarilir && y - x > 0.5 ? [y, x + 1] : [x, y];
+}
+
+/** İki köşeden bölge; köşeler aynı hizadaysa null. */
+export function iKoseden(s: Sekil, a: [number, number], b: [number, number]): BolgeYeri | null {
+  const [u0, u1] = aralik(a[0], b[0], uSarilir(s)), [v0, v1] = aralik(a[1], b[1], vSarilir(s));
+  return u1 - u0 > 1e-7 && v1 - v0 > 1e-7 ? { u0: u0 % 1, v0: v0 % 1, u1: u1 - (u0 >= 1 ? 1 : 0), v1: v1 - (v0 >= 1 ? 1 : 0) } : null;
+}
+
+/** Merkez ve kenar uzunluğundan (km) bölge. */
+export function merkezden(s: Sekil, u: number, v: number, km: number): BolgeYeri | null {
+  const k = kmBirim(s, u, v);
+  const eksen = (orta: number, birim: number, sarilir: boolean): [number, number] => {
+    const du = Math.min(0.5, km / Math.max(1e-9, birim));
+    let ilk = orta - du / 2;
+    if (sarilir) ilk = ((ilk % 1) + 1) % 1;
+    else ilk = Math.max(0, Math.min(1 - du, ilk));
+    return [ilk, ilk + du];
+  };
+  const [u0, u1] = eksen(u, k.u, uSarilir(s)), [v0, v1] = eksen(v, k.v, vSarilir(s));
+  return km > 0 && u1 > u0 && v1 > v0 ? { u0, v0, u1, v1 } : null;
+}
+
+/** Bölgeye 4.096 noktayla sığan en ince basamak; hiçbiri sığmıyorsa null. */
+export function enInceBasamak(s: Sekil, b: BolgeYeri): number | null {
+  return BOLGE_BASAMAKLARI.find((adim) => bolgeOlcusu(s, { ...b, adim })?.sigmadi === false) ?? null;
+}
+
+/** Kameranın yakından baktığı bölge (ayrıntılı çizilecek olan); uzaktaysa null. */
+export function yakinBolge<T extends BolgeYeri>(s: Sekil, bolgeler: T[], u: number, v: number, uzaklik: number): T | null {
+  let en: T | null = null, enKm = Infinity;
+  for (const b of bolgeler) {
+    const o = bolgeBoyu(s, b), kenar = Math.max(o.en, o.boy);
+    if (uzaklik > Math.max(150, kenar * 3)) continue;
+    const km = yuzeyUzakligi(s, [u, v], [o.u, o.v], 16);
+    if (km <= kenar && km < enKm) { en = b; enKm = km; }
+  }
+  return en;
 }

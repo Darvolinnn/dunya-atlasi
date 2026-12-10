@@ -6,7 +6,7 @@ import { Hizmet } from '../src/calisan/hizmet';
 import { BellekDeposu, type GorselIsleyici } from '../src/calisan/medya';
 import { islemAciklamasi } from '../src/alan/islem-metni';
 import { araziKur, type Arazi, type AraziIslemi } from '../src/alan/dunya3b/arazi';
-import { bolgeGeneli, bolgeIsiYap, bolgeKur, bolgeKurParcali, bolgeOlcusu, genelOrnek, type Bolge, type BolgeIsi } from '../src/alan/dunya3b/bolge';
+import { bolgeBoyu, enInceBasamak, iKoseden, merkezden, yakinBolge, bolgeGeneli, bolgeIsiYap, bolgeKur, bolgeKurParcali, bolgeOlcusu, genelOrnek, type Bolge, type BolgeIsi } from '../src/alan/dunya3b/bolge';
 import { bolgeTemizle } from '../src/alan/dunya3b/denetim';
 import type { Sekil } from '../src/alan/dunya3b/sekil';
 import { AraziOnbellegi, bolgeAlVeyaKur, type OnbellekDeposu, type OnbellekMetasi, type OnbellekVerisi } from '../src/arayuz/dunya3b/arazi-onbellegi';
@@ -32,6 +32,20 @@ function kenarFarki(s: Sekil, b: Bolge, islemler: AraziIslemi[]): number {
 }
 
 describe('3B dünya: ayrıntılı bölge (§8.8)', () => {
+  it('iki köşeden ya da merkez ve kenardan kurulur; sığan en ince basamak ve yakından bakılan bölge bulunur', () => {
+    expect(iKoseden(kure, [0.52, 0.52], [0.5, 0.48])).toEqual({ u0: 0.5, v0: 0.48, u1: 0.52, v1: 0.52 });
+    const dikis = iKoseden(kure, [0.01, 0.5], [0.99, 0.52])!;
+    expect([dikis.u0, dikis.u1]).toEqual([0.99, 1.01]);
+    expect(iKoseden(kure, [0.5, 0.5], [0.5, 0.6])).toBeNull();
+    const m = merkezden(kure, 0.3, 0.4, 100)!, o = bolgeBoyu(kure, m);
+    expect(o.en).toBeCloseTo(100, 0); expect(o.boy).toBeCloseTo(100, 0); expect(o.u).toBeCloseTo(0.3, 6);
+    expect(enInceBasamak(kure, m)).toBe(100);
+    expect(enInceBasamak(kure, merkezden(kure, 0.3, 0.4, 800)!)).toBe(250);
+    expect(yakinBolge(kure, [m], 0.3, 0.4, 150)).toBe(m);
+    expect(yakinBolge(kure, [m], 0.3, 0.4, 3000)).toBeNull();
+    expect(yakinBolge(kure, [m], 0.7, 0.4, 150)).toBeNull();
+  });
+
   it('ızgara istenen adımla ölçülür, 4.096 noktayı aşmaz; bozuk bölge atılır', () => {
     const o = bolgeOlcusu(kure, bolge)!;
     expect(o.en).toBeGreaterThan(245); expect(o.en).toBeLessThan(260); // ≈ 126 km / 500 m
