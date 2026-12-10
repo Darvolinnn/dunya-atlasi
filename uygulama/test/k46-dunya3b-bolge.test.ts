@@ -5,10 +5,11 @@ import type { Database } from '@sqlite.org/sqlite-wasm';
 import { Hizmet } from '../src/calisan/hizmet';
 import { BellekDeposu, type GorselIsleyici } from '../src/calisan/medya';
 import { islemAciklamasi } from '../src/alan/islem-metni';
-import { araziKur, type AraziIslemi } from '../src/alan/dunya3b/arazi';
-import { bolgeKur, bolgeOlcusu, genelOrnek, type Bolge } from '../src/alan/dunya3b/bolge';
+import { araziKur, type Arazi, type AraziIslemi } from '../src/alan/dunya3b/arazi';
+import { bolgeGeneli, bolgeIsiYap, bolgeKur, bolgeKurParcali, bolgeOlcusu, genelOrnek, type Bolge, type BolgeIsi } from '../src/alan/dunya3b/bolge';
 import { bolgeTemizle } from '../src/alan/dunya3b/denetim';
 import type { Sekil } from '../src/alan/dunya3b/sekil';
+import { AraziOnbellegi, bolgeAlVeyaKur, type OnbellekDeposu, type OnbellekMetasi, type OnbellekVerisi } from '../src/arayuz/dunya3b/arazi-onbellegi';
 
 const kure: Sekil = { tur: 'kure', yaricap: 1000 };
 const uretim = { tohum: 5, karaOrani: 0.4, daglik: 0.5 };
@@ -72,6 +73,91 @@ describe('3B dünya: ayrıntılı bölge (§8.8)', () => {
     // Dikişin öbür yanında merkezlenen darbe de bölgeye ulaşır.
     const dikis = { ...bolge, u0: 0.99, u1: 1.01 };
     expect(ayni(bolgeKur(taban, dikis, [firca(0.005, 0.5)], 5).h, bolgeKur(taban, dikis, [], 5).h)).toBe(false);
+  });
+});
+
+/** Yardımcı çalışan gibi: iş ve sonuç kopyalanır, öbekler dağıtıldıkları sırayla bitmez. */
+async function yardimci(is: BolgeIsi) {
+  const kopya = structuredClone(is);
+  await new Promise((tamam) => setTimeout(tamam, (7 - (is.j0 % 7)) % 5));
+  return structuredClone(bolgeIsiYap(kopya));
+}
+const ayniArazi = (a: Arazi, b: Arazi) => ayni(a.h, b.h) && ayni(a.suSeviyesi, b.suSeviyesi) && Buffer.from(a.su).equals(Buffer.from(b.su));
+const karisik: AraziIslemi[] = [
+  { tur: 'kara-sekli', sekil: { tur: 'volkanik-ada', u: 0.51, v: 0.5, yaricap: 60, aci: 20, tohum: 3 } },
+  firca(0.505, 0.49), firca(0.51, 0.5, 'yumusat'), firca(0.512, 0.505, 'duzlestir'),
+  { tur: 'gol', u: 0.51, v: 0.5, seviye: 900 }, { tur: 'nehir', kaynak: { u: 0.51, v: 0.5, halic: true } },
+];
+
+describe('3B dünya: ayrıntılı bölgenin parçalı hesabı (§8.8)', () => {
+  it('satır öbeklerine bölünmüş hesap bölünmemişle bit bit aynıdır (dikiş üstü, disk, halka dahil)', async () => {
+    const durumlar: [Sekil, Bolge][] = [
+      [kure, bolge], [kure, { ...bolge, u0: 0.99, u1: 1.01 }], [{ tur: 'disk', yaricap: 1000 }, bolge],
+      [{ tur: 'halka', yaricap: 1000 }, { u0: 0.99, v0: 0.98, u1: 1.01, v1: 1.02, adim: 1000 }],
+    ];
+    for (const [s, b] of durumlar) {
+      const t = araziKur(s, uretim, []), g = bolgeGeneli(t, karisik), tek = bolgeKur(t, b, karisik, uretim.tohum);
+      for (const parca of [17, 64]) {
+        const p = (await bolgeKurParcali(t, g, b, uretim.tohum, { parca, esZamanli: 3, yap: yardimci }))!;
+        expect(ayniArazi(p, tek)).toBe(true);
+        expect(p.nehirler).toEqual(tek.nehirler);
+        expect(p.pencere).toEqual(tek.pencere);
+      }
+    }
+  });
+
+  it('ilerleme 1’e varır; iptal edilirse sonuç yoktur', async () => {
+    const oranlar: number[] = [];
+    const g = bolgeGeneli(taban, []);
+    await bolgeKurParcali(taban, g, bolge, 5, { parca: 32, esZamanli: 2, yap: yardimci, ilerleme: (o) => oranlar.push(o) });
+    expect(oranlar.at(-1)).toBe(1);
+    expect(oranlar).toEqual([...oranlar].sort((a, b) => a - b));
+    expect(await bolgeKurParcali(taban, g, bolge, 5, { parca: 32, esZamanli: 2, yap: yardimci, iptal: () => true })).toBeNull();
+  });
+});
+
+describe('3B dünya: ayrıntılı bölgenin önbelleği (§8.8)', () => {
+  const bellek = () => {
+    const metalar = new Map<string, OnbellekMetasi>(), veriler = new Map<string, OnbellekVerisi>();
+    const depo: OnbellekDeposu = {
+      oku: async (k) => structuredClone(veriler.get(k) ?? null),
+      erisimGuncelle: async () => {},
+      yaz: async (m, v) => { metalar.set(m.anahtar, m); veriler.set(v.anahtar, structuredClone(v)); },
+      sil: async (l) => { for (const k of l) { metalar.delete(k); veriler.delete(k); } },
+      metaListele: async () => [...metalar.values()],
+    };
+    return { depo, metalar };
+  };
+
+  it('önbellekten gelen hesaplanana eşittir; bölgeye dokunan işlem yeniden hesaplatır, dokunmayan hesaplatmaz', async () => {
+    const { depo, metalar } = bellek();
+    const onbellek = new AraziOnbellegi({ depo });
+    let hesap = 0;
+    const iste = (islemler: AraziIslemi[], bolgeKodu = 'b-1') => {
+      const genel = bolgeGeneli(taban, islemler);
+      return bolgeAlVeyaKur(onbellek, { dunyaId: 'd-1', bolgeKodu, sekil: kure, uretim, bolge, genel }, () => { hesap++; return bolgeKur(taban, bolge, islemler, uretim.tohum); });
+    };
+    const ilk = await iste([]), ikinci = await iste([]);
+    expect([hesap, ikinci.onbellekten]).toEqual([1, true]);
+    expect(ayniArazi(ikinci.arazi!, ilk.arazi!)).toBe(true);
+    expect(ikinci.arazi!.pencere).toEqual(ilk.arazi!.pencere);
+
+    // Uzaktaki darbe ve nehir bölgeyi değiştirmez; nehir yolu yine de güncel gelir.
+    const uzak: AraziIslemi[] = [firca(0.2, 0.3)];
+    expect((await iste(uzak)).onbellekten).toBe(true);
+    const nehir = await iste([...uzak, { tur: 'nehir', kaynak: { u: 0.2, v: 0.3, halic: false } }]);
+    expect(nehir.onbellekten).toBe(true);
+    expect(nehir.arazi!.nehirler).toEqual(bolgeKur(taban, bolge, [...uzak, { tur: 'nehir', kaynak: { u: 0.2, v: 0.3, halic: false } }], 5).nehirler);
+
+    // Bölgeye dokunan işlemler: genel hücreden küçük darbe dahil.
+    for (const x of [firca(0.51, 0.5), firca(0.51, 0.5, 'yukselt', 1)]) {
+      const once = hesap, r = await iste([x]);
+      expect([r.onbellekten, hesap]).toEqual([false, once + 1]);
+      expect(ayniArazi(r.arazi!, bolgeKur(taban, bolge, [x], 5))).toBe(true);
+    }
+    expect(metalar.size).toBe(1); // bölge başına tek kayıt
+    await iste([], 'b-2');
+    expect(metalar.size).toBe(2);
   });
 });
 

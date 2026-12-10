@@ -2,9 +2,11 @@
 // Arazi işlemlerden türetilir; bu önbellek yalnız bu cihazda hız içindir, eşitlenmez.
 // IndexedDB yoksa ya da hata verirse sessizce önbelleksiz çalışır.
 import type { Arazi, AraziIslemi, UretimAyari } from '../../alan/dunya3b/arazi';
+import { bolgeGirdileri, type Bolge, type BolgeGeneli } from '../../alan/dunya3b/bolge';
 import type { Sekil } from '../../alan/dunya3b/sekil';
 
 export const ONBELLEK_VT = 'dunya3b-onbellek';
+/** Arazi ya da bölge hesabı değişirse artar. */
 const ONBELLEK_SURUM = 1;
 const META_DEPO = 'meta';
 const VERI_DEPO = 'veri';
@@ -18,6 +20,16 @@ export interface OnbellekGirdisi {
   islemler: AraziIslemi[];
   /** İşlemlerin kayıt kimlikleri (sırayla). */
   islemKodlari?: string[];
+}
+
+export interface BolgeOnbellekGirdisi {
+  dunyaId: string;
+  bolgeKodu: string;
+  sekil: Sekil;
+  uretim: UretimAyari | null;
+  bolge: Bolge;
+  /** İşlemleri uygulanmış genel arazi (`bolgeGeneli`). */
+  genel: BolgeGeneli;
 }
 
 export interface OnbellekMetasi {
@@ -37,6 +49,7 @@ export interface OnbellekVerisi {
   su: Uint8Array;
   suSeviyesi: Float32Array;
   nehirler: [number, number][][];
+  pencere?: Arazi['pencere'];
 }
 
 /** Testlerde IndexedDB olmadan sınanabilmesi için soyut depo arayüzü. */
@@ -56,8 +69,8 @@ function kararliJson(d: unknown): string {
   return '{' + anahtarlar.map((k) => JSON.stringify(k) + ':' + kararliJson((d as Record<string, unknown>)[k])).join(',') + '}';
 }
 
-async function ozetle(metin: string): Promise<string> {
-  const bayt = new TextEncoder().encode(metin);
+async function ozetle(veri: string | Uint8Array<ArrayBuffer>): Promise<string> {
+  const bayt = typeof veri === 'string' ? new TextEncoder().encode(veri) : veri;
   if (typeof crypto !== 'undefined' && crypto.subtle) {
     try {
       const ham = await crypto.subtle.digest('SHA-256', bayt);
@@ -82,6 +95,19 @@ export async function araziOzeti(girdi: Omit<OnbellekGirdisi, 'dunyaId'>): Promi
 export async function onbellekAnahtari(girdi: OnbellekGirdisi): Promise<{ anahtar: string; ozet: string }> {
   const ozet = await araziOzeti(girdi);
   return { anahtar: `${girdi.dunyaId}:${ozet}`, ozet };
+}
+
+/**
+ * Bölge anahtarı: dünya + bölge kodu + (genel arazinin bölgenin altındaki parçasının özeti + bölgeye değen işlemler).
+ * Bölgeyi değiştirmeyen işlem kaydı eskitmez.
+ */
+export async function bolgeAnahtari(girdi: BolgeOnbellekGirdisi): Promise<{ grup: string; anahtar: string; ozet: string }> {
+  const { olcu, diziler, islemler } = bolgeGirdileri(girdi.genel, girdi.bolge);
+  const parcalar: string[] = [];
+  for (const d of diziler) parcalar.push(await ozetle(new Uint8Array(d.buffer as ArrayBuffer, d.byteOffset, d.byteLength)));
+  const ozet = await ozetle(kararliJson([ONBELLEK_SURUM, 'bolge', girdi.sekil, girdi.uretim, girdi.bolge.adim, olcu, parcalar, islemler]));
+  const grup = `${girdi.dunyaId}/bolge/${girdi.bolgeKodu}`;
+  return { grup, anahtar: `${grup}:${ozet}`, ozet };
 }
 
 export function araziBoyutu(a: Pick<Arazi, 'h' | 'su' | 'suSeviyesi'>): number {
@@ -187,7 +213,7 @@ export interface OnbellekSecenekleri {
 /**
  * 3B arazi önbelleği:
  * - Anahtar = dünya kimliği + (şekil, üretim ayarları, işlem sırası ve kimlikleri) özeti
- * - Dünya başına en çok 1 kayıt (işlemler değişince eski kayıt silinir)
+ * - Dünya başına en çok 1 genel kayıt, bölge başına en çok 1 bölge kaydı (değişince eskisi silinir)
  * - Toplam boyut sınırı aşılırsa en eski erişilen kayıtlar silinir
  * - Depo yoksa ya da hata verirse sessizce önbelleksiz çalışır
  */
@@ -205,75 +231,104 @@ export class AraziOnbellegi {
   async al(girdi: OnbellekGirdisi): Promise<Arazi | null> {
     if (!girdi.dunyaId) return null;
     try {
-      const { anahtar } = await onbellekAnahtari(girdi);
-      const veri = await this.depo.oku(anahtar);
-      if (!veri) return null;
-      const hucre = veri.en * veri.boy;
-      if (hucre <= 0 || !(veri.h instanceof Float32Array) || veri.h.length !== hucre) return null;
-      if (!(veri.su instanceof Uint8Array) || veri.su.length !== hucre) return null;
-      if (!(veri.suSeviyesi instanceof Float32Array) || veri.suSeviyesi.length !== hucre) return null;
-      try { await this.depo.erisimGuncelle(anahtar, this.simdi()); } catch { /* sessiz */ }
-      return {
-        sekil: veri.sekil,
-        en: veri.en,
-        boy: veri.boy,
-        h: veri.h,
-        su: veri.su,
-        suSeviyesi: veri.suSeviyesi,
-        nehirler: veri.nehirler,
-      };
+      return await this.oku((await onbellekAnahtari(girdi)).anahtar);
     } catch {
       return null;
     }
+  }
+
+  /** Kayıtlı bölge; nehir yolları bütün dünyaya ait olduğundan şimdiki genel araziden alınır. */
+  async bolgeAl(girdi: BolgeOnbellekGirdisi): Promise<Arazi | null> {
+    if (!girdi.dunyaId) return null;
+    try {
+      const a = await this.oku((await bolgeAnahtari(girdi)).anahtar);
+      return a && { ...a, nehirler: girdi.genel.genel.nehirler };
+    } catch {
+      return null;
+    }
+  }
+
+  async bolgeKaydet(girdi: BolgeOnbellekGirdisi, bolge: Arazi): Promise<void> {
+    if (!girdi.dunyaId) return;
+    try {
+      const { grup, anahtar, ozet } = await bolgeAnahtari(girdi);
+      await this.yaz(grup, anahtar, ozet, bolge);
+    } catch { /* sessiz */ }
+  }
+
+  private async oku(anahtar: string): Promise<Arazi | null> {
+    const veri = await this.depo.oku(anahtar);
+    if (!veri) return null;
+    const hucre = veri.en * veri.boy;
+    if (hucre <= 0 || !(veri.h instanceof Float32Array) || veri.h.length !== hucre) return null;
+    if (!(veri.su instanceof Uint8Array) || veri.su.length !== hucre) return null;
+    if (!(veri.suSeviyesi instanceof Float32Array) || veri.suSeviyesi.length !== hucre) return null;
+    try { await this.depo.erisimGuncelle(anahtar, this.simdi()); } catch { /* sessiz */ }
+    return {
+      sekil: veri.sekil,
+      en: veri.en,
+      boy: veri.boy,
+      h: veri.h,
+      su: veri.su,
+      suSeviyesi: veri.suSeviyesi,
+      nehirler: veri.nehirler,
+      ...(veri.pencere && { pencere: veri.pencere }),
+    };
   }
 
   async kaydet(girdi: OnbellekGirdisi, arazi: Arazi): Promise<void> {
     if (!girdi.dunyaId) return;
     try {
       const { anahtar, ozet } = await onbellekAnahtari(girdi);
-      const boyut = araziBoyutu(arazi);
-      const tumu = await this.depo.metaListele();
-
-      // Aynı dünyanın eski kayıtlarını sil (dünya başına en çok 1 kayıt).
-      const silinecek: string[] = [];
-      const kalan: OnbellekMetasi[] = [];
-      for (const m of tumu) {
-        if (m.dunyaId === girdi.dunyaId && m.anahtar !== anahtar) silinecek.push(m.anahtar);
-        else if (m.anahtar !== anahtar) kalan.push(m);
-      }
-
-      // Tek kayıt sınırdan büyükse yalnız eski kaydı temizle ve yazma.
-      if (boyut > this.sinirBayt) {
-        if (silinecek.length > 0) await this.depo.sil(silinecek);
-        return;
-      }
-
-      // Toplam boyut sınırı aşılırsa en eski kayıtları sil.
-      kalan.sort((a, b) => a.sonErisim - b.sonErisim);
-      let toplam = kalan.reduce((t, m) => t + m.boyut, 0);
-      for (const m of kalan) {
-        if (toplam + boyut <= this.sinirBayt) break;
-        silinecek.push(m.anahtar);
-        toplam -= m.boyut;
-      }
-
-      if (silinecek.length > 0) await this.depo.sil(silinecek);
-
-      const meta: OnbellekMetasi = { anahtar, dunyaId: girdi.dunyaId, ozet, boyut, sonErisim: this.simdi() };
-      const veri: OnbellekVerisi = {
-        anahtar,
-        sekil: arazi.sekil,
-        en: arazi.en,
-        boy: arazi.boy,
-        h: arazi.h,
-        su: arazi.su,
-        suSeviyesi: arazi.suSeviyesi,
-        nehirler: arazi.nehirler,
-      };
-      await this.depo.yaz(meta, veri);
+      await this.yaz(girdi.dunyaId, anahtar, ozet, arazi);
     } catch {
       // Depo hatası ya da kota aşımı: sessizce önbelleksiz sürdür.
     }
+  }
+
+  /** `grup` başına en çok bir kayıt; toplam boyut sınırı bütün kayıtlarda ortaktır. */
+  private async yaz(grup: string, anahtar: string, ozet: string, arazi: Arazi): Promise<void> {
+    const boyut = araziBoyutu(arazi);
+    const tumu = await this.depo.metaListele();
+
+    // Aynı grubun (dünya ya da bölge) eski kayıtlarını sil.
+    const silinecek: string[] = [];
+    const kalan: OnbellekMetasi[] = [];
+    for (const m of tumu) {
+      if (m.dunyaId === grup && m.anahtar !== anahtar) silinecek.push(m.anahtar);
+      else if (m.anahtar !== anahtar) kalan.push(m);
+    }
+
+    // Tek kayıt sınırdan büyükse yalnız eski kaydı temizle ve yazma.
+    if (boyut > this.sinirBayt) {
+      if (silinecek.length > 0) await this.depo.sil(silinecek);
+      return;
+    }
+
+    // Toplam boyut sınırı aşılırsa en eski kayıtları sil.
+    kalan.sort((a, b) => a.sonErisim - b.sonErisim);
+    let toplam = kalan.reduce((t, m) => t + m.boyut, 0);
+    for (const m of kalan) {
+      if (toplam + boyut <= this.sinirBayt) break;
+      silinecek.push(m.anahtar);
+      toplam -= m.boyut;
+    }
+
+    if (silinecek.length > 0) await this.depo.sil(silinecek);
+
+    const meta: OnbellekMetasi = { anahtar, dunyaId: grup, ozet, boyut, sonErisim: this.simdi() };
+    const veri: OnbellekVerisi = {
+      anahtar,
+      sekil: arazi.sekil,
+      en: arazi.en,
+      boy: arazi.boy,
+      h: arazi.h,
+      su: arazi.su,
+      suSeviyesi: arazi.suSeviyesi,
+      nehirler: arazi.nehirler,
+      ...(arazi.pencere && { pencere: arazi.pencere }),
+    };
+    await this.depo.yaz(meta, veri);
   }
 }
 
@@ -287,5 +342,18 @@ export async function araziAlVeyaKur(
   if (hazir) return { arazi: hazir, onbellekten: true };
   const arazi = await kur();
   await onbellek.kaydet(girdi, arazi);
+  return { arazi, onbellekten: false };
+}
+
+/** Bölge için `araziAlVeyaKur`; `kur` hesap bırakılırsa null döner ve bir şey yazılmaz. */
+export async function bolgeAlVeyaKur(
+  onbellek: AraziOnbellegi,
+  girdi: BolgeOnbellekGirdisi,
+  kur: () => Promise<Arazi | null> | Arazi,
+): Promise<{ arazi: Arazi | null; onbellekten: boolean }> {
+  const hazir = await onbellek.bolgeAl(girdi);
+  if (hazir) return { arazi: hazir, onbellekten: true };
+  const arazi = await kur();
+  if (arazi) await onbellek.bolgeKaydet(girdi, arazi);
   return { arazi, onbellekten: false };
 }
