@@ -1,7 +1,7 @@
 // Üç boyutlu dünya haritasının arazisi (§8.8): kendiliğinden üretim, hazır kara şekilleri, fırçalar, nehir ve göl.
 // Arazi işlemlerden türetilir: aynı ayarlar ve aynı işlemler her cihazda aynı yükseltileri verir. Bunun için yalnız
 // tamsayı karıştırma, toplama, çarpma, bölme ve karekök kullanılır (bkz. sekil.ts).
-import { YuzeyTablosu, cosD, sinD, izgaraBoyutu, uSarilir, vSarilir, yerelCati, type Sekil, type Vek } from './sekil';
+import { YuzeyTablosu, cosD, sinD, izgaraBoyutu, uSarilir, vSarilir, yerelCati, type Pencere, type Sekil, type Vek } from './sekil';
 
 /** Yükseltiler metre; deniz seviyesi 0. Izgara satır satır (j * en + i), hücre merkezi ((i+0.5)/en, (j+0.5)/boy). */
 export interface Arazi {
@@ -15,6 +15,8 @@ export interface Arazi {
   suSeviyesi: Float32Array;
   /** Nehirlerin yolu: kaynaktan ağza (u, v) noktaları. Ekranda yumuşatılmış çizgi olarak çizilir. */
   nehirler: [number, number][][];
+  /** Ayrıntılı bölge ızgarası: açılımın yalnız bu dikdörtgenini kaplar, kenarları sarılmaz (bolge.ts). */
+  pencere?: Pencere;
 }
 
 export interface UretimAyari {
@@ -250,6 +252,7 @@ export function araziUret(s: Sekil, ayar: UretimAyari, ilerleme?: (oran: number)
 // ---------- Yerel bölge: fırça ve kara şekli için ----------
 /** Merkezi (u, v), yarıçapı km olan dairenin içindeki her hücre için `f(q, x, y)` çağırır; x doğuya, y kuzeye km. */
 export function daireIcinde(a: Arazi, u: number, v: number, yaricap: number, f: (q: number, x: number, y: number, d: number) => void): void {
+  if (a.pencere) return pencereDairesi(a, a.pencere, u, v, yaricap, f);
   const { en, boy } = a;
   const t = tabloAl(a);
   const c = yerelCati(a.sekil, u, v);
@@ -278,10 +281,47 @@ export function daireIcinde(a: Arazi, u: number, v: number, yaricap: number, f: 
   }
 }
 
+/** `daireIcinde`, bölge ızgarasında: daire pencerenin dışından (dikişin öbür yanından da) uzanabilir. */
+function pencereDairesi(a: Arazi, w: Pencere, u: number, v: number, yaricap: number, f: (q: number, x: number, y: number, d: number) => void): void {
+  const { en, boy } = a;
+  const t = tabloAl(a);
+  const c = yerelCati(a.sekil, u, v);
+  const p: Vek = [0, 0, 0];
+  const r2 = yaricap * yaricap;
+  // Merkezin sarılmış kopyalarının çevresindeki sıra aralıkları, pencereye kırpılmış ve üst üste binmeyecek biçimde.
+  const araliklar = (merkez: number, yari: number, n: number, kopyalar: number[], periyot: number): [number, number][] => {
+    if (2 * yari + 1 >= periyot) return [[0, n - 1]];
+    const l: [number, number][] = [];
+    let son = -1;
+    for (const k of kopyalar) {
+      const m = Math.floor(merkez + k * periyot);
+      const ilk = Math.max(son + 1, m - yari), bitis = Math.min(n - 1, m + yari);
+      if (ilk <= bitis) { l.push([ilk, bitis]); son = bitis; }
+    }
+    return l;
+  };
+  const jm = (v - w.v0) / w.dv * boy, im = (u - w.u0) / w.du * en;
+  const dj = Math.ceil(yaricap / t.hucreKm(boy >> 1).dv) + 1;
+  for (const [ja, jb] of araliklar(jm, dj, boy, vSarilir(a.sekil) ? [-1, 0, 1] : [0], boy / w.dv)) {
+    for (let j = ja; j <= jb; j++) {
+      const di = Math.ceil(yaricap / Math.max(t.hucreKm(j).du, 1e-9)) + 1;
+      for (const [ia, ib] of araliklar(im, di, en, uSarilir(a.sekil) ? [-1, 0, 1] : [0], en / w.du)) {
+        for (let i = ia; i <= ib; i++) {
+          t.nokta(i, j, p);
+          const dx = p[0] - c.p[0], dy = p[1] - c.p[1], dz = p[2] - c.p[2];
+          const d2 = dx * dx + dy * dy + dz * dz;
+          if (d2 > r2) continue;
+          f(j * en + i, dx * c.dogu[0] + dy * c.dogu[1] + dz * c.dogu[2], dx * c.kuzey[0] + dy * c.kuzey[1] + dz * c.kuzey[2], Math.sqrt(d2));
+        }
+      }
+    }
+  }
+}
+
 const tablolar = new WeakMap<Arazi, YuzeyTablosu>();
 function tabloAl(a: Arazi): YuzeyTablosu {
   let t = tablolar.get(a);
-  if (!t) { t = new YuzeyTablosu(a.sekil, a.en, a.boy); tablolar.set(a, t); }
+  if (!t) { t = new YuzeyTablosu(a.sekil, a.en, a.boy, a.pencere); tablolar.set(a, t); }
   return t;
 }
 
@@ -345,9 +385,11 @@ export function fircaUygula(a: Arazi, f: FircaDarbesi, hedef?: number): void {
   const h = a.h;
   const ilk = f.noktalar[0];
   const duz = hedef ?? (f.tur === 'duzlestir' && ilk ? fircaHedefi(a, ilk[0], ilk[1]) : 0);
+  // Bölge ızgarasında dairede milyonlarca nokta olabilir: yumuşatmanın "önceki hâl"i sözlük yerine dizi kopyasıdır.
+  const kopya = a.pencere && f.tur === 'yumusat' ? h.slice() : null;
   for (const [u, v, b] of f.noktalar) {
     const g = Math.max(0, Math.min(1, f.guc)) * (0.25 + 0.75 * Math.max(0, Math.min(1, b)));
-    const once = f.tur === 'yumusat' ? new Map<number, number>() : null;
+    const once = f.tur === 'yumusat' && !kopya ? new Map<number, number>() : null;
     if (once) daireIcinde(a, u, v, f.yaricap, (q) => once.set(q, h[q]));
     daireIcinde(a, u, v, f.yaricap, (q, _x, _y, d) => {
       const t = 1 - (d * d) / (f.yaricap * f.yaricap);
@@ -362,17 +404,19 @@ export function fircaUygula(a: Arazi, f: FircaDarbesi, hedef?: number): void {
           let top = 0, say = 0;
           for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
             const k = komsu(a, i + di, j + dj);
-            if (k >= 0) { top += once!.get(k) ?? h[k]; say++; }
+            if (k >= 0) { top += kopya ? kopya[k] : once!.get(k) ?? h[k]; say++; }
           }
           if (say) h[q] += (top / say - h[q]) * w;
           break;
         }
       }
     });
+    if (kopya) daireIcinde(a, u, v, f.yaricap, (q) => { kopya[q] = h[q]; });
   }
 }
 
 function komsu(a: Arazi, i: number, j: number): number {
+  if (a.pencere) return i < 0 || i >= a.en || j < 0 || j >= a.boy ? -1 : j * a.en + i;
   if (i < 0 || i >= a.en) { if (!uSarilir(a.sekil)) return -1; i = ((i % a.en) + a.en) % a.en; }
   if (j < 0 || j >= a.boy) { if (!vSarilir(a.sekil)) return -1; j = ((j % a.boy) + a.boy) % a.boy; }
   return j * a.en + i;

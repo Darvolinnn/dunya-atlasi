@@ -1,0 +1,71 @@
+// K46 Paket F (§8.8): ayrıntılı bölge. Aynı işlemler aynı ızgarayı verir; kenarda genel arazi ile dikiş olmaz.
+import { describe, expect, it } from 'vitest';
+import { araziKur, type AraziIslemi } from '../src/alan/dunya3b/arazi';
+import { bolgeKur, bolgeOlcusu, genelOrnek, type Bolge } from '../src/alan/dunya3b/bolge';
+import { bolgeTemizle } from '../src/alan/dunya3b/denetim';
+import type { Sekil } from '../src/alan/dunya3b/sekil';
+
+const kure: Sekil = { tur: 'kure', yaricap: 1000 };
+const uretim = { tohum: 5, karaOrani: 0.4, daglik: 0.5 };
+const bolge: Bolge = { u0: 0.5, v0: 0.48, u1: 0.52, v1: 0.52, adim: 500 };
+const taban = araziKur(kure, uretim, []);
+const firca = (u: number, v: number, tur: 'yukselt' | 'yumusat' | 'duzlestir' = 'yukselt', yaricap = 30): AraziIslemi =>
+  ({ tur: 'firca', darbe: { tur, yaricap, guc: 1, noktalar: [[u, v, 1]] } });
+const ayni = (a: Float32Array, b: Float32Array) => Buffer.from(a.buffer).equals(Buffer.from(b.buffer));
+/** En dıştaki noktalarda genel son araziyle en büyük fark (m). */
+function kenarFarki(s: Sekil, b: Bolge, islemler: AraziIslemi[]): number {
+  const t = araziKur(s, uretim, []), a = bolgeKur(t, b, islemler, uretim.tohum), genel = araziKur(s, uretim, islemler);
+  const w = a.pencere!;
+  let enCok = 0;
+  for (let j = 0; j < a.boy; j++) for (let i = 0; i < a.en; i++) {
+    if (i && j && i < a.en - 1 && j < a.boy - 1) continue;
+    const g = genelOrnek(genel, genel.h, w.u0 + (i + 0.5) / a.en * w.du, w.v0 + (j + 0.5) / a.boy * w.dv);
+    enCok = Math.max(enCok, Math.abs(a.h[j * a.en + i] - g));
+  }
+  return enCok;
+}
+
+describe('3B dünya: ayrıntılı bölge (§8.8)', () => {
+  it('ızgara istenen adımla ölçülür, 4.096 noktayı aşmaz; bozuk bölge atılır', () => {
+    const o = bolgeOlcusu(kure, bolge)!;
+    expect(o.en).toBeGreaterThan(245); expect(o.en).toBeLessThan(260); // ≈ 126 km / 500 m
+    expect(o.sigmadi).toBe(false);
+    expect(bolgeOlcusu(kure, { ...bolge, u1: 0.9, adim: 100 })).toMatchObject({ en: 4096, sigmadi: true });
+    expect(bolgeTemizle({ ...bolge, adim: 5 })?.adim).toBe(100);
+    expect(bolgeTemizle({ ...bolge, u1: 0.4 })).toBeNull();
+    expect(bolgeTemizle({ u0: 0.2, v0: 0.2, u1: 0.9, v1: 0.3, adim: 200 })?.u1).toBeCloseTo(0.7);
+  });
+
+  it('aynı işlemler iki kez bit bit aynı ızgarayı verir; taban değişmez', () => {
+    const once = taban.h.slice();
+    const islemler: AraziIslemi[] = [
+      { tur: 'kara-sekli', sekil: { tur: 'volkanik-ada', u: 0.51, v: 0.5, yaricap: 60, aci: 20, tohum: 3 } },
+      firca(0.505, 0.49), firca(0.51, 0.5, 'yumusat'), firca(0.512, 0.505, 'duzlestir'),
+      { tur: 'gol', u: 0.51, v: 0.5, seviye: 900 }, { tur: 'nehir', kaynak: { u: 0.51, v: 0.5, halic: true } },
+    ];
+    const a = bolgeKur(taban, bolge, islemler, 5), b = bolgeKur(taban, bolge, islemler, 5);
+    expect(ayni(a.h, b.h)).toBe(true);
+    expect(ayni(a.suSeviyesi, b.suSeviyesi)).toBe(true);
+    expect(Buffer.from(a.su).equals(Buffer.from(b.su))).toBe(true);
+    expect(a.h.every(Number.isFinite)).toBe(true);
+    expect(ayni(taban.h, once)).toBe(true);
+  });
+
+  it('kenarda genel araziyle fark yoktur (kenarı aşan darbe ve dikiş üstündeki bölge dahil)', () => {
+    expect(kenarFarki(kure, bolge, [])).toBeLessThan(0.01);
+    expect(kenarFarki(kure, bolge, [firca(0.5, 0.5), firca(0.52, 0.48, 'yumusat', 50)])).toBeLessThan(0.01);
+    expect(kenarFarki(kure, { ...bolge, u0: 0.99, u1: 1.01 }, [firca(0.002, 0.5)])).toBeLessThan(0.01);
+    expect(kenarFarki({ tur: 'disk', yaricap: 1000 }, bolge, [firca(0.5, 0.5)])).toBeLessThan(0.01);
+  });
+
+  it('dışarıdaki fırça bölgeyi değiştirmez, içindeki değiştirir; genel hücreden küçük darbe de görünür', () => {
+    const bos = bolgeKur(taban, bolge, [], 5);
+    expect(ayni(bolgeKur(taban, bolge, [firca(0.2, 0.3)], 5).h, bos.h)).toBe(true);
+    const orta = Math.floor(bos.boy / 2) * bos.en + Math.floor(bos.en / 2);
+    expect(bolgeKur(taban, bolge, [firca(0.51, 0.5)], 5).h[orta] - bos.h[orta]).toBeGreaterThan(200);
+    expect(bolgeKur(taban, bolge, [firca(0.51, 0.5, 'yukselt', 2)], 5).h[orta] - bos.h[orta]).toBeGreaterThan(100);
+    // Dikişin öbür yanında merkezlenen darbe de bölgeye ulaşır.
+    const dikis = { ...bolge, u0: 0.99, u1: 1.01 };
+    expect(ayni(bolgeKur(taban, dikis, [firca(0.005, 0.5)], 5).h, bolgeKur(taban, dikis, [], 5).h)).toBe(false);
+  });
+});

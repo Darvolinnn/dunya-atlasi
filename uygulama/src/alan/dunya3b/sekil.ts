@@ -100,6 +100,10 @@ export function yuzeyNoktasi(s: Sekil, u: number, v: number): { p: Vek; n: Vek }
   return { p, n: [n[0] / l, n[1] / l, n[2] / l] };
 }
 
+/** Izgaranın açılımda kapladığı dikdörtgen: u ∈ [u0, u0 + du], v ∈ [v0, v0 + dv] (ayrıntılı bölge). */
+export interface Pencere { u0: number; du: number; v0: number; dv: number }
+const BUTUN: Pencere = { u0: 0, du: 1, v0: 0, dv: 1 };
+
 /**
  * Izgaranın her sütunu ve satırı için önceden hesaplanmış değerlerle hızlı yüzey noktası.
  * Ellipsoitte (cos lat, sin lat) satıra, (cos lon, sin lon) sütuna bağlıdır; halkada da öyle.
@@ -107,24 +111,24 @@ export function yuzeyNoktasi(s: Sekil, u: number, v: number): { p: Vek; n: Vek }
 export class YuzeyTablosu {
   readonly en: number; readonly boy: number;
   private su: Float64Array; private cu: Float64Array; private sv: Float64Array; private cv: Float64Array;
-  constructor(readonly s: Sekil, en: number, boy: number) {
+  constructor(readonly s: Sekil, en: number, boy: number, readonly pencere: Pencere = BUTUN) {
     this.en = en; this.boy = boy;
     this.su = new Float64Array(en); this.cu = new Float64Array(en); this.sv = new Float64Array(boy); this.cv = new Float64Array(boy);
     for (let i = 0; i < en; i++) {
-      const u = (i + 0.5) / en;
+      const u = pencere.u0 + (i + 0.5) / en * pencere.du;
       const a = s.tur === 'halka' ? u * IKI_PI : (u - 0.5) * IKI_PI;
       this.su[i] = sinD(a); this.cu[i] = cosD(a);
     }
     for (let j = 0; j < boy; j++) {
-      const v = (j + 0.5) / boy;
+      const v = pencere.v0 + (j + 0.5) / boy * pencere.dv;
       const a = s.tur === 'halka' ? v * IKI_PI : (0.5 - v) * PI;
       this.sv[j] = sinD(a); this.cv[j] = cosD(a);
     }
   }
   /** Hücre merkezinin taban yüzeydeki yeri; sonucu `o`'ya yazar. */
   nokta(i: number, j: number, o: Vek): Vek {
-    const s = this.s;
-    if (s.tur === 'disk') { o[0] = ((i + 0.5) / this.en - 0.5) * 2 * s.yaricap; o[1] = 0; o[2] = ((j + 0.5) / this.boy - 0.5) * 2 * s.yaricap; return o; }
+    const s = this.s, w = this.pencere;
+    if (s.tur === 'disk') { o[0] = (w.u0 + (i + 0.5) / this.en * w.du - 0.5) * 2 * s.yaricap; o[1] = 0; o[2] = (w.v0 + (j + 0.5) / this.boy * w.dv - 0.5) * 2 * s.yaricap; return o; }
     if (s.tur === 'halka') {
       const R = s.yaricap, r = kesitYaricapi(s), q = R + r * this.cv[j];
       o[0] = q * this.cu[i]; o[1] = r * this.sv[j]; o[2] = q * this.su[i]; return o;
@@ -134,11 +138,11 @@ export class YuzeyTablosu {
   }
   /** Bir hücrenin u ve v yönündeki genişliği (km), yaklaşık. */
   hucreKm(j: number): { du: number; dv: number } {
-    const s = this.s;
-    if (s.tur === 'disk') return { du: 2 * s.yaricap / this.en, dv: 2 * s.yaricap / this.boy };
-    if (s.tur === 'halka') { const r = kesitYaricapi(s); return { du: IKI_PI * (s.yaricap + r * this.cv[j]) / this.en, dv: IKI_PI * r / this.boy }; }
+    const s = this.s, w = this.pencere;
+    if (s.tur === 'disk') return { du: 2 * s.yaricap * w.du / this.en, dv: 2 * s.yaricap * w.dv / this.boy };
+    if (s.tur === 'halka') { const r = kesitYaricapi(s); return { du: IKI_PI * (s.yaricap + r * this.cv[j]) * w.du / this.en, dv: IKI_PI * r * w.dv / this.boy }; }
     const { a, c } = eksenler(s);
-    return { du: IKI_PI * a * Math.max(this.cv[j], 1e-6) / this.en, dv: PI * c / this.boy };
+    return { du: IKI_PI * a * Math.max(this.cv[j], 1e-6) * w.du / this.en, dv: PI * c * w.dv / this.boy };
   }
 }
 
