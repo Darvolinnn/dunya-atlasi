@@ -2278,6 +2278,11 @@ button.isi-hucre:hover, button.isi-hucre:focus-visible { outline: 2px solid var(
 .dunya3b-uc { position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; background: #17120a; color: #f3c25a; border: 2px solid #f3c25a; font-size: 0.75rem; font-weight: 700; display: grid; place-items: center; }
 .harita-araclar .arac-grubu { font-size: 0.72rem; color: var(--metin-2); padding: 6px 12px 2px; }
 .harita-araclar .arac-grubu:first-child { padding-top: 2px; }
+/* 3B haritada araç çoktur: geniş ekranda iki sütun; yine sığmazsa çubuk kendi içinde kaydırılır. */
+@media (min-width: 901px) {
+  .dunya3b .harita-araclar { display: grid; grid-template-columns: auto auto; align-content: start; max-height: calc(100% - 24px); overflow-y: auto; }
+  .dunya3b .harita-araclar .arac-grubu { grid-column: 1 / -1; }
+}
 .bolumlu-secim { display: inline-flex; border: 1px solid var(--cizgi); border-radius: 10px; padding: 2px; gap: 2px; background: var(--yuzey); }
 .bolumlu-secim .dugme { border: none; background: none; }
 .bolumlu-secim .dugme[aria-checked="true"] { background: var(--vurgu); color: var(--vurgu-metin); font-weight: 600; }
