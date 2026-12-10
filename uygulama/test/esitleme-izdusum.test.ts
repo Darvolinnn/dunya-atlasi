@@ -10,7 +10,7 @@ import { IZDUSUM_SURUMU, IZDUSUM_TABLOLARI } from '../src/calisan/izdusum';
 import { goruntuDisaAktar, goruntuOzeti } from '../src/calisan/anlik-goruntu';
 import { BellekTasiyici } from '../src/calisan/bellek-tasiyici';
 import { IZDUSUM_ISLEM_ESIGI, sinirlar, type Tasiyici } from '../src/calisan/esitleme';
-import { sikistirmaAc } from '../src/alan/paket';
+import { sikistir, sikistirmaAc } from '../src/alan/paket';
 import { metinSemasi } from '../src/alan/metin-sema';
 import type { Islem } from '../src/alan/islem';
 
@@ -341,5 +341,236 @@ describe('Drive\'a izdusum yazma ve temizlik (PR 2)', () => {
     expect(sonIzler).toHaveLength(2);
     expect(sonIzler.some((d) => d.id === tId)).toBe(true);
     expect(sonIzler.some((d) => d.id === mIlkId)).toBe(false);
+  });
+});
+
+// ---------- Yeni cihazda görüntüden kurma (Geri yükleme Aşama 2, PR 3) ----------
+
+function silinebilirCihaz(ad: string, drive: Tasiyici) {
+  const dosyalar = new Map<string, Database>();
+  const h = new Hizmet(
+    (d) => { let x = dosyalar.get(d); if (!x) { x = new sqlite3.oo1.DB(':memory:'); dosyalar.set(d, x); } return x; },
+    ad, 'x', undefined, null, null, undefined, undefined,
+    (d) => { dosyalar.delete(d); },
+    () => [...dosyalar.keys()],
+    sqlite3,
+  );
+  h.tasiyiciAyarla(drive);
+  return { h, dosyalar };
+}
+
+function goruntusuzCihaz(ad: string, drive: Tasiyici) {
+  const dosyalar = new Map<string, Database>();
+  const h = new Hizmet((d) => { let x = dosyalar.get(d); if (!x) { x = new sqlite3.oo1.DB(':memory:'); dosyalar.set(d, x); } return x; }, ad, 'x');
+  h.tasiyiciAyarla(drive);
+  return h;
+}
+
+describe('Yeni cihazda görüntüden kurma (PR 3)', () => {
+  const varsayilanParca = sinirlar.parca;
+  afterEach(() => {
+    sinirlar.parca = varsayilanParca;
+    sinirlar.izdusumEsigi = IZDUSUM_ISLEM_ESIGI;
+    vi.restoreAllMocks();
+  });
+
+  it('görüntülü indirme (0 kuyruk ve kuyruklu) 89 tabloda tam günlükten kurmayla satır satır aynıdır; en büyük izdusum seçilir', async () => {
+    sinirlar.izdusumEsigi = 20;
+    sinirlar.parca = 200; // sonraki eklemelerde yeni goruntu/izdusum yazılmasın, kuyruk oluşsun
+    const drive = new BellekTasiyici();
+    const m = esitCihaz('Masaüstü', drive);
+    const { kod: evren } = m.evrenOlustur({ ad: 'Atlas' });
+    const kayitlar: string[] = [];
+    doldur(m, evren, kayitlar, 0, 25);
+    await m.esitle();
+    expect(driveDosyalari(drive, 'izdusum', evren)).toHaveLength(1);
+
+    // 0 kuyruk: yeni cihaz doğrudan görüntüden kurar.
+    const y0 = esitCihaz('Yeni 0', drive);
+    await y0.evreniIndir({ kod: evren });
+    expect(vt(y0, evren).sonKurma).toEqual({ goruntudenMi: true, uygulanan: 0 });
+    expect(vt(y0, evren).meta('yarim')).toBeUndefined();
+    expect(tablolar(vt(y0, evren).db)).toEqual(tablolar(vt(m, evren).db));
+
+    // Daha az işlemli ikinci bir izdusum dosyası ekle; en yüksek islem sayılı olan seçilmeli.
+    const asilIz = driveDosyalari(drive, 'izdusum', evren)[0];
+    await drive.yukle('dunya-atlasi-eski-kucuk', { ...asilIz.ozellikler, islem: '10', zaman: String(Date.now() + 99_999) }, asilIz.veri);
+
+    // Kuyruklu: Masaüstü yeni işlemler ekleyip parça olarak eşitler (yeni izdusum yazılmaz).
+    const oncekiSayi = vt(m, evren).islemSayisi();
+    doldur(m, evren, kayitlar, 25, 37);
+    await m.esitle();
+    const kuyrukSayisi = vt(m, evren).islemSayisi() - oncekiSayi;
+    expect(kuyrukSayisi).toBeGreaterThan(0);
+
+    const yKuyruk = esitCihaz('Yeni Kuyruklu', drive);
+    await yKuyruk.evreniIndir({ kod: evren });
+    expect(vt(yKuyruk, evren).sonKurma).toEqual({ goruntudenMi: true, uygulanan: kuyrukSayisi });
+    expect(vt(yKuyruk, evren).meta('yarim')).toBeUndefined();
+
+    // Tam günlükten kuran (sqlite3'süz) cihazla 89 tablo tam eşdeğerlik.
+    const yEski = goruntusuzCihaz('Eski', drive);
+    await yEski.evreniIndir({ kod: evren });
+    expect(vt(yEski, evren).sonKurma).toBeNull();
+    expect(tablolar(vt(yKuyruk, evren).db)).toEqual(tablolar(vt(yEski, evren).db));
+    expect(tablolar(vt(yKuyruk, evren).db)).toEqual(tablolar(vt(m, evren).db));
+    expect(Object.keys(tablolar(vt(yKuyruk, evren).db))).toHaveLength(IZDUSUM_TABLOLARI.length);
+
+    // İndirilen evrene yazılabilmeli ve geri eşitlenebilmeli.
+    const yeniKayit = yKuyruk.kayitOlustur({ evren, ad: 'Yeni Cihazdan', tur: 'karakter' }).kod;
+    await yKuyruk.esitle();
+    await m.esitle();
+    expect(vt(m, evren).db.selectValue('SELECT ad FROM kayitlar WHERE kod=?', [yeniKayit])).toBe('Yeni Cihazdan');
+  });
+
+  it('uyumsuz izdusum sürümü: indirilmeden yok sayılır, eski yolla tam günlükten kurulur', async () => {
+    sinirlar.izdusumEsigi = 20;
+    const drive = new BellekTasiyici();
+    const m = esitCihaz('Masaüstü', drive);
+    const { kod: evren } = m.evrenOlustur({ ad: 'Sürüm Farkı' });
+    doldur(m, evren, [], 0, 25);
+    await m.esitle();
+
+    const iz = driveDosyalari(drive, 'izdusum', evren)[0];
+    drive.dosyalar.get(iz.id)!.ozellikler.izdusumSurumu = String(IZDUSUM_SURUMU - 1);
+    const indirCasus = vi.spyOn(drive, 'indir');
+
+    const y = esitCihaz('Yeni', drive);
+    await y.evreniIndir({ kod: evren });
+    expect(indirCasus.mock.calls.some(([id]) => id === iz.id)).toBe(false);
+    expect(vt(y, evren).sonKurma).toBeNull();
+    expect(tablolar(vt(y, evren).db)).toEqual(tablolar(vt(m, evren).db));
+  });
+
+  it('bozuk görüntü (gzip hatası, özet uyuşmazlığı, bozuk sqlite baytı, indirme hatası): sessizce eski yola döner', async () => {
+    sinirlar.izdusumEsigi = 20;
+    const drive = new BellekTasiyici();
+    const m = esitCihaz('Masaüstü', drive);
+    const { kod: evren } = m.evrenOlustur({ ad: 'Bozuk' });
+    doldur(m, evren, [], 0, 25);
+    await m.esitle();
+    const beklenen = tablolar(vt(m, evren).db);
+    const iz = driveDosyalari(drive, 'izdusum', evren)[0];
+    const asilVeri = iz.veri;
+    const asilOzet = iz.ozellikler.ozet;
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(console, 'info').mockImplementation(() => {});
+
+    // 1. Gzip açma hatası (geçersiz baytlar)
+    drive.dosyalar.get(iz.id)!.veri = new Uint8Array([1, 2, 3, 4, 5]);
+    const y1 = esitCihaz('Bozuk Gzip', drive);
+    await y1.evreniIndir({ kod: evren });
+    expect(vt(y1, evren).sonKurma).toBeNull();
+    expect(tablolar(vt(y1, evren).db)).toEqual(beklenen);
+
+    // 2. Geçerli gzip ama SHA-256 özeti tutmuyor
+    drive.dosyalar.get(iz.id)!.veri = asilVeri;
+    drive.dosyalar.get(iz.id)!.ozellikler.ozet = '0'.repeat(64);
+    const y2 = esitCihaz('Yanlış Özet', drive);
+    await y2.evreniIndir({ kod: evren });
+    expect(vt(y2, evren).sonKurma).toBeNull();
+    expect(tablolar(vt(y2, evren).db)).toEqual(beklenen);
+
+    // 3. Geçerli gzip + tutan SHA-256, ama içi SQLite değil → goruntudenKur yenidenKur'a düşer
+    const cop = new Uint8Array(4096).fill(9);
+    drive.dosyalar.get(iz.id)!.veri = await sikistir(cop);
+    drive.dosyalar.get(iz.id)!.ozellikler.ozet = await goruntuOzeti(cop);
+    const y3 = esitCihaz('Bozuk SQLite', drive);
+    await y3.evreniIndir({ kod: evren });
+    expect(vt(y3, evren).sonKurma?.goruntudenMi).toBe(false);
+    expect(vt(y3, evren).meta('yarim')).toBeUndefined();
+    expect(tablolar(vt(y3, evren).db)).toEqual(beklenen);
+
+    // 4. İndirme hatası → eski yol
+    drive.dosyalar.get(iz.id)!.veri = asilVeri;
+    drive.dosyalar.get(iz.id)!.ozellikler.ozet = asilOzet;
+    const gercekIndir = drive.indir.bind(drive);
+    vi.spyOn(drive, 'indir').mockImplementation(async (id) => {
+      if (id === iz.id) throw new Error('İndirme koptu');
+      return gercekIndir(id);
+    });
+    const y4 = esitCihaz('İndirme Hatası', drive);
+    await y4.evreniIndir({ kod: evren });
+    expect(vt(y4, evren).sonKurma).toBeNull();
+    expect(tablolar(vt(y4, evren).db)).toEqual(beklenen);
+  });
+
+  it('geç gelen işlem (görüntünün anahtarından önce saatli): görüntü bırakılır, tam günlükten eksiksiz kurulur', async () => {
+    sinirlar.izdusumEsigi = 20;
+    sinirlar.parca = 200;
+    const drive = new BellekTasiyici();
+    const m = esitCihaz('Masaüstü', drive);
+    const t = esitCihaz('Tablet', drive);
+    const { kod: evren } = m.evrenOlustur({ ad: 'Geç Gelen' });
+    const kayitlar: string[] = [];
+    doldur(m, evren, kayitlar, 0, 5);
+    await m.esitle();
+    await t.evreniIndir({ kod: evren });
+
+    // Tablet çevrimdışıyken erken saatli bir işlem yapar; Masaüstü sonra 25 işlem yapıp izdusum yükler.
+    const gecKod = t.kayitOlustur({ evren, ad: 'Çevrimdışı Erken Kayıt', tur: 'karakter' }).kod;
+    doldur(m, evren, kayitlar, 5, 30);
+    await m.esitle();
+    expect(driveDosyalari(drive, 'izdusum', evren)).toHaveLength(1);
+
+    // Tablet sonradan eşitler: geç gelen parça Drive'a girer, uyumlu izdusum zaten olduğu için yeni izdusum yazılmaz.
+    await t.esitle();
+    await m.esitle();
+
+    vi.spyOn(console, 'info').mockImplementation(() => {});
+    const y = esitCihaz('Yeni', drive);
+    await y.evreniIndir({ kod: evren });
+    expect(vt(y, evren).sonKurma?.goruntudenMi).toBe(false);
+    expect(vt(y, evren).db.selectValue('SELECT ad FROM kayitlar WHERE kod=?', [gecKod])).toBe('Çevrimdışı Erken Kayıt');
+    expect(tablolar(vt(y, evren).db)).toEqual(tablolar(vt(m, evren).db));
+  });
+
+  it('meta=yarim ile yarıda kalma: açılışta yenidenKur ile tam kurulur (veri kaybı yok); yeniden indirme yarımı temizler', async () => {
+    sinirlar.izdusumEsigi = 20;
+    const drive = new BellekTasiyici();
+    const m = esitCihaz('Masaüstü', drive);
+    const { kod: evren } = m.evrenOlustur({ ad: 'Yarım Kalan' });
+    doldur(m, evren, [], 0, 25);
+    await m.esitle();
+    const beklenen = tablolar(vt(m, evren).db);
+
+    // 1. Günlük uygulamasiz yazılıp meta='yarim' kalmış bir veritabanı açıldığında EvrenVt tam kurulum yapar.
+    const yarimDb = new sqlite3.oo1.DB(':memory:');
+    const ilk = new EvrenVt(yarimDb, 'yeni1');
+    yarimDb.exec("INSERT INTO meta VALUES('yarim', '1') ON CONFLICT(k) DO UPDATE SET v=excluded.v");
+    ilk.disaridanAl(vt(m, evren).islemler(), true);
+    expect(Number(yarimDb.selectValue('SELECT count(*) FROM kayitlar'))).toBe(0); // tablolar henüz boş
+
+    const acilan = new EvrenVt(yarimDb, 'yeni1');
+    expect(acilan.meta('yarim')).toBeUndefined();
+    expect(acilan.sonKurma?.goruntudenMi).toBe(false);
+    expect(tablolar(yarimDb)).toEqual(beklenen);
+
+    // 2. Yarım kalmış dosya diskte dururken yeniden evreniIndir çağrıldığında yarım temizlenip görüntüden kurulur.
+    const { h: y, dosyalar } = silinebilirCihaz('Yeniden İndir', drive);
+    const eskiYarim = new sqlite3.oo1.DB(':memory:');
+    new EvrenVt(eskiYarim, 'eski');
+    eskiYarim.exec("INSERT INTO meta VALUES('yarim', '1') ON CONFLICT(k) DO UPDATE SET v=excluded.v");
+    dosyalar.set(`/evren-${evren}.db`, eskiYarim);
+
+    await y.evreniIndir({ kod: evren });
+    expect(vt(y, evren).sonKurma?.goruntudenMi).toBe(true);
+    expect(vt(y, evren).meta('yarim')).toBeUndefined();
+    expect(tablolar(vt(y, evren).db)).toEqual(beklenen);
+  });
+
+  it('görüntü yokken eski yolla tam günlükten eksiksiz kurulur', async () => {
+    sinirlar.izdusumEsigi = 20;
+    const drive = new BellekTasiyici();
+    const m = esitCihaz('Masaüstü', drive);
+    const { kod: evren } = m.evrenOlustur({ ad: 'Görüntüsüz' });
+    doldur(m, evren, [], 0, 10); // eşik altında → izdusum yok
+    await m.esitle();
+    expect(driveDosyalari(drive, 'izdusum', evren)).toHaveLength(0);
+
+    const y = esitCihaz('Yeni', drive);
+    await y.evreniIndir({ kod: evren });
+    expect(vt(y, evren).sonKurma).toBeNull();
+    expect(tablolar(vt(y, evren).db)).toEqual(tablolar(vt(m, evren).db));
   });
 });
